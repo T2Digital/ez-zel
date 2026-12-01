@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, CheckCircle2, MessageSquare, Sparkles, RefreshCw, Copy, FileText, Share2 } from 'lucide-react';
 import { toast } from './jarvisToast';
+import { getAdminAuthHeaders } from '../../services/adminIdentity';
 
 export interface JarvisConnectionModalsProps {
   isCrmModalOpen: boolean;
@@ -313,7 +314,28 @@ export const JarvisConnectionModals: React.FC<JarvisConnectionModalsProps> = ({
                 </button>
                 <button
                   onClick={() => {
-                    window.open('/api/oauth/facebook/start', '_blank', 'width=600,height=700');
+                    (async () => {
+                      const bKey = String(currentSelectedBrand?.slug || currentSelectedBrand?.id || 'clean_master');
+                      try {
+                        const authHeaders = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+                        const res = await fetch(`/api/brand-hub/${encodeURIComponent(bKey)}/social/connect-url`, {
+                          method: 'POST',
+                          credentials: 'include',
+                          headers: authHeaders,
+                          body: JSON.stringify({ platform: 'meta', returnUrl: window.location.href }),
+                        });
+                        const data = await res.json().catch(() => null);
+                        if (res.ok && data?.url) {
+                          window.open(data.url, '_blank', 'width=620,height=720');
+                        } else if (res.status === 401) {
+                          toast.error('يرجى تسجيل الدخول بحساب الأدمن أو مالك البراند أولاً لإتمام ربط ميتا.');
+                        } else {
+                          toast.error(data?.error || 'تعذر فتح بوابة ميتا حالياً — تأكد من إعدادات META_APP_ID في الاستوديو.');
+                        }
+                      } catch {
+                        toast.error('حدث خطأ أثناء الاتصال ببوابة ميتا.');
+                      }
+                    })();
                   }}
                   className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-cyan-300 border border-cyan-500/30 font-bold text-xs transition"
                 >

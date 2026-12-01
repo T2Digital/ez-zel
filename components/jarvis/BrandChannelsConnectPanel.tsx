@@ -118,6 +118,8 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
           window.open(targetUrl, '_blank', 'noopener,noreferrer');
         }
         setFeedback(`تم فتح نافذة التفويض الرسمية لربط ${oauthPlatform.toUpperCase()} (${d.redirectUri || 'studio.t2os.app'})`);
+      } else if (res.status === 401) {
+        setFeedback('⚠️ الجلسة غير مصادقة حالياً — يرجى تسجيل الدخول بحساب الأدمن أو مالك البراند أولاً لإتمام ربط المنصة.');
       } else {
         setFeedback(d?.error || 'تعذر تجهيز رابط الربط حالياً');
       }

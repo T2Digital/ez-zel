@@ -16,20 +16,37 @@ export async function getAdminAuthHeaders(extra?: Record<string, string>): Promi
   const headers: Record<string, string> = { ...(extra || {}) };
   if (typeof window === 'undefined') return headers;
 
-  try {
-    const adminToken = localStorage.getItem('t2os_admin_token');
-    if (adminToken) {
-      headers['Authorization'] = `Bearer ${adminToken}`;
-      return headers;
-    }
-  } catch {}
-
+  // Prefer fresh Firebase ID Token when logged in so a stale localStorage token never overrides it
   try {
     const { getAuth } = await import('firebase/auth');
     const fbUser = getAuth().currentUser;
     if (fbUser) {
       const token = await fbUser.getIdToken();
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+        return headers;
+      }
+    }
+  } catch {}
+
+  try {
+    const adminToken = localStorage.getItem('t2os_admin_token');
+    if (adminToken) {
+      if (adminToken.startsWith('t2adm_')) {
+        const dotIdx = adminToken.indexOf('.');
+        const payloadB64 = dotIdx > 6 ? adminToken.slice(6, dotIdx) : '';
+        if (payloadB64) {
+          try {
+            const norm = payloadB64.replace(/-/g, '+').replace(/_/g, '/');
+            const parsed = JSON.parse(atob(norm));
+            if (parsed?.exp && Date.now() > Number(parsed.exp)) {
+              localStorage.removeItem('t2os_admin_token');
+              return headers;
+            }
+          } catch {}
+        }
+      }
+      headers['Authorization'] = `Bearer ${adminToken}`;
     }
   } catch {}
 
