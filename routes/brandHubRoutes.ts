@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { loadTenantErpState, saveTenantErpState, normalizeSlugKey } from "../services/tenantErpStoreService";
+import { resolveTenantOwnerCredentials, signClientPortalToken, issueOwnerSsoToken } from "./tenantErpRoutes";
 import { t2AgentApi, getT2AgentBaseUrl } from "../services/t2AgentApiClient";
 import { getTitoStudioAuthToken } from "../services/titoStudioFirestoreBridge";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
@@ -417,6 +418,11 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
       const archetypeLabels = getArchetypeLabels(resolvedArchetype);
       const isBookingBiz = resolvedArchetype === "services_booking";
       const defaultPolicy = archetypeLabels.defaultAgentPolicy;
+      const ownerCreds = resolveTenantOwnerCredentials(brand || tenant, slug);
+      const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+      const portalTok = signClientPortalToken(slug);
+      const ssoTok = issueOwnerSsoToken(brand || tenant, slug);
+      const ssoSep = appUrl.includes("?") ? "&" : "?";
 
       const payload = {
         id: agentBrandId,
@@ -432,6 +438,15 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         address: savedHub.address || storefront.address || brand?.address || "",
         appUrl,
         adminUrl: `${appUrl.replace(/\/$/, "")}/?admin=1`,
+        ssoStoreAdminUrl: appUrl ? `${appUrl}${ssoSep}ssoToken=${encodeURIComponent(ssoTok)}#dashboard` : "",
+        clientPortalUrl: `${publicBase}/client/${encodeURIComponent(brand?.slug || slug)}?token=${encodeURIComponent(portalTok)}`,
+        portalToken: portalTok,
+        ownerCredentials: {
+          email: ownerCreds.email,
+          password: ownerCreds.password,
+          pin: ownerCreds.pin,
+          source: ownerCreds.source,
+        },
         agentPortalUrl: `${getT2AgentBaseUrl()}/embed/crm?brandId=${encodeURIComponent(brand?.slug || slug)}&embed=1`,
         catalogCount: catalog.length,
         productsCatalog: catalog.slice(0, 30),

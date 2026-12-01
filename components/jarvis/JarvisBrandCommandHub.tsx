@@ -130,11 +130,16 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   const [activatingGrowth, setActivatingGrowth] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedCreds, setCopiedCreds] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const initialSlug = initialBrand?.id || initialBrand?.slug || '';
   useEffect(() => {
-    if (brandId) setActiveBrandId(brandId);
+    if (brandId) {
+      setActiveBrandId(brandId);
+    }
+    setHealthData(null);
+    setSocialLiveStatus(null);
     setBrandData(initialBrand || null);
     setName(initialBrand?.name || '');
     setPhone(initialBrand?.phone || '');
@@ -528,14 +533,14 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
 
   const [socialLiveStatus, setSocialLiveStatus] = useState<any>(null);
   const socialItems = [
-    { key: 'whatsapp', label: 'WhatsApp', connected: socialLiveStatus?.whatsapp ?? healthData?.checks?.whatsappAgent?.ok ?? brandData?.socialConnections?.whatsapp },
-    { key: 'facebook', label: 'Facebook', connected: socialLiveStatus?.facebook ?? healthData?.checks?.social?.facebook?.ok ?? brandData?.socialConnections?.facebook },
-    { key: 'instagram', label: 'Instagram', connected: socialLiveStatus?.instagram ?? healthData?.checks?.social?.instagram?.ok ?? brandData?.socialConnections?.instagram },
-    { key: 'youtube', label: 'YouTube', connected: socialLiveStatus?.youtube ?? healthData?.checks?.social?.youtube?.ok ?? brandData?.socialConnections?.youtube },
-    { key: 'tiktok', label: 'TikTok', connected: socialLiveStatus?.tiktok ?? healthData?.checks?.social?.tiktok?.ok ?? brandData?.socialConnections?.tiktok },
-    { key: 'x', label: 'X', connected: socialLiveStatus?.x ?? healthData?.checks?.social?.x?.ok ?? brandData?.socialConnections?.x },
-    { key: 'snapchat', label: 'Snapchat', connected: socialLiveStatus?.snapchat ?? healthData?.checks?.social?.snapchat?.ok ?? brandData?.socialConnections?.snapchat },
-    { key: 'google_business', label: 'Google Business', connected: socialLiveStatus?.google_business ?? healthData?.checks?.social?.google_business?.ok ?? brandData?.socialConnections?.google_business },
+    { key: 'whatsapp', label: 'WhatsApp', connected: socialLiveStatus?.whatsapp?.connected ?? healthData?.checks?.whatsappAgent?.ok ?? brandData?.socialConnections?.whatsapp },
+    { key: 'facebook', label: 'Facebook', connected: socialLiveStatus?.social?.facebook ?? healthData?.checks?.social?.facebook?.ok ?? brandData?.socialConnections?.facebook },
+    { key: 'instagram', label: 'Instagram', connected: socialLiveStatus?.social?.instagram ?? healthData?.checks?.social?.instagram?.ok ?? brandData?.socialConnections?.instagram },
+    { key: 'youtube', label: 'YouTube', connected: socialLiveStatus?.social?.youtube ?? healthData?.checks?.social?.youtube?.ok ?? brandData?.socialConnections?.youtube },
+    { key: 'tiktok', label: 'TikTok', connected: socialLiveStatus?.social?.tiktok ?? healthData?.checks?.social?.tiktok?.ok ?? brandData?.socialConnections?.tiktok },
+    { key: 'x', label: 'X', connected: socialLiveStatus?.social?.x ?? healthData?.checks?.social?.x?.ok ?? brandData?.socialConnections?.x },
+    { key: 'snapchat', label: 'Snapchat', connected: socialLiveStatus?.social?.snapchat ?? healthData?.checks?.social?.snapchat?.ok ?? brandData?.socialConnections?.snapchat },
+    { key: 'google_business', label: 'Google Business', connected: socialLiveStatus?.social?.google_business ?? healthData?.checks?.social?.google_business?.ok ?? brandData?.socialConnections?.google_business },
   ];
 
   return (
@@ -769,6 +774,70 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             )}
           </div>
         </div>
+
+        {/* GOLDEN BRAND ACCESS & PWA ADMIN CREDENTIALS CARD */}
+        {(scopedBrandData?.ownerCredentials?.email || effectiveAppUrl) && (
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-[#051d20]/90 via-[#071527]/90 to-[#191003]/90 border border-amber-500/35 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {effectiveAppUrl && (
+                  <a
+                    href={effectiveAppUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>فتح تطبيقك الحي</span>
+                  </a>
+                )}
+                {scopedBrandData?.clientPortalUrl && (
+                  <a
+                    href={scopedBrandData.clientPortalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 text-purple-100 border border-purple-400/50 text-[11px] font-black flex items-center gap-1"
+                  >
+                    <span>🎯 بوابة العميل الموحدة</span>
+                  </a>
+                )}
+                {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl) && (
+                  <a
+                    href={scopedBrandData?.ssoStoreAdminUrl || `${effectiveAppUrl}${effectiveAppUrl.includes('?') ? '&' : '?'}admin=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-[11px] font-black flex items-center gap-1"
+                  >
+                    <span>🔐 دخول لوحة المتجر بضغطة واحدة (SSO)</span>
+                  </a>
+                )}
+              </div>
+              {scopedBrandData?.ownerCredentials?.email && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const creds = scopedBrandData.ownerCredentials;
+                    navigator.clipboard?.writeText(`Email: ${creds.email}\nPassword: ${creds.password || creds.pin || ''}`).catch(() => {});
+                    setCopiedCreds(true);
+                    setTimeout(() => setCopiedCreds(false), 1800);
+                  }}
+                  className="px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/45 text-[11px] font-black cursor-pointer"
+                >
+                  {copiedCreds ? '✓ تم النسخ' : 'نسخ البيانات'}
+                </button>
+              )}
+            </div>
+            {scopedBrandData?.ownerCredentials?.email && (
+              <div className="text-[11px] flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+                <span className="font-black text-amber-300">🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA):</span>
+                <span className="font-mono text-white/95" dir="ltr">
+                  Email: <span className="text-cyan-300">{scopedBrandData.ownerCredentials.email}</span> • Pass:{' '}
+                  <span className="text-emerald-300">{scopedBrandData.ownerCredentials.password || scopedBrandData.ownerCredentials.pin}</span>
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* LIVE HEALTH CHECK STRIP (APPEARS ON CHECK) */}
         {healthData?.checks && (

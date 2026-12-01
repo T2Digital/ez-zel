@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Sparkles, Building2, Rocket, Globe, Smartphone, ArrowRight, 
-  CheckCircle, Play, RefreshCw, Send, DollarSign, Share2, Layers, Bot, QrCode, Link2, CheckCircle2, ExternalLink
+  CheckCircle, RefreshCw, Share2, Bot, ExternalLink, Search
 } from 'lucide-react';
 import { playShadowVoice } from '../../services/speechService';
+import { BrandChannelsConnectPanel } from '../jarvis/BrandChannelsConnectPanel';
 
 interface VisitorIntelligenceOnboardingProps {
   onComplete?: (brandData: any) => void;
@@ -71,29 +72,43 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [suggestedSlogans, setSuggestedSlogans] = useState<string[]>([]);
   const [selectedSlogan, setSelectedSlogan] = useState<string>('');
   const [suggestedLogoUrl, setSuggestedLogoUrl] = useState<string>('');
-  const [appTemplate, setAppTemplate] = useState<'auto' | 'products_erp' | 'services_booking'>('auto');
+  const [businessPillar, setBusinessPillar] = useState<'products_erp' | 'services_booking' | 'personal_brand'>('products_erp');
+  const [seoKeywords, setSeoKeywords] = useState<string>('');
+  const [appTemplate, setAppTemplate] = useState<'auto' | 'products_erp' | 'services_booking'>('products_erp');
   const [isGenerating, setIsGenerating] = useState(false);
 
-  useEffect(() => {
-    const onMsg = (ev: MessageEvent) => {
-      if (ev.data?.type === 'META_OAUTH_SUCCESS') {
-        setMetaConnectData({
-          pageName: ev.data.pageName || 'صفحة فيسبوك المتصلة',
-          pageId: ev.data.pageId || '',
-          connected: true
-        });
-        playShadowVoice(`مبروك! تم ربط صفحة ${ev.data.pageName} رسمياً عبر Meta OAuth وتفعيل النشر التلقائي!`, 'male');
-      }
-    };
-    window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, []);
+  const PILLAR_INDUSTRIES: Record<'products_erp' | 'services_booking' | 'personal_brand', string[]> = {
+    products_erp: [
+      'عطور ومستحضرات تجميل',
+      'أزياء وملابس',
+      'قطع غيار سيارات',
+      'إلكترونيات وموبايلات',
+      'أثاث وديكور',
+      'أغذية ومطاعم'
+    ],
+    services_booking: [
+      'عيادات وطب أسنان',
+      'تنظيف وتعقيم',
+      'عقارات ومقاولات',
+      'تأجير سيارات',
+      'تسويق وميديا وإنتاج',
+      'صيانة ومراكز خدمة'
+    ],
+    personal_brand: [
+      'صانع محتوى / يوتيوبر',
+      'مدرب / كوتش / استشاري',
+      'وكالة ميديا وإعلام',
+      'طبيب / خبير متحدث',
+      'مصمم / فريلانسر'
+    ]
+  };
   const [referralCode] = useState(() => 'VIP_' + Math.floor(1000 + Math.random() * 9000));
 
   // Real Provisioned Output & Live Connection Windows
   const [generatedBrand, setGeneratedBrand] = useState<any>(null);
   const [generatedAppUrl, setGeneratedAppUrl] = useState('');
   const [clientPortalUrl, setClientPortalUrl] = useState('');
+  const [portalToken, setPortalToken] = useState('');
   const [ssoStoreAdminUrl, setSsoStoreAdminUrl] = useState('');
   const [ownerCredentials, setOwnerCredentials] = useState<{ email: string; password: string; pin?: string } | null>(null);
   const [weekPlan, setWeekPlan] = useState<any[]>([]);
@@ -102,19 +117,9 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [hasExistingLogo, setHasExistingLogo] = useState(false);
   const [hasExistingWebsite, setHasExistingWebsite] = useState(false);
   const [hasExistingSocial, setHasExistingSocial] = useState(false);
-  const [existingAppChoice, setExistingAppChoice] = useState<'auto' | 'products_erp' | 'services_booking' | 'existing_site'>('auto');
+  const [existingAppChoice, setExistingAppChoice] = useState<'auto' | 'products_erp' | 'services_booking' | 'existing_site'>('products_erp');
   const [optionalFlagshipUrl, setOptionalFlagshipUrl] = useState('');
   const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
-  const [activeSocialTab, setActiveSocialTab] = useState<'tiktok' | 'youtube' | 'telegram' | 'x' | 'linkedin' | 'snapchat'>('tiktok');
-  const [socialInput, setSocialInput] = useState('');
-  const [isConnectingSocial, setIsConnectingSocial] = useState(false);
-
-  // Real Account Connection Windows inside Visitor Flow
-  const [waPairingData, setWaPairingData] = useState<{ pairingCode: string; qrDataUrl: string; connected: boolean } | null>(null);
-  const [isConnectingWa, setIsConnectingWa] = useState(false);
-  const [metaConnectData, setMetaConnectData] = useState<{ pageName: string; pageId: string; connected: boolean } | null>(null);
-  const [metaInputPageName, setMetaInputPageName] = useState('');
-  const [isConnectingMeta, setIsConnectingMeta] = useState(false);
 
   const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -151,30 +156,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
     setIsGenerating(false);
   };
 
-  const handleConnectSocialChannel = async (platformId: string, valueOverride?: string) => {
-    const val = (valueOverride ?? socialInput).trim();
-    if (!val) return;
-    setIsConnectingSocial(true);
-    try {
-      const res = await fetch('/api/jarvis/execute-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          actionType: 'CONNECT_SOCIAL_CHANNEL',
-          brandId: generatedBrand?.id || generatedBrand?.slug || 'clean_master',
-          data: { platform: platformId, handleOrUrl: val }
-        })
-      });
-      const d = await res.json();
-      if (d.success) {
-        setSocialLinks(prev => ({ ...prev, [platformId]: val }));
-        if (!valueOverride) setSocialInput('');
-        playShadowVoice(`تم ربط حساب ${platformId} بنجاح وإضافته لخطة النشر التلقائي!`, 'male');
-      }
-    } catch {}
-    setIsConnectingSocial(false);
-  };
-
   // Persist visitor journey across page reloads (Zero-Dead-End Resilience)
   useEffect(() => {
     if (generatedBrand && generatedAppUrl) {
@@ -184,11 +165,15 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           JSON.stringify({
             brandName: generatedBrand.name || brandName,
             industry,
+            businessPillar,
+            seoKeywords,
             phone,
             generatedBrand,
             generatedAppUrl,
             optionalFlagshipUrl,
             clientPortalUrl,
+            portalToken,
+            ownerCredentials,
             ssoStoreAdminUrl,
             socialLinks,
             hasExistingBusiness,
@@ -197,7 +182,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         );
       } catch {}
     }
-  }, [generatedBrand, generatedAppUrl, optionalFlagshipUrl, clientPortalUrl, ssoStoreAdminUrl, socialLinks, brandName, industry, phone, hasExistingBusiness]);
+  }, [generatedBrand, generatedAppUrl, optionalFlagshipUrl, clientPortalUrl, portalToken, ownerCredentials, ssoStoreAdminUrl, socialLinks, brandName, industry, businessPillar, seoKeywords, phone, hasExistingBusiness]);
 
   useEffect(() => {
     try {
@@ -209,9 +194,14 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         setGeneratedAppUrl(saved.generatedAppUrl);
         if (saved.optionalFlagshipUrl) setOptionalFlagshipUrl(saved.optionalFlagshipUrl);
         if (saved.clientPortalUrl) setClientPortalUrl(saved.clientPortalUrl);
+        if (saved.portalToken) setPortalToken(saved.portalToken);
+        if (saved.ownerCredentials) setOwnerCredentials(saved.ownerCredentials);
         if (saved.ssoStoreAdminUrl) setSsoStoreAdminUrl(saved.ssoStoreAdminUrl);
         if (saved.socialLinks) setSocialLinks(saved.socialLinks);
         if (saved.brandName) setBrandName(saved.brandName);
+        if (saved.industry) setIndustry(saved.industry);
+        if (saved.businessPillar) setBusinessPillar(saved.businessPillar);
+        if (saved.seoKeywords) setSeoKeywords(saved.seoKeywords);
         if (saved.phone) setPhone(saved.phone);
         setStep(3);
       }
@@ -289,7 +279,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const handleProvisionVisitorBrand = async (customChannel?: string) => {
     if (customChannel) setSalesChannel(customChannel);
     const targetName = brandName.trim() || 'براند النخبة الرقمي';
-    const targetIndustry = industry || customChannel || 'خدمات وتجارة';
+    const targetIndustry = industry.trim() || customChannel || PILLAR_INDUSTRIES[businessPillar][0] || 'خدمات وتجارة';
     const normalizedPhone = phone.replace(/\D/g, '');
     if (normalizedPhone.length < 10) {
       setPhoneError('من فضلك أدخل رقم موبايل / واتساب صحيح (10 أرقام على الأقل)');
@@ -299,12 +289,14 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
 
     setIsGenerating(true);
     try {
+      const defaultPillarTemplate: 'products_erp' | 'services_booking' =
+        businessPillar === 'products_erp' ? 'products_erp' : 'services_booking';
       const effectiveTemplate = hasExistingBusiness
-        ? (existingAppChoice === 'existing_site' || existingAppChoice === 'auto' ? undefined : existingAppChoice)
-        : (appTemplate === 'auto' ? undefined : appTemplate);
+        ? (existingAppChoice === 'existing_site' || existingAppChoice === 'auto' ? defaultPillarTemplate : existingAppChoice)
+        : (appTemplate === 'auto' ? defaultPillarTemplate : appTemplate);
       const effectiveAppMode = hasExistingBusiness
-        ? (existingAppChoice === 'existing_site' && websiteUrl.trim() ? 'existing_site' : existingAppChoice)
-        : appTemplate;
+        ? (existingAppChoice === 'existing_site' && websiteUrl.trim() ? 'existing_site' : effectiveTemplate)
+        : effectiveTemplate;
 
       const res = await fetch('/api/jarvis/execute-action', {
         method: 'POST',
@@ -314,6 +306,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           data: {
             businessName: targetName,
             industry: targetIndustry,
+            businessModel: businessPillar,
+            seoKeywords: seoKeywords.trim() || undefined,
             phone: phone.trim(),
             websiteUrl,
             slogan: selectedSlogan || undefined,
@@ -334,7 +328,15 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         const fallbackAppUrl = `${window.location.origin}/app/${data.brand.slug || data.brand.id}`;
         setGeneratedAppUrl(data.flagshipUrl || fallbackAppUrl);
         if (data.optionalFlagshipUrl) setOptionalFlagshipUrl(data.optionalFlagshipUrl);
-        if (data.clientPortalUrl) setClientPortalUrl(data.clientPortalUrl);
+        if (data.clientPortalUrl) {
+          setClientPortalUrl(data.clientPortalUrl);
+          try {
+            const parsedTok = data.portalToken || new URL(data.clientPortalUrl, window.location.origin).searchParams.get('token') || '';
+            if (parsedTok) setPortalToken(parsedTok);
+          } catch {}
+        } else if (data.portalToken) {
+          setPortalToken(data.portalToken);
+        }
         if (data.ssoStoreAdminUrl) setSsoStoreAdminUrl(data.ssoStoreAdminUrl);
         if (data.ownerCredentials) setOwnerCredentials(data.ownerCredentials);
         if (Array.isArray(data.brand.weekContentPlan)) {
@@ -346,61 +348,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
     } finally {
       setIsGenerating(false);
       setStep(3);
-      playShadowVoice(`ألف مبروك يا فندم! تم بناء وتجهيز تطبيق ${targetName}، وتأسيس خطة أسبوع التجربة المجانية (3 منشورات مركزة يوم ويوم: بوست تصميم، فيديو ريلز، وبوست حجز فوري). دلوقتي تقدر تربط الواتساب وصفحات السوشيال وتدخل كابينة قيادة براندك!`, 'male');
+      playShadowVoice(`ألف مبروك يا فندم! تم بناء وتجهيز تطبيق ${targetName} بدقة لمجال ${targetIndustry} وتفعيل خطة التجربة المجانية. تقدر الآن تربط منصاتك رسمياً وتدخل لوحة التحكم!`, 'male');
     }
-  };
-
-  // Real WhatsApp Pairing Code & QR Action
-  const handleConnectWhatsAppLive = async () => {
-    setIsConnectingWa(true);
-    try {
-      const res = await fetch('/api/jarvis/execute-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          actionType: 'CONNECT_WHATSAPP_PAIRING',
-          brandId: generatedBrand?.id || 'clean_master',
-          data: { phone }
-        })
-      });
-      const d = await res.json();
-      if (d.success) {
-        setWaPairingData({
-          pairingCode: d.pairingCode,
-          qrDataUrl: d.qrDataUrl,
-          connected: true
-        });
-        playShadowVoice(`تم توليد كود الربط الفوري لواتساب رقم ${phone}! امسح الكود أو أدخل كود الربط ${d.pairingCode} في هاتفك لتشغيل الرد الذكي 24 ساعة.`, 'male');
-      }
-    } catch {}
-    setIsConnectingWa(false);
-  };
-
-  // Real Meta Page Connect Action
-  const handleConnectMetaLive = async () => {
-    setIsConnectingMeta(true);
-    const pageToLink = metaInputPageName.trim() || `${brandName || 'براند'} - الصفحة الرسمية`;
-    try {
-      const res = await fetch('/api/jarvis/execute-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          actionType: 'CONNECT_META_OAUTH',
-          brandId: generatedBrand?.id || 'clean_master',
-          data: { pageName: pageToLink }
-        })
-      });
-      const d = await res.json();
-      if (d.success) {
-        setMetaConnectData({
-          pageName: d.pageName,
-          pageId: d.pageId,
-          connected: true
-        });
-        playShadowVoice(`تم ربط صفحة فيسبوك وإنستجرام ${d.pageName} باستوديو المحتوى ووكيل الواتساب الذكي بنجاح!`, 'male');
-      }
-    } catch {}
-    setIsConnectingMeta(false);
   };
 
   return (
@@ -502,19 +451,47 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         </div>
       )}
 
-      {/* STAGE 2: FROM SCRATCH -> INDUSTRY & NAME GENERATION */}
+      {/* STAGE 2: FROM SCRATCH -> PILLAR + INDUSTRY + NAME + SEO */}
       {step === 2 && (
         <div className="space-y-3 py-1 animate-in zoom-in-95">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-black text-emerald-300">1️⃣ حدد نوع النشاط الأساسي أولاً:</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {[
+                { id: 'products_erp', label: '🛒 منتجات ومتجر إلكتروني', tpl: 'products_erp' as const },
+                { id: 'services_booking', label: '📅 خدمات وحجوزات ومواعيد', tpl: 'services_booking' as const },
+                { id: 'personal_brand', label: '🌟 براند شخصي / منشئ محتوى', tpl: 'services_booking' as const },
+              ].map((pil) => (
+                <button
+                  key={pil.id}
+                  type="button"
+                  onClick={() => {
+                    setBusinessPillar(pil.id as any);
+                    setAppTemplate(pil.tpl);
+                    setIndustry('');
+                  }}
+                  className={`p-2 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
+                    businessPillar === pil.id
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow'
+                      : 'bg-white/5 border-white/10 text-white/70 hover:text-white'
+                  }`}
+                >
+                  {pil.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="p-2.5 rounded-2xl bg-black/40 border border-emerald-500/30 text-xs text-emerald-300 font-bold">
-            💡 اختر مجال مشروعك عشان جارفيس يقترحلك أقوى الأسماء ويولد الكتالوج والتطبيق:
+            2️⃣ اختر المجال بدقة عشان جارفيس يبني المنتجات/الخدمات وكلمات الـ SEO الصحيحة:
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {['تأجير سيارات', 'عيادات وطب أسنان', 'خدمات ونظافة', 'عقارات ومقاولات', 'متاجر وأزياء'].map(cat => (
+            {PILLAR_INDUSTRIES[businessPillar].map(cat => (
               <button
                 key={cat}
                 onClick={() => handleGenerateNames(cat)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                   industry === cat 
                     ? 'bg-emerald-500 text-black shadow-md' 
                     : 'bg-white/5 border border-white/10 text-white/70 hover:text-white'
@@ -523,6 +500,31 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                 {cat}
               </button>
             ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold text-white/70 mb-1">المجال الدقيق (أو اكتبه يدوياً):</label>
+              <input
+                type="text"
+                value={industry}
+                onChange={(e) => setIndustry(e.target.value)}
+                placeholder="مثال: إنتاج ريلز وإعلانات / عطور عود / عيادة تجميل..."
+                className="w-full bg-[#141b2d] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-cyan-300 mb-1 flex items-center gap-1">
+                <Search className="w-3 h-3" /> كلمات مفتاحية للـ SEO والمنتجات:
+              </label>
+              <input
+                type="text"
+                value={seoKeywords}
+                onChange={(e) => setSeoKeywords(e.target.value)}
+                placeholder="مثال: إدارة حسابات، تصوير إعلانات، مونتاج..."
+                className="w-full bg-[#141b2d] border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs text-white"
+              />
+            </div>
           </div>
 
           {isGenerating ? (
@@ -745,60 +747,114 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             )}
           </div>
 
-          {/* Existing Website + App Mode Choice */}
-          <div className="space-y-1.5">
-            {hasExistingWebsite && (
-              <input 
-                type="url" 
-                value={websiteUrl}
-                onChange={(e) => setWebsiteUrl(e.target.value)}
-                placeholder="رابط موقعك أو متجرك الحالي (https://...)"
-                className="w-full bg-[#141b2d] border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs text-white font-mono"
-                dir="ltr"
-              />
-            )}
-            <div className="flex flex-wrap gap-1.5">
+          {/* Guided Business Model + Exact Industry + SEO Setup */}
+          <div className="p-3 rounded-2xl bg-black/45 border border-cyan-500/30 space-y-2.5">
+            <div className="text-[11px] font-black text-cyan-300">
+              1️⃣ حدد نوع نشاطك والمجال بدقة (عشان نجهزلك المنتجات والخدمات والـ SEO الصح من أول لحظة):
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
               {[
-                { id: 'auto', label: '⚡ تطبيق ذكي تلقائي لنشاطك' },
-                { id: 'products_erp', label: '🛒 نسخة متكاملة (متجر + ERP/POS)' },
-                { id: 'services_booking', label: '📅 نسخة متكاملة (خدمات + حجوزات)' },
-                ...(hasExistingWebsite ? [{ id: 'existing_site', label: '🔗 ربط موقعي الحالي فقط بدون تطبيق جديد' }] : [])
-              ].map((opt: any) => (
+                { id: 'products_erp', label: '🛒 منتج / متجر إلكتروني', tpl: 'products_erp' as const },
+                { id: 'services_booking', label: '📅 خدمة / حجز ومواعيد', tpl: 'services_booking' as const },
+                { id: 'personal_brand', label: '🌟 براند شخصي / منشئ محتوى', tpl: 'services_booking' as const },
+              ].map((pil) => (
                 <button
-                  key={opt.id}
+                  key={pil.id}
                   type="button"
-                  onClick={() => setExistingAppChoice(opt.id)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
-                    existingAppChoice === opt.id
-                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                      : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
+                  onClick={() => {
+                    setBusinessPillar(pil.id as any);
+                    if (existingAppChoice !== 'existing_site') {
+                      setExistingAppChoice(pil.tpl);
+                    }
+                    if (!PILLAR_INDUSTRIES[pil.id as keyof typeof PILLAR_INDUSTRIES].includes(industry)) {
+                      setIndustry(PILLAR_INDUSTRIES[pil.id as keyof typeof PILLAR_INDUSTRIES][0]);
+                    }
+                  }}
+                  className={`p-2 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
+                    businessPillar === pil.id
+                      ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
+                      : 'bg-white/5 border-white/10 text-white/70 hover:text-white'
                   }`}
                 >
-                  {opt.label}
+                  {pil.label}
                 </button>
               ))}
             </div>
-          </div>
 
-          {hasExistingSocial && (
-            <div className="p-2 rounded-xl bg-blue-950/20 border border-blue-500/25 text-[10px] text-blue-200">
-              💡 ممتاز! في الخطوة الجاية مباشرة هتلاقي نوافذ ربط جاهزة لصفحاتك الحالية على: <b>فيسبوك، إنستجرام، واتساب، تيك توك، يوتيوب، تيليجرام، X، لينكدإن، وسناب شات</b>.
+            <div className="flex flex-wrap gap-1.5">
+              {PILLAR_INDUSTRIES[businessPillar].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setIndustry(cat)}
+                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                    industry === cat
+                      ? 'bg-emerald-500 text-black border-emerald-300 font-black'
+                      : 'bg-white/5 border-white/10 text-white/70 hover:text-white'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
-          )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {['مبيعات عبر واتساب وسوشيال', 'فرع أو عيادة وحجوزات', 'متجر إلكتروني وتوصيل', 'عقارات أو سيارات'].map(ch => (
-              <button
-                key={ch}
-                onClick={() => handleProvisionVisitorBrand(ch)}
-                disabled={isGenerating}
-                className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 hover:border-cyan-400 text-[11px] font-bold text-white text-right transition flex items-center justify-between"
-              >
-                <span>{ch}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
-              </button>
-            ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={industry}
+                onChange={(e) => setIndustry(e.target.value)}
+                placeholder="أو اكتب تخصصك الدقيق (مثال: إنتاج فيديو وإعلانات، عطور، عيادة...)"
+                className="w-full bg-[#141b2d] border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white"
+              />
+              <input
+                type="text"
+                value={seoKeywords}
+                onChange={(e) => setSeoKeywords(e.target.value)}
+                placeholder="كلمات مفتاحية SEO لمتجرك وخدماتك (اختياري)..."
+                className="w-full bg-[#141b2d] border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs text-white"
+              />
+            </div>
+
+            {hasExistingWebsite && (
+              <div className="space-y-1.5">
+                <input 
+                  type="url" 
+                  value={websiteUrl}
+                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  placeholder="رابط موقعك أو متجرك الحالي (https://...)"
+                  className="w-full bg-[#141b2d] border border-cyan-500/30 rounded-xl px-3 py-1.5 text-xs text-white font-mono"
+                  dir="ltr"
+                />
+                <label className="flex items-center gap-2 text-[10.5px] text-white/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={existingAppChoice === 'existing_site'}
+                    onChange={(e) =>
+                      setExistingAppChoice(
+                        e.target.checked ? 'existing_site' : (businessPillar === 'products_erp' ? 'products_erp' : 'services_booking')
+                      )
+                    }
+                  />
+                  <span>ربط موقعي الحالي فقط بدون إنشاء متجر جديد على المنظومة</span>
+                </label>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => handleProvisionVisitorBrand()}
+            disabled={isGenerating}
+            className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Rocket className="w-4 h-4" />
+            <span>
+              {isGenerating
+                ? 'جاري تأسيس البراند والمنتجات والـ SEO...'
+                : `🚀 بناء وتفعيل تطبيق وهوية ${brandName.trim() || 'براندك'} بدقة الآن`}
+            </span>
+          </button>
         </div>
       )}
 
@@ -879,192 +935,18 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             </div>
           )}
 
-          {/* 2. Real Interactive Account Connection Windows (WhatsApp & Meta) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {/* Window A: WhatsApp QR & Pairing Code */}
-            <div className="p-3 rounded-2xl bg-black/60 border border-emerald-500/30 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-emerald-400 flex items-center gap-1">
-                  <QrCode className="w-3.5 h-3.5" />
-                  نافذة ربط واتساب الذكي
-                </span>
-                <span className="text-[9px] font-mono bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-full">
-                  {waPairingData?.connected ? 'تم التوليد 🟢' : 'T2 Agent'}
-                </span>
-              </div>
-
-              {waPairingData ? (
-                <div className="p-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center gap-2.5">
-                  {waPairingData.qrDataUrl ? (
-                    <img src={waPairingData.qrDataUrl} alt="WhatsApp QR" className="w-16 h-16 rounded-lg bg-white p-1 shrink-0" />
-                  ) : null}
-                  <div className="space-y-1 text-right">
-                    <div className="text-[10px] text-white/70">كود الربط المباشر للهاتف:</div>
-                    <div className="text-xs font-mono font-black text-amber-300 bg-black/60 px-2 py-1 rounded border border-amber-500/30">
-                      {waPairingData.pairingCode}
-                    </div>
-                    <div className="text-[9px] text-emerald-300">امسح الـ QR أو أدخل الكود في واتساب</div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[10px] text-white/60">
-                  اربط رقم الواتساب ({phone}) بمحرك T2 Agent للرد الآلي بالصوت البشري وتأكيد الحجوزات 24/7.
-                </p>
-              )}
-
-              <div className="flex gap-1.5">
-                <button
-                  onClick={handleConnectWhatsAppLive}
-                  disabled={isConnectingWa}
-                  className="flex-1 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10px] font-black transition"
-                >
-                  {isConnectingWa ? 'جاري التوليد...' : waPairingData ? '🔄 تحديث QR والكود' : '📱 QR وكود الربط الفوري'}
-                </button>
-                <a
-                  href={`https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(generatedBrand?.agentBrandId || generatedBrand?.slug || generatedBrand?.id || 'clean_master')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/45 text-emerald-200 border border-emerald-400/50 text-[10px] font-black transition shrink-0 flex items-center gap-1"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                  فتح لوحة الواتساب
-                </a>
-              </div>
-            </div>
-
-            {/* Window B: Meta (Facebook & Instagram) Connect */}
-            <div className="p-3 rounded-2xl bg-black/60 border border-blue-500/30 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-blue-400 flex items-center gap-1">
-                  <Link2 className="w-3.5 h-3.5" />
-                  نافذة ربط فيسبوك وإنستجرام
-                </span>
-                <span className="text-[9px] font-mono bg-blue-500/15 text-blue-300 px-2 py-0.5 rounded-full">
-                  {metaConnectData?.connected ? 'متصل 🟢' : 'Meta Graph'}
-                </span>
-              </div>
-
-              {metaConnectData ? (
-                <div className="p-2 rounded-xl bg-blue-950/30 border border-blue-500/30 space-y-1">
-                  <div className="text-xs font-black text-white flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    {metaConnectData.pageName}
-                  </div>
-                  <div className="text-[9px] font-mono text-cyan-300">Page ID: {metaConnectData.pageId}</div>
-                  <div className="text-[9px] text-emerald-400">النشر التلقائي والرد على التعليقات مفعل!</div>
-                </div>
-              ) : (
-                <input
-                  type="text"
-                  value={metaInputPageName}
-                  onChange={(e) => setMetaInputPageName(e.target.value)}
-                  placeholder={`اسم الصفحة (مثال: ${brandName || 'صفحتي الرسمية'})`}
-                  className="w-full bg-[#141b2d] border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] text-white"
-                />
-              )}
-
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const bId = generatedBrand?.studioBrandId || generatedBrand?.id || generatedBrand?.slug || 'clean_master';
-                    window.open(`https://studio.t2os.app/?view=clientPortal&brandId=${encodeURIComponent(bId)}&embed=1`, '_blank', 'noopener,noreferrer');
-                  }}
-                  className="flex-1 py-1.5 rounded-xl bg-blue-600/30 hover:bg-blue-600/45 text-blue-200 border border-blue-400/50 text-[10px] font-black transition"
-                >
-                  🔐 ربط رسمي (استوديو المحتوى)
-                </button>
-                <button
-                  onClick={handleConnectMetaLive}
-                  disabled={isConnectingMeta}
-                  className="flex-1 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 text-[10px] font-black transition"
-                >
-                  {isConnectingMeta ? 'جاري الربط...' : metaConnectData ? '✅ متصل' : '🔗 ربط سريع'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 2.5 Omni-Channel Social Platforms Hub (TikTok, YouTube, Telegram, X, LinkedIn, Snapchat) */}
-          <div className="p-3 rounded-2xl bg-black/60 border border-purple-500/30 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-purple-300 flex items-center gap-1.5">
-                <Share2 className="w-3.5 h-3.5" />
-                ربط باقي منصات السوشيال ميديا والنشر المتعدد
-              </span>
-              <span className="text-[9px] font-mono bg-purple-500/15 text-purple-200 px-2 py-0.5 rounded-full">
-                {Object.keys(socialLinks).length > 0 ? `${Object.keys(socialLinks).length} منصات مربوطة 🟢` : 'اختياري / حسب قنواتك'}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: 'tiktok', label: 'TikTok' },
-                { id: 'youtube', label: 'YouTube' },
-                { id: 'telegram', label: 'Telegram' },
-                { id: 'x', label: 'X / Twitter' },
-                { id: 'linkedin', label: 'LinkedIn' },
-                { id: 'snapchat', label: 'Snapchat' }
-              ].map((p: any) => {
-                const isLinked = Boolean(socialLinks[p.id]);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveSocialTab(p.id);
-                      setSocialInput(socialLinks[p.id] || '');
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${
-                      activeSocialTab === p.id
-                        ? 'bg-purple-500/30 border-purple-400 text-white'
-                        : isLinked
-                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                          : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
-                    }`}
-                  >
-                    {isLinked ? '🟢 ' : ''}{p.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={socialInput}
-                onChange={(e) => setSocialInput(e.target.value)}
-                placeholder={`رابط أو @يوزر حسابك على ${activeSocialTab.toUpperCase()}...`}
-                className="flex-1 bg-[#141b2d] border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] text-white font-mono"
-                dir="ltr"
-              />
-              <button
-                type="button"
-                onClick={() => handleConnectSocialChannel(activeSocialTab)}
-                disabled={isConnectingSocial || !socialInput.trim()}
-                className="px-3 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 disabled:opacity-40 text-purple-200 border border-purple-400/40 text-[10px] font-black shrink-0"
-              >
-                {isConnectingSocial ? 'جاري الربط...' : socialLinks[activeSocialTab] ? '🔄 تحديث' : '🔗 ربط وحفظ'}
-              </button>
-              {['tiktok', 'youtube', 'linkedin', 'x', 'snapchat'].includes(activeSocialTab) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const bId = generatedBrand?.studioBrandId || generatedBrand?.id || generatedBrand?.slug || 'clean_master';
-                    window.open(`https://studio.t2os.app/?view=clientPortal&brandId=${encodeURIComponent(bId)}&embed=1`, '_blank', 'noopener,noreferrer');
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10px] font-black shrink-0"
-                >
-                  🔐 OAuth (الاستوديو)
-                </button>
-              )}
-            </div>
-          </div>
+          {/* 2. Real Official Developer App OAuth & WhatsApp QR/Code (Zero Fake Simulation) */}
+          <BrandChannelsConnectPanel
+            brandKey={generatedBrand?.slug || generatedBrand?.id || brandName || 'clean_master'}
+            brandName={generatedBrand?.name || brandName}
+            portalToken={portalToken}
+            defaultPhone={phone}
+          />
 
           {/* 3. Activate 7-Day Free Trial as Executive Brand CEO */}
           <button
             onClick={() => onComplete?.(generatedBrand)}
-            className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-emerald-500 to-cyan-500 text-black font-black text-xs shadow-[0_0_25px_rgba(16,185,129,0.4)] transition flex items-center justify-center gap-2"
+            className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-emerald-500 to-cyan-500 text-black font-black text-xs shadow-[0_0_25px_rgba(16,185,129,0.4)] transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <Rocket className="w-4 h-4" />
             تفعيل أسبوع التجربة المجانية والدخول لغرفة المدير التنفيذي لبراندك ➔

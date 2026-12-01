@@ -376,6 +376,80 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
           </div>
         )}
 
+        {/* Persistent Golden Access & Credentials Control Card (Always Visible Across All Tabs — CLIENT_ACCESS_CONTROL_CARD) */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#041b1e]/95 via-[#071527]/95 to-[#161005]/95 border border-emerald-500/40 p-4 space-y-3 shadow-[0_0_28px_rgba(16,185,129,0.16)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>تم بناء وتفعيل تطبيق: {brand.name}</span>
+              </div>
+              <div className="text-[11px] font-mono text-emerald-300 truncate" dir="ltr">
+                {storefrontHref}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={storefrontHref}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>فتح تطبيقك الحي</span>
+              </a>
+              {ssoAdminHref && (
+                <a
+                  href={ssoAdminHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-xs font-black flex items-center gap-1.5"
+                >
+                  <span>🔐 دخول لوحة المتجر بضغطة واحدة (SSO)</span>
+                </a>
+              )}
+              <a
+                href="/"
+                className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-xs font-black flex items-center gap-1.5"
+              >
+                <span>🪐 العودة لجارفس وتطبيق الظل</span>
+              </a>
+            </div>
+          </div>
+
+          {ownerCredentials?.email && (
+            <div className="p-3 rounded-2xl bg-[#1a1103]/85 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="space-y-0.5 min-w-0">
+                <div className="font-black text-amber-300">
+                  🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA):
+                </div>
+                <div className="font-mono text-white/95 text-[11px] sm:text-xs break-all" dir="ltr">
+                  Email: <span className="text-cyan-300 font-bold">{ownerCredentials.email}</span>
+                  {(ownerCredentials.password || ownerCredentials.pin) ? (
+                    <>
+                      {' '}• Pass: <span className="text-emerald-300 font-bold">{ownerCredentials.password || ownerCredentials.pin}</span>
+                    </>
+                  ) : ownerCredentials.customPasswordSet ? (
+                    <span className="text-emerald-300 font-['Cairo']"> • تم تعيين كلمة مرور مخصصة (استخدم SSO أعلاه)</span>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const txt = `Email: ${ownerCredentials.email}\nPassword: ${ownerCredentials.password || ownerCredentials.pin || ''}`;
+                  navigator.clipboard?.writeText(txt).catch(() => {});
+                  setCopiedCred(true);
+                  setTimeout(() => setCopiedCred(false), 2000);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 text-xs font-black cursor-pointer shrink-0"
+              >
+                {copiedCred ? '✓ تم النسخ' : 'نسخ البيانات'}
+              </button>
+            </div>
+          )}
+        </section>
+
         {/* Navigation Tabs */}
         <div className="flex flex-wrap gap-2">
           <button

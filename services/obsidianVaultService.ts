@@ -1559,6 +1559,8 @@ export async function executeRealJarvisEcosystemAction(input: {
             const slogan = data.slogan || '';
             const logoUrl = data.logoUrl || '';
             const requestedTemplate = data.appTemplate;
+            const businessModel = String(data.businessModel || (requestedTemplate === 'services_booking' ? 'services_booking' : 'products_erp')).trim();
+            const rawSeoKeywords = String(data.seoKeywords || '').trim();
             const appMode = data.appMode || 'auto';
             const hasExistingBusiness = Boolean(data.hasExistingBusiness);
             const existingAssets = data.existingAssets || undefined;
@@ -1583,13 +1585,14 @@ export async function executeRealJarvisEcosystemAction(input: {
                     const reusedSlug = existingBrand.slug || existingBrand.id;
                     const reusedTpl = (existingBrand as any).appTemplate === 'products_erp' ? 'products_erp' : 'services_booking';
                     const { buildFlagshipTenantUrl } = await import('./tenantAppRenderer');
-                    const { signClientPortalToken, issueOwnerSsoToken } = await import('../routes/tenantErpRoutes');
+                    const { signClientPortalToken, issueOwnerSsoToken, resolveTenantOwnerCredentials } = await import('../routes/tenantErpRoutes');
                     const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
                     const reusedFlagship = (existingBrand as any).appMode === 'existing_site' && existingBrand.websiteUrl
                         ? existingBrand.websiteUrl
                         : buildFlagshipTenantUrl(reusedSlug, reusedTpl);
                     const portalTok = signClientPortalToken(reusedSlug);
                     const ssoTok = issueOwnerSsoToken(existingBrand, reusedSlug);
+                    const reusedCreds = resolveTenantOwnerCredentials(existingBrand, reusedSlug);
                     const ssoSep = reusedFlagship.includes('?') ? '&' : '?';
                     return {
                         success: true,
@@ -1598,8 +1601,14 @@ export async function executeRealJarvisEcosystemAction(input: {
                         trialClient: existingActiveTrial,
                         storeUrl: `/store/${existingBrand.slug}`,
                         flagshipUrl: reusedFlagship,
+                        portalToken: portalTok,
                         clientPortalUrl: `${publicBase}/client/${encodeURIComponent(reusedSlug)}?token=${encodeURIComponent(portalTok)}`,
                         ssoStoreAdminUrl: `${reusedFlagship}${ssoSep}ssoToken=${encodeURIComponent(ssoTok)}#dashboard`,
+                        ownerCredentials: {
+                            email: reusedCreds.email,
+                            password: reusedCreds.password,
+                            pin: reusedCreds.pin,
+                        },
                         studioPostsCount: Array.isArray(existingBrand.weekContentPlan) ? existingBrand.weekContentPlan.length : 0,
                         message: `يوجد اشتراك تجربة مجانية ساري بالفعل لهذا الرقم لبراند (${existingBrand.name}) حتى تاريخ ${existingActiveTrial.trialEndsAt}. تم استعادة نفس التجربة مباشرة!`
                     };
@@ -1698,10 +1707,18 @@ export async function executeRealJarvisEcosystemAction(input: {
             const generatedFlagshipUrl = buildFlagshipTenantUrl(storeSlug, resolvedTemplate);
             const trialStartedAt = new Date().toISOString();
             const trialEndsAt = new Date(Date.now() + 7 * 86400000).toISOString();
+            const seoTitle = `${cloned.name} — ${industry}`;
+            const seoDescription = finalSlogan || (businessModel === 'personal_brand' ? `${cloned.name} — ${industry}` : `${cloned.name} في مجال ${industry}`);
+            const seoKeywords = rawSeoKeywords || `${cloned.name}, ${industry}`;
 
             const enrichedBrand = persistBrandUpdateAcrossEcosystem(cloned.id, {
                 ...cloned,
                 slug: storeSlug,
+                businessType: industry || cloned.businessType,
+                businessModel,
+                seoTitle,
+                seoDescription,
+                seoKeywords,
                 phone,
                 whatsapp: normalizedPhone.startsWith('0') ? `2${normalizedPhone}` : normalizedPhone,
                 slogan: finalSlogan,
@@ -1811,6 +1828,9 @@ export async function executeRealJarvisEcosystemAction(input: {
                         ...(existingErp?.storefrontSettings || {}),
                         companyName: cloned.name,
                         slogan: finalSlogan,
+                        seoTitle,
+                        seoDescription,
+                        seoKeywords,
                         phone,
                         whatsappNumber: normalizedPhone.startsWith('0') ? `2${normalizedPhone}` : normalizedPhone,
                         address: 'القاهرة، مصر',
@@ -1914,7 +1934,8 @@ export async function executeRealJarvisEcosystemAction(input: {
 
             const { signClientPortalToken, issueOwnerSsoToken } = await import('../routes/tenantErpRoutes');
             const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
-            const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(storeSlug)}?token=${encodeURIComponent(signClientPortalToken(storeSlug))}`;
+            const portalToken = signClientPortalToken(storeSlug);
+            const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(storeSlug)}?token=${encodeURIComponent(portalToken)}`;
             const ownerSsoToken = issueOwnerSsoToken(enrichedBrand, storeSlug);
             const ssoSep = flagshipUrl.includes('?') ? '&' : '?';
             const ssoStoreAdminUrl = `${flagshipUrl}${ssoSep}ssoToken=${encodeURIComponent(ownerSsoToken)}#dashboard`;
@@ -1962,6 +1983,7 @@ export async function executeRealJarvisEcosystemAction(input: {
                 trialClient: newClient,
                 storeUrl: flagshipUrl,
                 flagshipUrl,
+                portalToken,
                 clientPortalUrl,
                 ssoStoreAdminUrl,
                 optionalFlagshipUrl: finalLiveAppUrl,

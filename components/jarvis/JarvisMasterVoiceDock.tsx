@@ -121,18 +121,27 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
   isListening,
   isPlayingVoice,
   audioLevel,
+  persona,
   handleToggleListening,
 }) => {
   const effectivePhase: JarvisVoicePhase =
     voicePhase || (isThinking ? 'thinking' : isPlayingVoice ? 'speaking' : isListening ? 'listening' : 'idle');
 
-  const quickExecutiveActions = [
-    { label: `📊 تقرير ${activeBrandName ? activeBrandName.slice(0, 14) : 'اليوم'}`, cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
-    { label: '🎨 خطة أسبوع ستوديو', cmd: 'ولد محتوى أول أسبوع في الاستوديو' },
-    { label: '🤖 فحص بوت واتساب', cmd: 'افحص حالة الأجنت وبوت الواتساب الآن' },
-    { label: '📦 إضافة منتج', cmd: 'عاوز أضيف منتج جديد للكتالوج' },
-    { label: '📱 حالة الـ 8 منصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
-  ];
+  const quickExecutiveActions =
+    persona === 'visitor'
+      ? [
+          { label: '🚀 فكرة جديدة من الصفر', cmd: 'عاوز أبدأ مشروع جديد من الصفر' },
+          { label: '🏢 عندي بيزنس قائم', cmd: 'عندي بيزنس قائم وعاوز أطوره وأربط المنصات' },
+          { label: '💳 الباقات والأسعار', cmd: 'إيه الباقات والأسعار المتاحة في المنظومة؟' },
+          { label: '💸 التسويق بالعمولة', cmd: 'احكيلي عن نظام التسويق بالعمولة' },
+        ]
+      : [
+          { label: `📊 تقرير ${activeBrandName ? activeBrandName.slice(0, 14) : 'اليوم'}`, cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
+          { label: '🎨 خطة أسبوع ستوديو', cmd: 'ولد محتوى أول أسبوع في الاستوديو' },
+          { label: '🤖 فحص بوت واتساب', cmd: 'افحص حالة الأجنت وبوت الواتساب الآن' },
+          { label: '📦 إضافة منتج', cmd: 'عاوز أضيف منتج جديد للكتالوج' },
+          { label: '📱 حالة الـ 8 منصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
+        ];
 
   return (
     <div className="w-full max-w-xl shrink-0 relative z-20 flex flex-col items-center gap-2 font-['Cairo'] select-none">

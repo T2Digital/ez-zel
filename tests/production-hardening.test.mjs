@@ -2106,6 +2106,50 @@ test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), S
   assert.ok(serverSrc.includes("studioFullUrl"), "/api/embed/signed-urls must return studioFullUrl alongside agentFullUrl");
 });
 
+test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persistent Golden Client Credentials Card, BrandHub Sync & Ez-Zel App Launcher", () => {
+  const wizSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
+  assert.ok(
+    wizSrc.includes("businessPillar") &&
+      wizSrc.includes("personal_brand") &&
+      wizSrc.includes("seoKeywords") &&
+      wizSrc.includes("BrandChannelsConnectPanel"),
+    "VisitorIntelligenceOnboarding must support 3 clear pillars (products_erp, services_booking, personal_brand), SEO keywords, and real BrandChannelsConnectPanel OAuth"
+  );
+  assert.equal(wizSrc.includes("CONNECT_META_OAUTH"), false, "VisitorIntelligenceOnboarding must NOT contain fake Meta simulation");
+  assert.equal(wizSrc.includes("view=clientPortal"), false, "VisitorIntelligenceOnboarding must NOT redirect social platforms to Showroom");
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.ok(
+    portalSrc.includes("CLIENT_ACCESS_CONTROL_CARD") &&
+      portalSrc.includes("بيانات دخول لوحة الإدارة الخاصة بتطبيقك") &&
+      portalSrc.includes("دخول لوحة المتجر بضغطة واحدة (SSO)"),
+    "ClientPortalView must persistently render the Golden Access & Credentials Control Card across all tabs"
+  );
+
+  const hubSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
+  assert.ok(
+    hubSrc.includes("GOLDEN BRAND ACCESS & PWA ADMIN CREDENTIALS CARD") &&
+      hubSrc.includes("بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA)"),
+    "JarvisBrandCommandHub must render the Golden Brand Access & Credentials Card and sync strictly with top brandId"
+  );
+
+  const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  assert.ok(
+    hubRoutesSrc.includes("ownerCredentials:") && hubRoutesSrc.includes("ssoStoreAdminUrl:"),
+    "GET /api/brand-hub/:idOrSlug must return ownerCredentials, ssoStoreAdminUrl, clientPortalUrl, and portalToken"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("channels-status") &&
+      modalSrc.includes("تطبيق الظل") &&
+      modalSrc.includes("/chat") &&
+      modalSrc.includes("/affiliate") &&
+      modalSrc.includes("key={currentSelectedBrand?.id || currentSelectedBrand?.slug || 'active'}"),
+    "JarvisBattleStationModal must poll /channels-status, sync JarvisBrandCommandHub via key, and provide Ez-Zel Planet/Chat/Affiliate launcher"
+  );
+});
+
 
 
 

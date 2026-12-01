@@ -121,6 +121,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [adkPresetName, setAdkPresetName] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isConstellationFullscreen, setIsConstellationFullscreen] = useState(false);
+  const [isEzZelNavOpen, setIsEzZelNavOpen] = useState(false);
   const [wakeWordEnabled, setWakeWordEnabled] = useState<boolean>(() => {
     try {
       const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
@@ -510,7 +511,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     (async () => {
       try {
         const headers = await getAdminAuthHeaders();
-        const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels/status`, {
+        const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels-status`, {
           credentials: 'include',
           headers,
         });
@@ -2869,8 +2870,98 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             )}
             </div>
 
-            {/* Pinned Header Controls (Dedicated Top Row on <640px Mobile) */}
-            <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto">
+            {/* Pinned Header Controls + Ez-Zel App Launcher (Dedicated Top Row on <640px Mobile) */}
+            <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto relative">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsEzZelNavOpen((v) => !v)}
+                  className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
+                    isEzZelNavOpen
+                      ? 'bg-cyan-400 text-slate-950 border-cyan-200'
+                      : 'bg-white/5 hover:bg-cyan-500/15 text-cyan-200 border-cyan-500/35'
+                  }`}
+                  title="الوصول السريع لتطبيق الظل (داشبورد الكوكب، الشات الشخصي، التسويق بالعمولة)"
+                >
+                  <span>🪐 تطبيق الظل</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${isEzZelNavOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isEzZelNavOpen && (
+                  <div
+                    className="absolute left-0 sm:right-0 top-full mt-2 w-60 rounded-2xl bg-[#040b1f]/98 border border-cyan-400/45 shadow-[0_12px_40px_rgba(0,240,255,0.28)] backdrop-blur-2xl p-2 flex flex-col gap-1 z-[9999] text-right font-['Cairo']"
+                    dir="rtl"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        onClose();
+                        if (onNavigateTo) onNavigateTo('/');
+                        else window.location.assign('/');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>🪐 داشبورد الكوكب والنظام</span>
+                      <span className="text-[10px] text-cyan-300 font-mono">/</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        onClose();
+                        if (onNavigateTo) onNavigateTo('/chat');
+                        else window.location.assign('/chat');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-200 flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>💬 الشات الشخصي مع الظل</span>
+                      <span className="text-[10px] text-emerald-300 font-mono">/chat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        onClose();
+                        if (onNavigateTo) onNavigateTo('/affiliate');
+                        else window.location.assign('/affiliate');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-amber-500/20 text-xs font-black text-amber-200 flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>💸 التسويق بالعمولة (Affiliate)</span>
+                      <span className="text-[10px] text-amber-300 font-mono">/affiliate</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        if (onNavigateTo) onNavigateTo('/pricing');
+                        else window.location.assign('/pricing');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-purple-500/20 text-xs font-black text-purple-200 flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>💳 الباقات والاشتراكات</span>
+                      <span className="text-[10px] text-purple-300 font-mono">/pricing</span>
+                    </button>
+                    {persona !== 'visitor' && currentSelectedBrand?.slug && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEzZelNavOpen(false);
+                          window.open(`/client/${encodeURIComponent(currentSelectedBrand.slug)}`, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/25 border border-cyan-400/30 text-xs font-black text-cyan-200 flex items-center justify-between cursor-pointer text-right"
+                      >
+                        <span>🎯 بوابة العميل الموحدة</span>
+                        <span className="text-[10px] text-cyan-300">↗</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             {isMasterAdmin && (
               <button
                 type="button"
@@ -3043,7 +3134,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 }}
                 wakeArmed={wakeArmed}
                 voicePhase={voicePhase}
-                activeBrandName={currentSelectedBrand?.name}
+                activeBrandName={persona === 'visitor' ? undefined : currentSelectedBrand?.name}
                 onQuickCommand={(cmd) => {
                   if (isThinking || isThinkingRef.current) return;
                   stopAllJarvisAudio();
@@ -3569,13 +3660,20 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   const liveStoreUrl = resolveBrandWebUrl(currentSelectedBrand);
                   const channelKeys = ['whatsapp', 'facebook', 'instagram', 'youtube', 'tiktok', 'x', 'snapchat', 'google_business'];
                   const connectedCount = channelKeys.filter((k) => {
-                    if (activeBrandChannelsStatus && typeof activeBrandChannelsStatus[k] === 'boolean') return activeBrandChannelsStatus[k];
-                    if (k === 'whatsapp') return Boolean((currentSelectedBrand as any)?.whatsappConnected);
+                    if (k === 'whatsapp') {
+                      if (typeof activeBrandChannelsStatus?.whatsapp?.connected === 'boolean') {
+                        return activeBrandChannelsStatus.whatsapp.connected;
+                      }
+                      return Boolean((currentSelectedBrand as any)?.whatsappConnected);
+                    }
+                    if (activeBrandChannelsStatus?.social && typeof activeBrandChannelsStatus.social[k] === 'boolean') {
+                      return activeBrandChannelsStatus.social[k];
+                    }
                     if (k === 'facebook' || k === 'instagram') return Boolean((currentSelectedBrand as any)?.metaConnected);
                     return false;
                   }).length;
                   const scheduledCount = Array.isArray(currentSelectedBrand?.weekContentPlan) ? currentSelectedBrand.weekContentPlan.length : 0;
-                  const waOk = Boolean(activeBrandChannelsStatus?.whatsapp ?? (currentSelectedBrand as any)?.whatsappConnected);
+                  const waOk = Boolean(activeBrandChannelsStatus?.whatsapp?.connected ?? (currentSelectedBrand as any)?.whatsappConnected);
                   const subLabel = isMasterAdmin
                     ? '👑 باقة الماستر غير محدودة'
                     : persona === 'client'
@@ -3882,7 +3980,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             {activeDeckTab === 'brand_hub' && (
               <div className="relative z-20 w-full mt-1">
                 <JarvisBrandCommandHub
-                  brandId={selectedBrandId || currentSelectedBrand?.slug || currentSelectedBrand?.id || 'clean_master'}
+                  key={currentSelectedBrand?.id || currentSelectedBrand?.slug || 'active'}
+                  brandId={currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId || 'clean_master'}
                   activeBrandName={currentSelectedBrand?.name}
                   initialBrand={currentSelectedBrand}
                   isMasterAdmin={isMasterAdmin}
