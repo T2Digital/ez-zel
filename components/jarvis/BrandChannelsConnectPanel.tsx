@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -53,6 +53,9 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
   } | null>(null);
   const [feedback, setFeedback] = useState<string>('');
 
+  const onStatusUpdatedRef = useRef(onStatusUpdated);
+  onStatusUpdatedRef.current = onStatusUpdated;
+
   const buildHeaders = useCallback(async () => {
     const base = await getAdminAuthHeaders().catch(() => ({} as Record<string, string>));
     const headers: Record<string, string> = { 'Content-Type': 'application/json', ...base };
@@ -60,7 +63,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
     return headers;
   }, [portalToken]);
 
-  const loadChannelsStatus = useCallback(async () => {
+  const loadChannelsStatus = useCallback(async (notifyParent = false) => {
     if (!brandKey) return;
     setLoading(true);
     try {
@@ -72,14 +75,16 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
         setStatus(data);
-        onStatusUpdated?.(data);
+        if (notifyParent) {
+          onStatusUpdatedRef.current?.(data);
+        }
       }
     } catch {}
     setLoading(false);
-  }, [brandKey, buildHeaders, onStatusUpdated]);
+  }, [brandKey, buildHeaders]);
 
   useEffect(() => {
-    loadChannelsStatus();
+    loadChannelsStatus(false);
   }, [loadChannelsStatus]);
 
   useEffect(() => {
@@ -87,7 +92,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
       const t = event?.data?.type;
       if (t === 'T2_SOCIAL_CONNECTED' || t === 'SOCIAL_AUTH_SUCCESS' || t === 'META_AUTH_SUCCESS') {
         setFeedback(`✅ تم ربط منصة ${event?.data?.platform || 'السوشيال'} بنجاح وجاري تحديث الحالة...`);
-        setTimeout(() => loadChannelsStatus(), 800);
+        setTimeout(() => loadChannelsStatus(true), 800);
       }
     };
     window.addEventListener('message', onMessage);
@@ -201,7 +206,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
             </span>
             <button
               type="button"
-              onClick={loadChannelsStatus}
+              onClick={() => loadChannelsStatus(true)}
               disabled={loading}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/75 cursor-pointer"
               title="تحديث الحالة"

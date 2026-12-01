@@ -58,12 +58,18 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
   const [ownerCredentials, setOwnerCredentials] = useState<{ email?: string; password?: string | null; pin?: string | null } | null>(null);
   const [copiedCred, setCopiedCred] = useState(false);
 
-  const loadPortal = async () => {
-    setLoading(true);
+  const loadPortal = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const headers: Record<string, string> = {};
       if (portalToken) headers['x-portal-token'] = portalToken;
       const res = await fetch(`/api/client-portal/${encodeURIComponent(slug)}`, { headers });
+      if (res.status === 429) {
+        if (!silent) {
+          throw new Error('تم تجاوز حد الطلبات مؤقتاً — انتظر ثوانٍ ثم أعد المحاولة');
+        }
+        return;
+      }
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'تعذر تحميل بيانات البراند');
       setBrand(data.brand);
@@ -86,9 +92,11 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
         ]);
       }
     } catch (e: any) {
-      setError(e.message || 'خطأ في الاتصال');
+      if (!silent) {
+        setError(e.message || 'خطأ في الاتصال');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -659,7 +667,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
               brandName={brand?.name}
               portalToken={portalToken}
               defaultPhone={brand?.phone || ''}
-              onStatusUpdated={() => loadPortal()}
+              onStatusUpdated={() => loadPortal(true)}
             />
           </section>
         )}
