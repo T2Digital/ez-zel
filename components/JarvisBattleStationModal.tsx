@@ -649,8 +649,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const targetId = scopedBrandId || (!canReadFullGraph ? (selectedBrandId || undefined) : undefined);
     if (!canReadFullGraph && !targetId) return;
     const headers = await getAdminAuthHeaders();
-    if (!headers['Authorization']) return;
-    const url = canReadFullGraph ? '/api/obsidian/graph' : `/api/obsidian/graph?brandId=${encodeURIComponent(targetId!)}`;
+    if (canReadFullGraph && !headers['Authorization']) return;
+    const url = canReadFullGraph
+      ? '/api/obsidian/graph?includeAll=1'
+      : `/api/obsidian/graph?brandId=${encodeURIComponent(targetId!)}`;
     fetch(url, { credentials: 'include', headers })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
@@ -2531,9 +2533,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             </h1>
           </div>
 
-          {/* Right: Role-Separated Action Buttons (1-Row Scrollable Strip + Pinned Controls, Zero Overlap) */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
-            <div className="flex items-center gap-1.5 flex-1 flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5">
+          {/* Right: Role-Separated Action Buttons (Dedicated Full-Width Row on <640px Mobile, Inline on Desktop) */}
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5 pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0">
               {isMasterAdmin && !adminPreviewVisitor ? (
               <>
                 <button
@@ -2628,8 +2630,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             )}
             </div>
 
-            {/* Pinned Header Controls (Never scrolled out on 390px mobile) */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Pinned Header Controls (Dedicated Top Row on <640px Mobile) */}
+            <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto">
             {isMasterAdmin && (
               <button
                 type="button"
@@ -2721,16 +2723,29 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   isFullscreen={isConstellationFullscreen}
                   onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
                   brands={
-                    allBrandsList.length > 0 && !adminPreviewVisitor
-                      ? allBrandsList.slice(0, 6).map((b) => ({
-                          id: b.id,
-                          slug: b.slug,
-                          name: b.name,
-                          businessType: b.businessType,
-                          postsCount: Number((b as any).studioPostsCount ?? 1),
-                          hasWhatsApp: Boolean((b as any).whatsappConnected),
-                          hasMeta: Boolean((b as any).metaConnected),
-                        }))
+                    persona !== 'visitor' && !adminPreviewVisitor && allBrandsList.length > 0
+                      ? (() => {
+                          const targetNorm = String(selectedBrandId || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                          const userEmail = String(storeUser?.email || '').trim().toLowerCase();
+                          const scoped = allBrandsList.filter((b: any) => {
+                            const idNorm = String(b?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                            const slugNorm = String(b?.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                            const ownerMail = String(b?.ownerEmail || b?.email || '').trim().toLowerCase();
+                            return (
+                              (targetNorm && (idNorm === targetNorm || slugNorm === targetNorm)) ||
+                              (userEmail && ownerMail && ownerMail === userEmail)
+                            );
+                          });
+                          return (scoped.length > 0 ? scoped : currentSelectedBrand ? [currentSelectedBrand] : []).map((b: any) => ({
+                            id: b.id,
+                            slug: b.slug,
+                            name: b.name,
+                            businessType: b.businessType,
+                            postsCount: Number((b as any).studioPostsCount ?? 1),
+                            hasWhatsApp: Boolean((b as any).whatsappConnected),
+                            hasMeta: Boolean((b as any).metaConnected),
+                          }));
+                        })()
                       : []
                   }
                   selectedBrandId={selectedBrandId || ''}

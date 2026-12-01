@@ -735,6 +735,7 @@ async function startServer() {
               return res.status(401).json({ success: false, error: "Admin authorization required" });
           }
           const wantFull = req.query.full === "1";
+          const wantIncludeAll = req.query.includeAll === "1";
           const forceRefresh = req.query.refresh === "1";
           const now = Date.now();
           let snapshot: any;
@@ -745,18 +746,21 @@ async function startServer() {
               cachedObsidianGraph = { ts: now, data: snapshot };
           }
           const allBrands = Array.isArray(snapshot.growthAgencyBrands) ? snapshot.growthAgencyBrands : [];
-          let activeBrands = allBrands.filter((b: any) => b?.lifecycleStage !== "paused_archive");
+          let activeBrands = wantIncludeAll && auth.ok && !requestedBrandId
+              ? allBrands
+              : allBrands.filter((b: any) => b?.lifecycleStage !== "paused_archive");
           let nodes = snapshot.nodes || [];
           let edges = snapshot.edges || [];
 
-          if (!auth.ok && requestedBrandId) {
+          if (requestedBrandId) {
               const normNeedle = requestedBrandId.toLowerCase().replace(/[-_]+/g, "");
-              activeBrands = activeBrands.filter((b: any) => {
+              const sourcePool = auth.ok ? allBrands : activeBrands;
+              const scopedBrands = sourcePool.filter((b: any) => {
                   const idKey = String(b?.id || "").toLowerCase().replace(/[-_]+/g, "");
                   const slugKey = String(b?.slug || "").toLowerCase().replace(/[-_]+/g, "");
                   return idKey === normNeedle || slugKey === normNeedle;
               });
-              const allowedIds = new Set(activeBrands.flatMap((b: any) => [b.id, b.slug]).filter(Boolean));
+              const allowedIds = new Set(scopedBrands.flatMap((b: any) => [b.id, b.slug]).filter(Boolean));
               nodes = nodes.filter((n: any) => !n.brandId || allowedIds.has(n.brandId));
               const nodeIds = new Set(nodes.map((n: any) => n.id));
               edges = edges.filter((e: any) => nodeIds.has(e.source) && nodeIds.has(e.target));
@@ -767,12 +771,12 @@ async function startServer() {
                   nodes,
                   edges,
                   ezZelPersonalClients: [],
-                  growthAgencyBrands: activeBrands,
+                  growthAgencyBrands: scopedBrands,
                   summary: {
                       totalNodes: nodes.length,
                       totalEdges: edges.length,
                       totalEzZelClients: 0,
-                      totalGrowthBrands: activeBrands.length,
+                      totalGrowthBrands: scopedBrands.length,
                       totalMRR: 0,
                   },
               }));

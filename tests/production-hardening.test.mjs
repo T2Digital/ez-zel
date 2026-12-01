@@ -1899,6 +1899,8 @@ test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Dele
   assert.equal(/\balert\(/.test(jarvisSrc), false, "JarvisBattleStationModal must have zero browser alert()");
   assert.equal(jarvisSrc.includes("z-[120]"), false, "JarvisBattleStationModal must not render z-[120] full-screen overlays over Core");
   assert.ok(jarvisSrc.includes("UNDER-CORE WORKSPACE BAR"), "JarvisBattleStationModal must render Under-Core Workspace Bar");
+  assert.ok(jarvisSrc.includes("flex-col-reverse sm:flex-row"), "Mobile BattleStation header must separate utility & action bars cleanly");
+  assert.ok(jarvisSrc.includes("/api/obsidian/graph?includeAll=1"), "Master Admin Obsidian view must load all unified brands");
 
   const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
   assert.equal(portalSrc.includes("window.prompt"), false, "ClientPortalView must have zero window.prompt");
