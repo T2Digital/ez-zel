@@ -24,7 +24,7 @@ import { JarvisMasterVoiceDock } from './jarvis/JarvisMasterVoiceDock';
 import { JarvisContentPostCard } from './jarvis/JarvisContentPostCard';
 import { JarvisStudioCalendarDeck } from './jarvis/JarvisStudioCalendarDeck';
 import { JarvisAgentFleetDeck } from './jarvis/JarvisAgentFleetDeck';
-import { JarvisArcReactorCore } from './jarvis/JarvisArcReactorCore';
+import { JarvisArcReactorCore, JarvisVoicePhase } from './jarvis/JarvisArcReactorCore';
 import { JarvisDynamicWidgetHUD } from './jarvis/JarvisDynamicWidgetHUD';
 import { JarvisConnectionModals } from './jarvis/JarvisConnectionModals';
 import { JarvisBrandCommandHub, resolveBrandWebUrl } from './jarvis/JarvisBrandCommandHub';
@@ -212,26 +212,62 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       try { localStorage.setItem('ezzel_last_jarvis_transcript', transcript); } catch {}
     }
   }, [transcript]);
+  const [voicePhase, setVoicePhase] = useState<JarvisVoicePhase>('idle');
+  const voicePhaseRef = useRef<JarvisVoicePhase>('idle');
+  const setVoicePhaseSync = useCallback((phase: JarvisVoicePhase) => {
+    voicePhaseRef.current = phase;
+    setVoicePhase(phase);
+  }, []);
+  const micRestartTimerRef = useRef<any>(null);
+  const startListeningLoopRef = useRef<(isManualTap?: boolean) => void>(() => {});
+  const clearMicRestartTimer = useCallback(() => {
+    if (micRestartTimerRef.current) {
+      clearTimeout(micRestartTimerRef.current);
+      micRestartTimerRef.current = null;
+    }
+  }, []);
+  const scheduleMicRestart = useCallback((delayMs: number, manualTap: boolean = false) => {
+    clearMicRestartTimer();
+    micRestartTimerRef.current = setTimeout(() => {
+      micRestartTimerRef.current = null;
+      if (
+        isOpenRef.current &&
+        autoLoopEnabledRef.current &&
+        voicePhaseRef.current !== 'thinking' &&
+        voicePhaseRef.current !== 'speaking' &&
+        !isPlayingVoiceRef.current &&
+        !isThinkingRef.current &&
+        !isShadowVoicePlaying()
+      ) {
+        startListeningLoopRef.current(manualTap);
+      }
+    }, delayMs);
+  }, [clearMicRestartTimer]);
+
   useEffect(() => {
     if (!isOpen) return;
     const syncSpeaking = () => {
       if (typeof window !== 'undefined' && window.speechSynthesis?.speaking) {
         setIsPlayingVoice(true);
         isPlayingVoiceRef.current = true;
+        setVoicePhaseSync('speaking');
       }
     };
     syncSpeaking();
     const t = setInterval(() => {
       const directAudioPlaying = Boolean(activeAudioRef.current && !activeAudioRef.current.paused && !activeAudioRef.current.ended);
       if (typeof window !== 'undefined' && isPlayingVoiceRef.current && !isShadowVoicePlaying() && !directAudioPlaying && !window.speechSynthesis?.speaking) {
-        if (Date.now() - speechStartedAtRef.current > 3500) {
+        if (Date.now() - speechStartedAtRef.current > 20000) {
           setIsPlayingVoice(false);
           isPlayingVoiceRef.current = false;
+          if (voicePhaseRef.current === 'speaking') {
+            setVoicePhaseSync('idle');
+          }
         }
       }
     }, 800);
     return () => clearInterval(t);
-  }, [isOpen]);
+  }, [isOpen, setVoicePhaseSync]);
   const transcriptRef = useRef<string>('');
   const streamTimerRef = useRef<any>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -244,6 +280,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const accumulatedFinalRef = useRef<string>('');
 
   const stopListeningForSpeech = useCallback(() => {
+    clearMicRestartTimer();
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -258,9 +295,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       recognitionRef.current = null;
     }
     setIsListening(false);
-  }, []);
+    if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
+      setVoicePhaseSync('idle');
+    }
+  }, [clearMicRestartTimer, setVoicePhaseSync]);
 
   const stopAllJarvisAudio = useCallback(() => {
+    clearMicRestartTimer();
     speechSeqRef.current += 1;
     if (speechTimeoutRef.current) {
       clearTimeout(speechTimeoutRef.current);
@@ -278,7 +319,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
     setIsPlayingVoice(false);
     isPlayingVoiceRef.current = false;
-  }, []);
+    if (voicePhaseRef.current === 'speaking') {
+      setVoicePhaseSync('idle');
+    }
+  }, [clearMicRestartTimer, setVoicePhaseSync]);
   const [quickChips, setQuickChips] = useState<string[]>([
     'عندي بيزنس قائم بالفعل',
     'فكرة جديدة من الصفر',
@@ -361,9 +405,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     if (!isOpen) {
       autoLoopEnabledRef.current = false;
       autoGreetedKeyRef.current = '';
-      try { recognitionRef.current?.abort(); } catch {}
+      stopListeningForSpeech();
+      stopAllJarvisAudio();
+      setVoicePhaseSync('idle');
     }
-  }, [isOpen]);
+  }, [isOpen, stopListeningForSpeech, stopAllJarvisAudio, setVoicePhaseSync]);
   useEffect(() => {
     const onAutoplayBlocked = () => setPendingGreetingPlay(true);
     window.addEventListener('shadow_autoplay_blocked', onAutoplayBlocked);
@@ -1591,7 +1637,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const extractWakeWordCommand = (rawText: string): { matched: boolean; command: string } => {
     const txt = String(rawText || '').trim();
     const wakeRegex =
-      /(?:^|[\s،,.!؟])(?:و)?(?:يا\s*)?(?:جارفيس|جارفز|جارفس|جارف|جرفس|جرفز|جارڤيس|جارڤس|جرڤس|قارفس|كارفس|جورج|جرجس|تشارلز|دارفس|جارس|سرفس|jarvis|garvis)(?:[\s،,:!؟]+|$)/i;
+      /(?:^|[\s،,.!؟])(?:و)?(?:يا\s*)?(?:جارفيس|جارفز|جارفس|جارف|جرفس|جرفيس|جرفز|جارڤيس|جارڤس|جرڤس|جافيس|يارفس|قارفس|كارفس|جورج|جرجس|تشارلز|دارفس|جارس|سرفس|الظل|ظل|ظلي|الضل|ضل|زل|الزل|تيتو|jarvis|garvis|shadow)(?:[\s،,:!؟]+|$)/i;
     const m = txt.match(wakeRegex);
     if (!m || m.index === undefined) return { matched: false, command: txt };
     const afterWake = txt.slice(m.index + m[0].length).replace(/^[،,:!؟\s]+/, '').trim();
@@ -1616,7 +1662,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   };
 
   const startListeningLoop = (isManualTap: boolean = false) => {
-    if (isPlayingVoiceRef.current || isThinkingRef.current || isShadowVoicePlaying()) {
+    // Hard Half-Duplex Seal: NEVER open microphone while thinking, synthesizing TTS, or speaking
+    if (
+      voicePhaseRef.current === 'thinking' ||
+      voicePhaseRef.current === 'speaking' ||
+      isPlayingVoiceRef.current ||
+      isThinkingRef.current ||
+      isShadowVoicePlaying()
+    ) {
       return;
     }
 
@@ -1646,6 +1699,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       const commitSpokenCommand = () => {
         if (hasCommitted) return;
         hasCommitted = true;
+        clearMicRestartTimer();
         if (silenceTimerRef.current) {
           clearTimeout(silenceTimerRef.current);
           silenceTimerRef.current = null;
@@ -1665,10 +1719,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           recognitionRef.current = null;
         }
         setIsListening(false);
-        if (finalRecorded && !finalRecorded.includes('اتفضل اتكلم') && !finalRecorded.includes('ابدأ كلامك بكلمة') && !finalRecorded.includes('سامعك مباشرة') && finalRecorded.length > 1) {
+        if (finalRecorded && !finalRecorded.includes('اتفضل اتكلم') && !finalRecorded.includes('قل «يا جارفس»') && !finalRecorded.includes('سامعك مباشرة') && finalRecorded.length > 1) {
           if (!wasManualTap && isLikelySpeakerEcho(finalRecorded)) {
+            setVoicePhaseSync('idle');
             if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              setTimeout(() => startListeningLoop(false), 500);
+              scheduleMicRestart(500, false);
             }
             return;
           }
@@ -1677,19 +1732,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           const isWindowArmed = wasManualTap || Date.now() < wakeArmedUntilRef.current;
 
           if (wakeWordEnabledRef.current && !matched && !isWindowArmed) {
-            setTranscript(`👂 سمعت: "${finalRecorded.slice(0, 36)}" — ابدأ بـ «جارفيس» أو اضغط المايك`);
+            setVoicePhaseSync('idle');
+            setTranscript(`👂 سمعت: "${finalRecorded.slice(0, 34)}" — قل «يا جارفس» أو «يا ظل» أو اضغط النواة`);
             if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              setTimeout(() => startListeningLoop(false), 350);
+              scheduleMicRestart(350, false);
             }
             return;
           }
 
           if (matched && !command) {
-            wakeArmedUntilRef.current = Date.now() + 15000;
+            wakeArmedUntilRef.current = Date.now() + 18000;
             setWakeArmed(true);
+            setVoicePhaseSync('listening');
             setTranscript('🟢 نعم، سامعك الآن — قل طلبك...');
             if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              setTimeout(() => startListeningLoop(true), 250);
+              scheduleMicRestart(250, true);
             }
             return;
           }
@@ -1697,25 +1754,51 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           wakeArmedUntilRef.current = 0;
           setWakeArmed(false);
           const cleanCmd = matched ? command : finalRecorded;
+          // Seal immediately into 'thinking' BEFORE dispatching command so zero timers can reopen mic
+          clearMicRestartTimer();
+          setVoicePhaseSync('thinking');
+          isThinkingRef.current = true;
+          setIsThinking(true);
+          stopListeningForSpeech();
           handleSendLiveCommand(cleanCmd);
           return;
-        } else if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-          setTimeout(() => startListeningLoop(false), 450);
+        } else {
+          setVoicePhaseSync('idle');
+          if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
+            scheduleMicRestart(450, false);
+          }
         }
       };
 
       recognition.onstart = () => {
+        // Double-check seal in case thinking/speaking started while STT was booting
+        if (
+          voicePhaseRef.current === 'thinking' ||
+          voicePhaseRef.current === 'speaking' ||
+          isPlayingVoiceRef.current ||
+          isThinkingRef.current ||
+          isShadowVoicePlaying()
+        ) {
+          try { recognition.abort(); } catch {}
+          setIsListening(false);
+          return;
+        }
         setIsListening(true);
         setHasMicPermission(true);
         const isArmedNow = manualDirectListenRef.current || (wakeWordEnabledRef.current && Date.now() < wakeArmedUntilRef.current);
         setWakeArmed(isArmedNow);
+        const nextPhase: JarvisVoicePhase =
+          manualDirectListenRef.current || !wakeWordEnabledRef.current || isArmedNow
+            ? 'listening'
+            : 'standby_wake';
+        setVoicePhaseSync(nextPhase);
         setTranscript(
           manualDirectListenRef.current
             ? '🎙️ سامعك مباشرة الآن — اتفضل قل أمرك...'
             : wakeWordEnabledRef.current
             ? isArmedNow
               ? '🟢 نعم، سامعك الآن — قل طلبك...'
-              : '👂 المايك جاهز — ابدأ كلامك بكلمة «جارفيس»...'
+              : '👂 المايك جاهز — قل «يا جارفس» أو «يا ظل» متبوعاً بأمرك...'
             : isMasterAdmin && !adminPreviewVisitor && persona === 'tito'
             ? 'أنا سامعك يا ماستر.. اتفضل اتكلم'
             : 'أهلاً بيك في منظومة T2OS — أنا سامعك، اتفضل اتكلم'
@@ -1724,9 +1807,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
       recognition.onresult = (event: any) => {
         if (
+          voicePhaseRef.current === 'thinking' ||
+          voicePhaseRef.current === 'speaking' ||
           isPlayingVoiceRef.current ||
+          isThinkingRef.current ||
           isShadowVoicePlaying() ||
-          (!manualDirectListenRef.current && Date.now() - lastSpeechEndedAtRef.current < (isMobile ? 900 : 700))
+          (!manualDirectListenRef.current && Date.now() - lastSpeechEndedAtRef.current < (isMobile ? 950 : 750))
         ) {
           return;
         }
@@ -1739,7 +1825,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         if (combined && combined.length >= 2) {
           setTranscript(combined);
           if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = setTimeout(commitSpokenCommand, isMobile ? 1650 : 1450);
+          // Longer natural silence pause (2.1s desktop / 2.3s mobile) so user isn't cut off mid-sentence
+          silenceTimerRef.current = setTimeout(commitSpokenCommand, isMobile ? 2300 : 2100);
         }
       };
 
@@ -1748,6 +1835,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         console.warn('[Speech Recognition Error]:', code || err);
         setIsListening(false);
         manualDirectListenRef.current = false;
+        if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
+          setVoicePhaseSync('idle');
+        }
         if (code === 'not-allowed' || code === 'service-not-allowed') {
           autoLoopEnabledRef.current = false;
           setHasMicPermission(false);
@@ -1761,14 +1851,22 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           recognitionRef.current = null;
         }
         const pending = (accumulatedFinalRef.current || transcriptRef.current || '').trim();
-        if (!hasCommitted && pending && !pending.includes('اتفضل اتكلم') && !pending.includes('ابدأ كلامك بكلمة') && !pending.includes('سامعك مباشرة') && pending.length > 1) {
+        if (!hasCommitted && pending && !pending.includes('اتفضل اتكلم') && !pending.includes('قل «يا جارفس»') && !pending.includes('سامعك مباشرة') && pending.length > 1) {
           commitSpokenCommand();
-        } else if (!hasCommitted && isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current && !isShadowVoicePlaying()) {
-          setTimeout(() => {
-            if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current && !isShadowVoicePlaying()) {
-              startListeningLoop(false);
-            }
-          }, isMobile ? 650 : 450);
+        } else if (
+          !hasCommitted &&
+          isOpenRef.current &&
+          autoLoopEnabledRef.current &&
+          voicePhaseRef.current !== 'thinking' &&
+          voicePhaseRef.current !== 'speaking' &&
+          !isPlayingVoiceRef.current &&
+          !isThinkingRef.current &&
+          !isShadowVoicePlaying()
+        ) {
+          setVoicePhaseSync('idle');
+          scheduleMicRestart(isMobile ? 650 : 450, false);
+        } else if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
+          setVoicePhaseSync('idle');
         }
       };
 
@@ -1779,10 +1877,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       console.error('[Speech Recognition Start Error]:', e);
       setIsListening(false);
       manualDirectListenRef.current = false;
+      if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
+        setVoicePhaseSync('idle');
+      }
     }
   };
+  startListeningLoopRef.current = startListeningLoop;
 
   const speakJarvisReply = useCallback((replyText: string, audioBase64?: string, forceFullSpeech: boolean = true, skipAutoListen: boolean = false) => {
+    clearMicRestartTimer();
     stopListeningForSpeech();
     stopAllJarvisAudio();
     setPendingGreetingPlay(false);
@@ -1790,6 +1893,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     speechStartedAtRef.current = Date.now();
     const spokenText = (!audioBase64 && !forceFullSpeech) ? buildConciseSpokenSummary(replyText) : String(replyText || '').slice(0, 950);
     lastJarvisSpokenTextRef.current = spokenText;
+    setVoicePhaseSync('speaking');
     setIsPlayingVoice(true);
     isPlayingVoiceRef.current = true;
 
@@ -1805,21 +1909,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       if (speechSeqRef.current !== activeSeq) return;
       setIsPlayingVoice(false);
       isPlayingVoiceRef.current = false;
+      setVoicePhaseSync('idle');
       if (!skipAutoListen && isOpenRef.current && autoLoopEnabledRef.current) {
-        setTimeout(() => {
-          if (isOpenRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current && !isShadowVoicePlaying() && autoLoopEnabledRef.current) {
-            startListeningLoop();
-          }
-        }, isMobile ? 1300 : 1000);
+        scheduleMicRestart(isMobile ? 1300 : 1000, false);
       }
     };
 
-    // Smart watchdog: waits while Gemini TTS is actively synthesizing/playing (up to 90s hard ceiling)
+    // Smart watchdog: waits patiently during Gemini TTS synthesis (isSynthesizingShadowVoice) AND audio playback (up to 95s ceiling)
     const scheduleWatchdog = () => {
       speechTimeoutRef.current = setTimeout(() => {
         if (finished || speechSeqRef.current !== activeSeq) return;
         const directPlaying = Boolean(activeAudioRef.current && !activeAudioRef.current.paused && !activeAudioRef.current.ended);
-        if ((isShadowVoicePlaying() || directPlaying) && (Date.now() - speechStartedAtRef.current < 90000)) {
+        if ((isShadowVoicePlaying() || directPlaying) && (Date.now() - speechStartedAtRef.current < 95000)) {
           scheduleWatchdog();
           return;
         }
@@ -1847,15 +1948,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     } else {
       playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
     }
-  }, [stopListeningForSpeech, stopAllJarvisAudio, buildConciseSpokenSummary]);
+  }, [clearMicRestartTimer, stopListeningForSpeech, stopAllJarvisAudio, buildConciseSpokenSummary, setVoicePhaseSync, scheduleMicRestart]);
 
   const handlePlayPersonaGreeting = async (
     targetPersona?: 'visitor' | 'trial' | 'client' | 'tito',
     opts?: { skipAutoListen?: boolean; brandNameOverride?: string }
   ) => {
     const activeP = targetPersona || persona;
-    stopVoice();
+    clearMicRestartTimer();
+    stopListeningForSpeech();
+    stopAllJarvisAudio();
     setPendingGreetingPlay(false);
+    setVoicePhaseSync('speaking');
     setIsPlayingVoice(true);
     isPlayingVoiceRef.current = true;
 
@@ -1911,7 +2015,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     speakJarvisReply(text, undefined, true, opts?.skipAutoListen ?? false);
   };
 
-  // Two-Way Sovereign Voice Controller (Direct Native Speech Recognition + Human 24kHz Gemini Voice)
+  // Unified Single-Core Half-Duplex Voice Controller (Direct Native Speech Recognition + Human 24kHz Gemini Voice)
   const handleToggleListening = async () => {
     // 1. Immediately unlock browser audio context on user gesture
     try {
@@ -1922,11 +2026,29 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       }
     } catch {}
 
-    if (isListening) {
+    // If Jarvis is actively thinking/executing, do not open mic or corrupt state
+    if (voicePhaseRef.current === 'thinking' || isThinkingRef.current) {
+      toast.info('جارفيس يعالج أمرك الآن، ثوانٍ وسيرد عليك...');
+      return;
+    }
+
+    // Barge-In: clicking Core/Interrupt while Jarvis is speaking stops audio & opens direct listening
+    if (voicePhaseRef.current === 'speaking' || isPlayingVoiceRef.current || isShadowVoicePlaying()) {
+      stopAllJarvisAudio();
+      autoLoopEnabledRef.current = true;
+      startListeningLoop(true);
+      return;
+    }
+
+    // If already listening or in wake-word standby, stop mic cleanly
+    if (isListening || voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
       autoLoopEnabledRef.current = false;
       manualDirectListenRef.current = false;
+      wakeArmedUntilRef.current = 0;
+      setWakeArmed(false);
       stopListeningForSpeech();
       stopAllJarvisAudio();
+      setVoicePhaseSync('idle');
       setTranscript('');
       return;
     }
@@ -1942,6 +2064,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const targetBrand = allBrandsList.find(b => b.id === targetBrandId) || currentSelectedBrand;
     
     setIsExecutingAutonomousAgency(true);
+    setVoicePhaseSync('thinking');
     setIsThinking(true);
     isThinkingRef.current = true;
     setActiveDeckTab('studio_calendar');
@@ -1989,14 +2112,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setIsExecutingAutonomousAgency(false);
       setIsThinking(false);
       isThinkingRef.current = false;
+      if (!isPlayingVoiceRef.current && voicePhaseRef.current === 'thinking') {
+        setVoicePhaseSync('idle');
+      }
     }
   };
 
   // Process Live Voice Command through Jarvis Brain & Gemini Human TTS
   const handleSendLiveCommand = async (commandText: string) => {
+    clearMicRestartTimer();
     stopListeningForSpeech();
     stopAllJarvisAudio();
     const mySpeechSeq = speechSeqRef.current;
+    setVoicePhaseSync('thinking');
     setIsThinking(true);
     isThinkingRef.current = true;
     appendLiveLog(`[VOICE_CMD]: "${commandText}"`);
@@ -2018,44 +2146,40 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const isNegated = /\b(لا|مش|بلاش|متعملش|ما تعملش|لا أريد|توقف)\b/i.test(commandText);
 
     if (!isNegated && /وكالة التسويق|الوكالة الآلية|مشغل الوكالة|خطة شهر|خطة الشهر|خطة شهر كامل|وكالة التسويق الآلي/i.test(commandText)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       await handleExecuteAutonomousAgency(matchedBrand.id, true);
       return;
     }
     if (!isNegated && /استراتيجي|إستراتيجي|خطة تسويق|خطه تسويق/i.test(commandText)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       await handleBuildStudioStrategy(matchedBrand.id);
       const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر تيتو' : 'بكل سرور'}، جهزت الاستراتيجية التسويقية لبراند ${matchedBrand.name} وحفظتها في استوديو المحتوى!`;
       setLastJarvisReply(voiceReply);
       setTranscript(voiceReply);
       speakJarvisReply(voiceReply);
+      setIsThinking(false);
+      isThinkingRef.current = false;
       return;
     }
     if (!isNegated && /ولد محتوى|محتوى اول اسبوع|محتوى أول أسبوع|خطة محتوى|خطه محتوى|محتوى الأسبوع|محتوى الاسبوع/i.test(commandText)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       await handleGenerateWeekPlan(matchedBrand.id);
       const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر' : 'تمام يا فندم'}، تم توليد خطة محتوى أول أسبوع لـ ${matchedBrand.name} بنجاح!`;
       setLastJarvisReply(voiceReply);
       setTranscript(voiceReply);
       speakJarvisReply(voiceReply);
+      setIsThinking(false);
+      isThinkingRef.current = false;
       return;
     }
     if (!isNegated && /اعتمد الجدول|اعتماد الجدول|جدول المحتوى|جدولة الخطة/i.test(commandText)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       await handleApproveSchedule(matchedBrand.id);
       const voiceReply = `تم اعتماد جدولة خطة المحتوى في استوديو المحتوى للنشر التلقائي ${persona === 'tito' ? 'يا ماستر' : 'بنجاح'}!`;
       setLastJarvisReply(voiceReply);
       setTranscript(voiceReply);
       speakJarvisReply(voiceReply);
+      setIsThinking(false);
+      isThinkingRef.current = false;
       return;
     }
     if (!isNegated && /اعرض منشور|اعرض بوست|افتح المنشور|اعرض الفيديو|اعرض التصميم|اعرض خطة المحتوى/i.test(commandText)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       const plan = matchedBrand.weekContentPlan || [];
       const dayMatch = plan.find((p: any) => commandText.includes(p.day));
       const postToShow = dayMatch || selectedPost || plan[0];
@@ -2067,17 +2191,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setLastJarvisReply(voiceReply);
       setTranscript(voiceReply);
       speakJarvisReply(voiceReply);
+      setIsThinking(false);
+      isThinkingRef.current = false;
       return;
     }
     const trimmedCmd = commandText.trim();
     if (!isNegated && trimmedCmd.length <= 28 && /^(انشره|انشر المنشور|انشر البوست|انشر دلوقتي)(\s+فوراً|\s+الآن)?$/i.test(trimmedCmd)) {
-      setIsThinking(false);
-      isThinkingRef.current = false;
       await handlePublishPost(matchedBrand.id, 0);
       const voiceReply = `تم اعتماد ونشر البوست فوراً لصفحات ميتا وتيتو ستوديو يا ماستر!`;
       setLastJarvisReply(voiceReply);
       setTranscript(voiceReply);
       speakJarvisReply(voiceReply);
+      setIsThinking(false);
+      isThinkingRef.current = false;
       return;
     }
 
@@ -2113,13 +2239,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       });
       clearTimeout(timeoutId);
       const data = await res.json().catch(() => null);
-      setIsThinking(false);
-      isThinkingRef.current = false;
       if (!res.ok || !data) {
+        setIsThinking(false);
+        isThinkingRef.current = false;
+        setVoicePhaseSync('idle');
         const retryErr = data?.error || data?.message || 'حدث تأخير مؤقت في الرد، من فضلك أعد إرسال رسالتك وسيتم التنفيذ فوراً.';
         setLastJarvisReply(retryErr);
         setTranscript(retryErr);
         toast.error(retryErr);
+        if (autoLoopEnabledRef.current && !isPlayingVoiceRef.current) {
+          scheduleMicRestart(900, false);
+        }
         return;
       }
       if (data.detectedVisitorName) {
@@ -2182,8 +2312,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         appendLiveLog(`[JARVIS_REPLY]: ${data.replyText.slice(0, 95)}...`);
 
         // Play authentic Egyptian Gemini Human voice reply with strict half-duplex echo guard
+        // Transition directly from 'thinking' -> 'speaking' BEFORE clearing isThinkingRef so zero mic race occurs
         if (speechSeqRef.current !== mySpeechSeq) return;
         speakJarvisReply(cleanReply || data.replyText, data.audioBase64);
+        setIsThinking(false);
+        isThinkingRef.current = false;
 
         // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER
         if (data.action) {
@@ -2335,26 +2468,35 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           }
         }
       } else {
+        setIsThinking(false);
+        isThinkingRef.current = false;
+        setVoicePhaseSync('idle');
         const errMsg = data?.error || data?.message || 'تعذر الاتصال بعقل جارفيس لحظياً، جرّب إعادة الإرسال الآن.';
         setLastJarvisReply(errMsg);
         setTranscript(errMsg);
         toast.error(errMsg);
         if (autoLoopEnabledRef.current && !isPlayingVoiceRef.current) {
-          setTimeout(() => startListeningLoop(false), 900);
+          scheduleMicRestart(900, false);
         }
       }
     } catch (err: any) {
       console.error("Jarvis conversation error:", err);
-      const fallbackMsg = 'حصل تأخير مؤقت في الشبكة مع عقل جارفيس، اضغط المايك أو أعد الإرسال وسأنفذ فوراً.';
+      setIsThinking(false);
+      isThinkingRef.current = false;
+      setVoicePhaseSync('idle');
+      const fallbackMsg = 'حصل تأخير مؤقت في الشبكة مع عقل جارفيس، اضغط النواة أو أعد الإرسال وسأنفذ فوراً.';
       setLastJarvisReply(fallbackMsg);
       setTranscript(fallbackMsg);
       toast.error(fallbackMsg);
       if (isContinuousLiveRef.current || autoLoopEnabledRef.current) {
-        setTimeout(() => startListeningLoop(false), 1000);
+        scheduleMicRestart(1000, false);
       }
     } finally {
       setIsThinking(false);
       isThinkingRef.current = false;
+      if (!isPlayingVoiceRef.current && voicePhaseRef.current === 'thinking') {
+        setVoicePhaseSync('idle');
+      }
     }
   };
 
@@ -2755,14 +2897,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   centerCore={
                     <button
                       type="button"
-                      onClick={() => {
-                        if (isPlayingVoice) {
-                          stopAllJarvisAudio();
-                          startListeningLoop(true);
-                        } else {
-                          handleToggleListening();
-                        }
-                      }}
+                      onClick={handleToggleListening}
                       title="اضغط على النواة للتحدث مع جارفس"
                       className="cursor-pointer focus:outline-none hover:scale-105 active:scale-95 transition-transform"
                     >
@@ -2771,6 +2906,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         isPlayingVoice={isPlayingVoice}
                         isThinking={isThinking}
                         audioLevel={audioLevel}
+                        voicePhase={voicePhase}
                       />
                     </button>
                   }
@@ -2792,12 +2928,30 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 onToggleWakeWord={() => {
                   setWakeWordEnabled((prev) => {
                     const next = !prev;
+                    wakeWordEnabledRef.current = next;
                     wakeArmedUntilRef.current = 0;
                     setWakeArmed(false);
+                    if (next) {
+                      if (!isListening && !isThinkingRef.current && !isPlayingVoiceRef.current && !isShadowVoicePlaying()) {
+                        autoLoopEnabledRef.current = true;
+                        scheduleMicRestart(150, false);
+                      } else if (isListening && !manualDirectListenRef.current) {
+                        setVoicePhaseSync('standby_wake');
+                      }
+                    } else if (isListening) {
+                      setVoicePhaseSync('listening');
+                    }
                     return next;
                   });
                 }}
                 wakeArmed={wakeArmed}
+                voicePhase={voicePhase}
+                activeBrandName={currentSelectedBrand?.name}
+                onQuickCommand={(cmd) => {
+                  if (isThinking || isThinkingRef.current) return;
+                  stopAllJarvisAudio();
+                  handleSendLiveCommand(cmd);
+                }}
                 isThinking={isThinking}
                 isListening={isListening}
                 isPlayingVoice={isPlayingVoice}
@@ -3208,14 +3362,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     centerCore={
                       <button
                         type="button"
-                        onClick={() => {
-                          if (isPlayingVoice) {
-                            stopAllJarvisAudio();
-                            startListeningLoop(true);
-                          } else {
-                            handleToggleListening();
-                          }
-                        }}
+                        onClick={handleToggleListening}
                         title="اضغط على النواة للتحدث مع جارفس"
                         className="cursor-pointer focus:outline-none hover:scale-105 active:scale-95 transition-transform"
                       >
@@ -3224,6 +3371,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           isPlayingVoice={isPlayingVoice}
                           isThinking={isThinking}
                           audioLevel={audioLevel}
+                          voicePhase={voicePhase}
                         />
                       </button>
                     }

@@ -2024,6 +2024,47 @@ test("53) Tenant Owner Credentials Single Source of Truth, Client Portal Sync & 
   assert.ok(adminAuthSrc.includes("Domain=.t2os.app") && adminAuthSrc.includes("SameSite=None"), "serverAdminAuth must scope HTTPS cookie to Domain=.t2os.app with SameSite=None");
 });
 
+test("54) Strict Half-Duplex Jarvis Voice State Machine, Single Unified Core Control & Wake-Word Support (يا جارفس / يا ظل)", () => {
+  const speechSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
+  assert.ok(
+    speechSrc.includes("isSynthesizingShadowVoice") &&
+      /isShadowVoicePlaying\s*=\s*\(\)\s*:\s*boolean\s*=>[\s\S]*?isSynthesizingShadowVoice/.test(speechSrc),
+    "speechService.isShadowVoicePlaying() must return true while Gemini TTS audio is synthesizing over network"
+  );
+
+  const jarvisSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    jarvisSrc.includes("voicePhaseRef") &&
+      jarvisSrc.includes("micRestartTimerRef") &&
+      jarvisSrc.includes("scheduleMicRestart") &&
+      jarvisSrc.includes("voicePhaseRef.current === 'thinking'"),
+    "JarvisBattleStationModal must maintain strict voicePhaseRef half-duplex guards & single tracked micRestartTimerRef"
+  );
+  assert.ok(
+    jarvisSrc.includes("جارفس") && jarvisSrc.includes("الظل|ظل"),
+    "extractWakeWordCommand must match both 'يا جارفس' and 'يا ظل'"
+  );
+
+  const dockSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMasterVoiceDock.tsx"), "utf8");
+  assert.equal(
+    dockSrc.includes("aria-label={isListening ? 'إيقاف المايك' : 'اضغط للتحدث مع جارفيس'}"),
+    false,
+    "JarvisMasterVoiceDock must remove duplicate second round mic button so Center Core is the sole voice orb"
+  );
+  assert.ok(
+    dockSrc.includes("يا ظل") &&
+      dockSrc.includes("onQuickCommand") &&
+      dockSrc.includes("FormattedJarvisReply") &&
+      dockSrc.includes("عرض المزيد") &&
+      dockSrc.includes("handleToggleListening"),
+    "JarvisMasterVoiceDock must show unified wake-word pill, executive command strip, reply card, and toggle handler"
+  );
+
+  const coreSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisArcReactorCore.tsx"), "utf8");
+  assert.equal(coreSrc.includes("(Full-Duplex)"), false, "JarvisArcReactorCore must not display misleading (Full-Duplex) label");
+  assert.ok(coreSrc.includes("JarvisVoicePhase"), "JarvisArcReactorCore must export and render half-duplex JarvisVoicePhase states");
+});
+
 
 
 

@@ -1,19 +1,48 @@
 import React from 'react';
 import { FluidLuminescentOrb } from '../FluidLuminescentOrb';
 
+export type JarvisVoicePhase = 'idle' | 'standby_wake' | 'listening' | 'thinking' | 'speaking';
+
 export interface JarvisArcReactorCoreProps {
   isListening: boolean;
   isPlayingVoice: boolean;
   isThinking: boolean;
   audioLevel: number;
+  voicePhase?: JarvisVoicePhase;
 }
 
 export const JarvisArcReactorCore: React.FC<JarvisArcReactorCoreProps> = ({
   isListening,
   isPlayingVoice,
   isThinking,
-  audioLevel
+  audioLevel,
+  voicePhase
 }) => {
+  const effectivePhase: JarvisVoicePhase =
+    voicePhase || (isThinking ? 'thinking' : isPlayingVoice ? 'speaking' : isListening ? 'listening' : 'idle');
+
+  const dotClass =
+    effectivePhase === 'listening'
+      ? 'bg-rose-500 animate-ping'
+      : effectivePhase === 'thinking'
+      ? 'bg-amber-400 animate-pulse'
+      : effectivePhase === 'speaking'
+      ? 'bg-purple-400 animate-bounce'
+      : effectivePhase === 'standby_wake'
+      ? 'bg-emerald-400 animate-pulse'
+      : 'bg-cyan-400';
+
+  const statusLabel =
+    effectivePhase === 'listening'
+      ? '🎙️ سامعك الآن — اتكلم براحتك (اضغط للإيقاف)'
+      : effectivePhase === 'thinking'
+      ? '🧠 جاري التفكير والتنفيذ...'
+      : effectivePhase === 'speaking'
+      ? '🔊 جارفس يتحدث — اضغط النواة للمقاطعة'
+      : effectivePhase === 'standby_wake'
+      ? '👂 بانتظار النداء: «يا جارفس» أو «يا ظل»'
+      : '🎙️ اضغط النواة للتحدث مع جارفس';
+
   return (
     <div className="relative w-72 h-72 md:w-84 md:h-84 flex items-center justify-center my-1 select-none">
       {/* Outer Ambient Glow */}
@@ -90,10 +119,10 @@ export const JarvisArcReactorCore: React.FC<JarvisArcReactorCoreProps> = ({
         className="relative z-10"
       />
 
-      {/* Clean Voice State Indicator Badge */}
-      <div className="absolute -bottom-2 z-20 px-3.5 py-1 rounded-full text-[10px] font-bold font-['Cairo'] flex items-center gap-2 backdrop-blur-md shadow-xl border select-none bg-black/80 border-cyan-500/40 text-cyan-200">
-        <span className={`w-2 h-2 rounded-full ${isListening ? 'bg-rose-500 animate-ping' : isPlayingVoice ? 'bg-cyan-400 animate-bounce' : 'bg-cyan-400'}`} />
-        <span>{isListening ? '🎙️ استماع صوتي نشط (Full-Duplex)' : isPlayingVoice ? '🔊 جارفيس يتحدث (24kHz)' : '🔵 العقل الحي متصل وجاهز'}</span>
+      {/* Clean Half-Duplex Voice Phase Indicator Badge */}
+      <div className="absolute -bottom-2 z-20 px-3.5 py-1 rounded-full text-[10px] font-bold font-['Cairo'] flex items-center gap-2 backdrop-blur-md shadow-xl border select-none bg-black/85 border-cyan-500/45 text-cyan-200 whitespace-nowrap">
+        <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+        <span>{statusLabel}</span>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Mic, MicOff, Volume2, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import { Volume2, X, ExternalLink, ChevronDown, ChevronUp, Square, Radio, Cpu } from 'lucide-react';
+import type { JarvisVoicePhase } from './JarvisArcReactorCore';
 
 export const FormattedJarvisReply: React.FC<{ text: string }> = ({ text }) => {
   const [expanded, setExpanded] = useState(false);
@@ -90,6 +91,9 @@ export interface JarvisMasterVoiceDockProps {
   wakeWordEnabled?: boolean;
   onToggleWakeWord?: () => void;
   wakeArmed?: boolean;
+  voicePhase?: JarvisVoicePhase;
+  onQuickCommand?: (cmd: string) => void;
+  activeBrandName?: string;
   isThinking: boolean;
   isListening: boolean;
   isPlayingVoice: boolean;
@@ -110,12 +114,26 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
   wakeWordEnabled = true,
   onToggleWakeWord,
   wakeArmed = false,
+  voicePhase,
+  onQuickCommand,
+  activeBrandName,
   isThinking,
   isListening,
   isPlayingVoice,
   audioLevel,
   handleToggleListening,
 }) => {
+  const effectivePhase: JarvisVoicePhase =
+    voicePhase || (isThinking ? 'thinking' : isPlayingVoice ? 'speaking' : isListening ? 'listening' : 'idle');
+
+  const quickExecutiveActions = [
+    { label: `📊 تقرير ${activeBrandName ? activeBrandName.slice(0, 14) : 'اليوم'}`, cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
+    { label: '🎨 خطة أسبوع ستوديو', cmd: 'ولد محتوى أول أسبوع في الاستوديو' },
+    { label: '🤖 فحص بوت واتساب', cmd: 'افحص حالة الأجنت وبوت الواتساب الآن' },
+    { label: '📦 إضافة منتج', cmd: 'عاوز أضيف منتج جديد للكتالوج' },
+    { label: '📱 حالة الـ 8 منصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
+  ];
+
   return (
     <div className="w-full max-w-xl shrink-0 relative z-20 flex flex-col items-center gap-2 font-['Cairo'] select-none">
       {pendingGreetingPlay && onPlayPendingGreeting && (
@@ -174,56 +192,78 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Compact Live Mic / Transcript Strip + Always-Reachable Glowing Orb Button */}
+      {/* Unified Single-Core Voice HUD Strip (No duplicate round mic button — Center Core is the sole voice orb) */}
       <div className="w-full shrink-0 flex items-center justify-center gap-2 px-1">
-        <button
-          type="button"
-          onClick={handleToggleListening}
-          aria-label={isListening ? 'إيقاف المايك' : 'اضغط للتحدث مع جارفيس'}
-          className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-all cursor-pointer shrink-0 ${
-            isPlayingVoice
-              ? 'bg-purple-600/30 border-purple-400 text-purple-200 shadow-[0_0_22px_rgba(168,85,247,0.65)] animate-pulse'
-              : isListening
-              ? 'bg-rose-600/30 border-rose-400 text-rose-200 shadow-[0_0_24px_rgba(244,63,94,0.75)] scale-105'
-              : isThinking
-              ? 'bg-amber-500/25 border-amber-400 text-amber-200 animate-spin'
-              : 'bg-cyan-500/20 hover:bg-cyan-400/30 border-cyan-400 text-cyan-200 shadow-[0_0_20px_rgba(0,240,255,0.5)]'
-          }`}
-        >
-          {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-        </button>
-
         <div className="flex-1 min-w-0 px-3.5 py-2 rounded-2xl bg-[#030718]/95 border border-cyan-400/35 text-xs text-cyan-200 font-bold backdrop-blur-xl flex items-center justify-between gap-2">
-          <span className="truncate">
-            {isThinking
-              ? '🧠 جاري التحليل وتنفيذ الأمر...'
-              : isPlayingVoice
-              ? '🔊 جارفس يتحدث الآن...'
-              : transcript
-              ? `🗣️ "${transcript.replace(/\*\*/g, '')}"`
-              : 'اضغط دائرة المايك للتحدث مع جارفس مباشرة'}
-          </span>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {effectivePhase === 'thinking' ? (
+              <Cpu className="w-3.5 h-3.5 text-amber-300 animate-spin shrink-0" />
+            ) : effectivePhase === 'speaking' ? (
+              <Volume2 className="w-3.5 h-3.5 text-purple-300 animate-pulse shrink-0" />
+            ) : effectivePhase === 'listening' ? (
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+            ) : effectivePhase === 'standby_wake' ? (
+              <Radio className="w-3.5 h-3.5 text-emerald-300 animate-pulse shrink-0" />
+            ) : (
+              <span className="w-2 h-2 rounded-full bg-cyan-400/70 shrink-0" />
+            )}
+            <span className="truncate">
+              {effectivePhase === 'thinking'
+                ? '🧠 جاري التحليل وتنفيذ أمرك...'
+                : effectivePhase === 'speaking'
+                ? '🔊 جارفس يتحدث الآن — المايك مغلق تلقائياً حتى ينتهي'
+                : effectivePhase === 'standby_wake'
+                ? transcript
+                  ? transcript.replace(/\*\*/g, '')
+                  : '👂 المايك جاهز — قل «يا جارفس» أو «يا ظل» ثم طلبك...'
+                : effectivePhase === 'listening'
+                ? transcript
+                  ? `🗣️ "${transcript.replace(/\*\*/g, '')}"`
+                  : '🎙️ سامعك الآن — اتفضل اتكلم براحتك...'
+                : transcript
+                ? `🗣️ "${transcript.replace(/\*\*/g, '')}"`
+                : 'اضغط النواة المضيئة للتحدث مع جارفس أو اختر أمراً سريعاً'}
+            </span>
+          </div>
 
-          {/* Compact 12-Bar Audio Spectrum Visualizer */}
-          <div className="flex items-end gap-0.5 h-5 shrink-0">
-            {[...Array(12)].map((_, i) => {
-              const height = isPlayingVoice || isListening
-                ? Math.max(4, Math.min(20, Math.round(Math.sin((i + Date.now() / 150) * 0.7) * 8 + audioLevel * 14 + 6)))
-                : 3;
-              return (
-                <div
-                  key={i}
-                  className={`w-0.5 rounded-full transition-all duration-75 ${
-                    isPlayingVoice
-                      ? 'bg-purple-400'
-                      : isListening
-                      ? 'bg-cyan-400'
-                      : 'bg-cyan-500/30'
-                  }`}
-                  style={{ height: `${height}px` }}
-                />
-              );
-            })}
+          <div className="flex items-center gap-2 shrink-0">
+            {(effectivePhase === 'listening' || effectivePhase === 'standby_wake' || effectivePhase === 'speaking') && (
+              <button
+                type="button"
+                onClick={handleToggleListening}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-black border flex items-center gap-1 cursor-pointer transition ${
+                  effectivePhase === 'speaking'
+                    ? 'bg-purple-500/20 hover:bg-purple-500/35 border-purple-400/50 text-purple-200'
+                    : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/50 text-rose-200'
+                }`}
+                title={effectivePhase === 'speaking' ? 'مقاطعة صوت جارفس والتحدث الآن' : 'إيقاف الاستماع'}
+              >
+                <Square className="w-2.5 h-2.5 fill-current" />
+                <span>{effectivePhase === 'speaking' ? 'مقاطعة' : 'إيقاف'}</span>
+              </button>
+            )}
+
+            {/* Compact 12-Bar Audio Spectrum Visualizer */}
+            <div className="flex items-end gap-0.5 h-5 shrink-0">
+              {[...Array(12)].map((_, i) => {
+                const height = isPlayingVoice || isListening
+                  ? Math.max(4, Math.min(20, Math.round(Math.sin((i + Date.now() / 150) * 0.7) * 8 + audioLevel * 14 + 6)))
+                  : 3;
+                return (
+                  <div
+                    key={i}
+                    className={`w-0.5 rounded-full transition-all duration-75 ${
+                      isPlayingVoice
+                        ? 'bg-purple-400'
+                        : isListening
+                        ? 'bg-cyan-400'
+                        : 'bg-cyan-500/30'
+                    }`}
+                    style={{ height: `${height}px` }}
+                  />
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -241,17 +281,33 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
                   : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200'
                 : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
             }`}
-            title="منع التداخل الصوتي: في الوضع التلقائي ابدأ كلامك بكلمة جارفيس، والضغط اليدوي على المايك يستمع لأمرك فوراً"
+            title="اضغط للتبديل بين وضع النداء التلقائي (يا جارفس / يا ظل) والمحادثة المباشرة المتواصلة"
           >
             <span className={`w-2 h-2 rounded-full ${wakeWordEnabled ? (wakeArmed ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400') : 'bg-amber-400'}`} />
             <span>
               {wakeWordEnabled
                 ? wakeArmed
-                  ? '🟢 وضع النداء: سامعك الآن — قل طلبك'
-                  : '🎙️ النداء التلقائي بـ «جارفيس»: مفعّل (الضغط على المايك يستمع فوراً)'
-                : '🎙️ استماع مباشر مستمر (بدون كلمة «جارفيس»)'}
+                  ? '🟢 وضع النداء: سامعك الآن — قل طلبك...'
+                  : '👂 وضع النداء التلقائي: «يا جارفس» أو «يا ظل» (مفعّل)'
+                : '🎙️ محادثة مباشرة متواصلة (ينتظر ردّه ثم يسمعك)'}
             </span>
           </button>
+        </div>
+      )}
+
+      {/* Executive Quick-Action Command Strip */}
+      {onQuickCommand && !isThinking && (
+        <div className="w-full shrink-0 flex items-center justify-center gap-1.5 flex-wrap px-1">
+          {quickExecutiveActions.map((act) => (
+            <button
+              key={act.label}
+              type="button"
+              onClick={() => onQuickCommand(act.cmd)}
+              className="px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/45 text-[10.5px] font-bold text-white/80 hover:text-cyan-100 transition cursor-pointer whitespace-nowrap"
+            >
+              {act.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

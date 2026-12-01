@@ -155,12 +155,14 @@ class AudioStreamQueue {
 }
 
 let currentHtmlAudio: HTMLAudioElement | null = null;
+let isSynthesizingShadowVoice = false;
+let activeVoiceSynthesisSeq = 0;
 
 export const audioStreamQueue = new AudioStreamQueue();
 
 export const isShadowVoicePlaying = (): boolean => {
     const htmlPlaying = Boolean(currentHtmlAudio && !currentHtmlAudio.paused && !currentHtmlAudio.ended);
-    return htmlPlaying || Boolean(currentSource) || audioStreamQueue.active;
+    return isSynthesizingShadowVoice || htmlPlaying || Boolean(currentSource) || audioStreamQueue.active;
 };
 
 export function resumeAudioContext() {
@@ -198,6 +200,8 @@ window.shadowUtterance = null;
 let resumeInterval: any = null;
 
 export const stopVoice = async () => { 
+    activeVoiceSynthesisSeq += 1;
+    isSynthesizingShadowVoice = false;
     audioStreamQueue.stop();
     if (currentSource) { try { currentSource.stop(); } catch {} currentSource = null; } 
     if (currentHtmlAudio) {
@@ -359,6 +363,8 @@ export const playShadowVoice = async (
     }
 
     stopVoice();
+    const mySynthSeq = ++activeVoiceSynthesisSeq;
+    isSynthesizingShadowVoice = true;
 
     try {
         // Fetch human audio from memory cache, persistent IndexedDB cache, or Gemini TTS
@@ -367,10 +373,13 @@ export const playShadowVoice = async (
         if (!base64) {
             base64 = await shadowDB.getAudioSegment(cacheKey) || undefined;
         }
+        if (mySynthSeq !== activeVoiceSynthesisSeq) return;
         if (!base64) {
             base64 = await getShadowVoice(text, voice);
+            if (mySynthSeq !== activeVoiceSynthesisSeq) return;
             if (!base64) {
                 base64 = await getShadowVoice(text, voice);
+                if (mySynthSeq !== activeVoiceSynthesisSeq) return;
             }
             if (base64) {
                 shadowDB.saveAudioSegment(cacheKey, base64).catch(() => {});
@@ -382,12 +391,15 @@ export const playShadowVoice = async (
         }
 
         if (!base64) { 
+            if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
             console.warn("[TTS] Neural Gemini Human audio unavailable after retry; robotic browser speech remains disabled.");
             window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0 } }));
             window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
             onEnded?.();
             return; 
         }
+
+        if (mySynthSeq !== activeVoiceSynthesisSeq) return;
 
         // Direct HTML5 Audio playback via Blob URL - Pristine 24kHz Gemini Human Quality
         const byteCharacters = atob(base64);
@@ -415,6 +427,7 @@ export const playShadowVoice = async (
         }, 80);
 
         audio.onended = () => {
+            if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
             clearInterval(interval);
             URL.revokeObjectURL(blobUrl);
             currentHtmlAudio = null;
@@ -424,6 +437,7 @@ export const playShadowVoice = async (
         };
 
         audio.onerror = (e) => {
+            if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
             console.error("[TTS] HTML5 Audio playback error:", e);
             clearInterval(interval);
             URL.revokeObjectURL(blobUrl);
@@ -433,7 +447,9 @@ export const playShadowVoice = async (
 
         try {
             await audio.play();
+            if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
         } catch (playErr: any) {
+            if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
             console.warn("[TTS] Autoplay blocked or interrupted:", playErr);
             clearInterval(interval);
             URL.revokeObjectURL(blobUrl);
@@ -444,6 +460,7 @@ export const playShadowVoice = async (
             onEnded?.();
         }
     } catch (e: any) { 
+        if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
         console.error("[TTS] PlayShadowVoice Error:", e);
         onEnded?.();
     }
