@@ -2478,9 +2478,10 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           });
 
           const studioEmbedUrl = titoStudioApi.buildStudioEmbedUrl(view, clinicId);
+          const studioFullUrl = titoStudioApi.buildStudioFullUrl(view, clinicId);
           const agentEmbedUrl = t2AgentApi.buildAgentEmbedUrl(windowName, brandId, undefined, ssoToken || undefined);
           const agentFullUrl = t2AgentApi.buildAgentFullDashboardUrl(brandId, ssoToken || undefined);
-          res.json({ ok: true, studioEmbedUrl, agentEmbedUrl, agentFullUrl });
+          res.json({ ok: true, studioEmbedUrl, studioFullUrl, agentEmbedUrl, agentFullUrl });
       } catch (err: any) {
           res.status(500).json({ ok: false, error: err?.message });
       }

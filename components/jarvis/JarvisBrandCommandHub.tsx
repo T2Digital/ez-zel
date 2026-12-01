@@ -19,6 +19,8 @@ interface JarvisBrandCommandHubProps {
   onBackToGrid?: () => void;
   onBrandDeleted?: (deletedBrandId: string) => void;
   onOpenStudioCalendar?: () => void;
+  onOpenRealStudio?: (brandId: string, view?: string) => void;
+  onOpenRealAgent?: (brandId: string, windowName?: string) => void;
   onOpenAdLauncher?: () => void;
   onOpenWhatsAppModal?: (brandId: string) => void;
   onOpenMetaModal?: (brandId: string) => void;
@@ -110,6 +112,8 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   onBackToGrid,
   onBrandDeleted,
   onOpenStudioCalendar,
+  onOpenRealStudio,
+  onOpenRealAgent,
   onOpenAdLauncher,
   onOpenWhatsAppModal,
   onOpenMetaModal,
@@ -522,13 +526,16 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
     setTimeout(() => setCopiedUrl(false), 1800);
   };
 
+  const [socialLiveStatus, setSocialLiveStatus] = useState<any>(null);
   const socialItems = [
-    { key: 'whatsapp', label: 'WhatsApp', connected: healthData?.checks?.whatsappAgent?.ok ?? brandData?.socialConnections?.whatsapp },
-    { key: 'facebook', label: 'Facebook', connected: healthData?.checks?.social?.facebook?.ok ?? brandData?.socialConnections?.facebook },
-    { key: 'instagram', label: 'Instagram', connected: healthData?.checks?.social?.instagram?.ok ?? brandData?.socialConnections?.instagram },
-    { key: 'tiktok', label: 'TikTok', connected: healthData?.checks?.social?.tiktok?.ok ?? brandData?.socialConnections?.tiktok },
-    { key: 'youtube', label: 'YouTube', connected: healthData?.checks?.social?.youtube?.ok ?? brandData?.socialConnections?.youtube },
-    { key: 'telegram', label: 'Telegram', connected: healthData?.checks?.social?.telegram?.ok ?? brandData?.socialConnections?.telegram },
+    { key: 'whatsapp', label: 'WhatsApp', connected: socialLiveStatus?.whatsapp ?? healthData?.checks?.whatsappAgent?.ok ?? brandData?.socialConnections?.whatsapp },
+    { key: 'facebook', label: 'Facebook', connected: socialLiveStatus?.facebook ?? healthData?.checks?.social?.facebook?.ok ?? brandData?.socialConnections?.facebook },
+    { key: 'instagram', label: 'Instagram', connected: socialLiveStatus?.instagram ?? healthData?.checks?.social?.instagram?.ok ?? brandData?.socialConnections?.instagram },
+    { key: 'youtube', label: 'YouTube', connected: socialLiveStatus?.youtube ?? healthData?.checks?.social?.youtube?.ok ?? brandData?.socialConnections?.youtube },
+    { key: 'tiktok', label: 'TikTok', connected: socialLiveStatus?.tiktok ?? healthData?.checks?.social?.tiktok?.ok ?? brandData?.socialConnections?.tiktok },
+    { key: 'x', label: 'X', connected: socialLiveStatus?.x ?? healthData?.checks?.social?.x?.ok ?? brandData?.socialConnections?.x },
+    { key: 'snapchat', label: 'Snapchat', connected: socialLiveStatus?.snapchat ?? healthData?.checks?.social?.snapchat?.ok ?? brandData?.socialConnections?.snapchat },
+    { key: 'google_business', label: 'Google Business', connected: socialLiveStatus?.google_business ?? healthData?.checks?.social?.google_business?.ok ?? brandData?.socialConnections?.google_business },
   ];
 
   return (
@@ -611,6 +618,70 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>فتح التطبيق</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (effectiveAppUrl && /^(https?:\/\/|\/)/i.test(effectiveAppUrl)) {
+                  const sep = effectiveAppUrl.includes('?') ? '&' : '?';
+                  window.open(`${effectiveAppUrl}${sep}admin=1`, '_blank', 'noopener,noreferrer');
+                }
+              }}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+              title="فتح لوحة إدارة المتجر أو العيادة الخاصة بهذا البراند فقط"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>إدارة المتجر</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const targetId = String(scopedBrandData?.titoStudioClinicId || scopedBrandData?.slug || activeBrandId);
+                if (onOpenRealStudio) {
+                  onOpenRealStudio(targetId, 'calendar');
+                  return;
+                }
+                try {
+                  const headers = await getAuthHeaders();
+                  const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(activeBrandId)}&clinicId=${encodeURIComponent(targetId)}&view=calendar`, { headers });
+                  const d = await res.json().catch(() => null);
+                  if (d?.ok && d?.studioFullUrl) {
+                    window.open(d.studioFullUrl, '_blank', 'noopener,noreferrer');
+                    return;
+                  }
+                } catch {}
+                window.open(`https://studio.t2os.app/?view=calendar&clinicId=${encodeURIComponent(targetId)}&brandId=${encodeURIComponent(targetId)}`, '_blank', 'noopener,noreferrer');
+              }}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/45 text-purple-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+              title="فتح استوديو المحتوى والإعلانات والـ 8 منصات لهذا البراند فقط"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>الاستوديو (هذا البراند)</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const targetId = String(scopedBrandData?.slug || activeBrandId);
+                if (onOpenRealAgent) {
+                  onOpenRealAgent(targetId, 'crm');
+                  return;
+                }
+                try {
+                  const headers = await getAuthHeaders();
+                  const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(targetId)}&window=crm`, { headers });
+                  const d = await res.json().catch(() => null);
+                  if (d?.ok && d?.agentFullUrl) {
+                    window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
+                    return;
+                  }
+                } catch {}
+                window.open(brandData?.agentPortalUrl || `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(targetId)}`, '_blank', 'noopener,noreferrer');
+              }}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+              title="فتح لوحة T2 Agent وواتساب وCRM الخاصة بهذا البراند فقط"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>الأجنت (هذا البراند)</span>
             </button>
             {isMasterAdmin && (
               <>
@@ -1093,31 +1164,45 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                   <Box className="w-3.5 h-3.5" />
                   <span>معرض الميديا 3D (Workspace)</span>
                 </button>
-                {onOpenMetaModal && (
-                  <button
-                    onClick={() => onOpenMetaModal(activeBrandId)}
-                    className="px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-200 text-xs font-bold cursor-pointer"
-                  >
-                    ربط فيسبوك وإنستجرام
-                  </button>
-                )}
-                {onOpenStudioCalendar && (
-                  <button
-                    onClick={onOpenStudioCalendar}
-                    className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>فتح تقويم ستوديو</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = String(scopedBrandData?.titoStudioClinicId || scopedBrandData?.slug || activeBrandId);
+                    if (onOpenRealStudio) onOpenRealStudio(targetId, 'settings');
+                    else onOpenMetaModal?.(activeBrandId);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/45 text-fuchsia-200 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>إعدادات الـ 8 منصات (تيتو ستوديو)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = String(scopedBrandData?.titoStudioClinicId || scopedBrandData?.slug || activeBrandId);
+                    if (onOpenRealStudio) onOpenRealStudio(targetId, 'calendar');
+                    else onOpenStudioCalendar?.();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-xs font-black flex items-center gap-1 cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>مجدول وتقويم الـ 8 منصات الحقيقي</span>
+                </button>
               </div>
+            </div>
+
+            <div className="text-[11px] font-bold text-cyan-200/85">
+              جاهزية القنوات الفعلية: {socialItems.filter((s) => Boolean(s.connected)).length} / 8 منصات متصلة
             </div>
 
             <BrandChannelsConnectPanel
               brandKey={scopedBrandData?.slug || activeBrandId}
               brandName={effectiveDisplayName}
               defaultPhone={phone}
-              onStatusUpdated={() => loadHub()}
+              onStatusUpdated={(st) => {
+                setSocialLiveStatus(st);
+                loadHub();
+              }}
             />
           </div>
         )}

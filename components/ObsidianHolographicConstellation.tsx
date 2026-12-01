@@ -58,6 +58,10 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
 
   const [activeFilter, setActiveFilter] = useState<'all' | 'studio' | 'agent' | 'factory' | 'medical' | 'automotive' | 'services'>('all');
   const [autoRotate, setAutoRotate] = useState(true);
+  const autoRotateRef = useRef(true);
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
   const [pulseMode, setPulseMode] = useState<'ALL' | 'TX' | 'RX' | 'SYNC'>('ALL');
   const [liveTelemetrySummary, setLiveTelemetrySummary] = useState<string>('النبض الحي متصل بين النواة والركائز الثلاث (الاستوديو • الأجنت • المصنع) والبراندات النشطة');
   const burstMultiplierRef = useRef<number>(1);
@@ -126,7 +130,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     }, 3500);
   };
 
-  // 3D Camera / Orbit State (360° multi-axis + momentum + pinch zoom + auto-resume orbit after manual drag)
+  // 3D Camera / Orbit State (360° multi-axis + free-spin momentum + pinch zoom + smooth auto-resume without stopping rAF loop)
   const rotationRef = useRef({ x: 0.28, y: 0.45 });
   const targetRotationRef = useRef({ x: 0.28, y: 0.45 });
   const velocityRef = useRef({ x: 0, y: 0 });
@@ -137,15 +141,10 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
   const pinchDistRef = useRef<number | null>(null);
   const zoomRef = useRef(1.0);
   const userPausedRotateRef = useRef(false);
-  const resumeRotateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const manualIdleUntilRef = useRef<number>(0);
 
   const scheduleAutoRotateResume = () => {
-    if (resumeRotateTimerRef.current) clearTimeout(resumeRotateTimerRef.current);
-    resumeRotateTimerRef.current = setTimeout(() => {
-      if (!userPausedRotateRef.current && !isDraggingRef.current) {
-        setAutoRotate(true);
-      }
-    }, 1500);
+    manualIdleUntilRef.current = Date.now() + 1800;
   };
 
   // Filtered nodes
@@ -240,13 +239,12 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     if (!canvas || !container) return;
 
     const handleMouseDown = (e: MouseEvent) => {
-      if (resumeRotateTimerRef.current) clearTimeout(resumeRotateTimerRef.current);
       isDraggingRef.current = true;
       didDragRef.current = false;
+      manualIdleUntilRef.current = Date.now() + 5000;
       dragStartPosRef.current = { x: e.clientX, y: e.clientY };
       lastMousePosRef.current = { x: e.clientX, y: e.clientY };
       velocityRef.current = { x: 0, y: 0 };
-      setAutoRotate(false);
     };
 
     const handleMouseMove = (e: MouseEvent) => {
@@ -255,8 +253,8 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       if (totalMoved > 6) didDragRef.current = true;
       const dx = e.clientX - lastMousePosRef.current.x;
       const dy = e.clientY - lastMousePosRef.current.y;
-      const vy = dx * 0.008;
-      const vx = dy * 0.008;
+      const vy = dx * 0.011;
+      const vx = dy * 0.011;
       targetRotationRef.current.y += vy;
       targetRotationRef.current.x += vx;
       velocityRef.current = { x: vx, y: vy };
@@ -275,16 +273,15 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (resumeRotateTimerRef.current) clearTimeout(resumeRotateTimerRef.current);
       if (e.touches.length === 1) {
         const touch = e.touches[0];
         isDraggingRef.current = true;
         didDragRef.current = false;
+        manualIdleUntilRef.current = Date.now() + 5000;
         pinchDistRef.current = null;
         dragStartPosRef.current = { x: touch.clientX, y: touch.clientY };
         lastMousePosRef.current = { x: touch.clientX, y: touch.clientY };
         velocityRef.current = { x: 0, y: 0 };
-        setAutoRotate(false);
       } else if (e.touches.length === 2) {
         isDraggingRef.current = false;
         didDragRef.current = true;
@@ -303,8 +300,8 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         if (totalMoved > 7) didDragRef.current = true;
         const dx = touch.clientX - lastMousePosRef.current.x;
         const dy = touch.clientY - lastMousePosRef.current.y;
-        const vy = dx * 0.009;
-        const vx = dy * 0.009;
+        const vy = dx * 0.012;
+        const vx = dy * 0.012;
         targetRotationRef.current.y += vy;
         targetRotationRef.current.x += vx;
         velocityRef.current = { x: vx, y: vy };
@@ -335,6 +332,12 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       }
     };
 
+    const handleTouchCancel = () => {
+      isDraggingRef.current = false;
+      pinchDistRef.current = null;
+      scheduleAutoRotateResume();
+    };
+
     canvas.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
@@ -342,9 +345,9 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
     canvas.addEventListener('touchend', handleTouchEnd, { passive: true });
+    canvas.addEventListener('touchcancel', handleTouchCancel, { passive: true });
 
     return () => {
-      if (resumeRotateTimerRef.current) clearTimeout(resumeRotateTimerRef.current);
       canvas.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -352,6 +355,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       canvas.removeEventListener('touchstart', handleTouchStart);
       canvas.removeEventListener('touchmove', handleTouchMove);
       canvas.removeEventListener('touchend', handleTouchEnd);
+      canvas.removeEventListener('touchcancel', handleTouchCancel);
     };
   }, [node3DPositions, onSelectBrand]);
 
@@ -430,18 +434,19 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
 
       ctx.clearRect(0, 0, w, h);
 
-      // Smooth dynamic 360° multi-axis orbit + momentum decay
-      if (autoRotate && !isDraggingRef.current) {
-        targetRotationRef.current.y += 0.0032;
-        targetRotationRef.current.x = 0.22 + Math.sin(t * 0.24) * 0.28;
-      } else if (!isDraggingRef.current) {
+      // Smooth dynamic 360° multi-axis free-spin orbit + inertia (reads autoRotateRef so dragging never tears down loop)
+      if (!isDraggingRef.current) {
         targetRotationRef.current.y += velocityRef.current.y;
         targetRotationRef.current.x += velocityRef.current.x;
-        velocityRef.current.x *= 0.93;
-        velocityRef.current.y *= 0.93;
+        velocityRef.current.x *= 0.955;
+        velocityRef.current.y *= 0.955;
+        if (autoRotateRef.current && !userPausedRotateRef.current && Date.now() > manualIdleUntilRef.current) {
+          targetRotationRef.current.y += 0.0036;
+          targetRotationRef.current.x += (0.22 + Math.sin(t * 0.24) * 0.24 - targetRotationRef.current.x) * 0.02;
+        }
       }
-      rotationRef.current.x += (targetRotationRef.current.x - rotationRef.current.x) * 0.1;
-      rotationRef.current.y += (targetRotationRef.current.y - rotationRef.current.y) * 0.1;
+      rotationRef.current.x += (targetRotationRef.current.x - rotationRef.current.x) * 0.14;
+      rotationRef.current.y += (targetRotationRef.current.y - rotationRef.current.y) * 0.14;
 
       const rx = rotationRef.current.x;
       const ry = rotationRef.current.y;
@@ -861,7 +866,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       cancelAnimationFrame(animId);
       canvas.removeEventListener('click', handleCanvasClick);
     };
-  }, [node3DPositions, selectedBrandId, zoomRef, autoRotate, pulseMode, onSelectBrand]);
+  }, [node3DPositions, selectedBrandId, zoomRef, pulseMode, onSelectBrand]);
 
   return (
     <div
@@ -992,8 +997,8 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         {/* Integrated Jarvis Luminescent Core inside Exact Canvas Center */}
         {centerCore && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
-            <div className={`pointer-events-auto drop-shadow-[0_0_35px_rgba(0,240,255,0.45)] transition-transform ${
-              isFullscreen ? 'scale-[0.85] sm:scale-100' : 'scale-[0.65] sm:scale-[0.75]'
+            <div className={`pointer-events-auto rounded-full drop-shadow-[0_0_35px_rgba(0,240,255,0.45)] transition-transform ${
+              isFullscreen ? 'scale-[0.82] sm:scale-95' : 'scale-[0.60] sm:scale-[0.72]'
             }`}>
               {centerCore}
             </div>

@@ -2065,6 +2065,47 @@ test("54) Strict Half-Duplex Jarvis Voice State Machine, Single Unified Core Con
   assert.ok(coreSrc.includes("JarvisVoicePhase"), "JarvisArcReactorCore must export and render half-duplex JarvisVoicePhase states");
 });
 
+test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), Smooth 360° Constellation & Scoped Brand App Buttons", () => {
+  const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
+  assert.ok(
+    constellSrc.includes("autoRotateRef") &&
+      constellSrc.includes("manualIdleUntilRef") &&
+      constellSrc.includes("handleTouchCancel") &&
+      constellSrc.includes("}, [node3DPositions, selectedBrandId, zoomRef, pulseMode, onSelectBrand]);"),
+    "ObsidianHolographicConstellation must NOT recreate rAF loop on autoRotate state toggle when user drags"
+  );
+
+  const fleetSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisAgentFleetDeck.tsx"), "utf8");
+  assert.equal(fleetSrc.includes("ID: besho"), false, "JarvisAgentFleetDeck must remove hardcoded fake Sale Gates/besho card");
+  assert.equal(fleetSrc.includes("+201013372674"), false, "JarvisAgentFleetDeck must remove hardcoded fake Clean Master phone");
+  assert.ok(fleetSrc.includes("onOpenRealAgent") && fleetSrc.includes("AGENT_REAL_WINDOWS"), "JarvisAgentFleetDeck must bridge directly to real T2 Agent windows");
+
+  const hubSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
+  assert.ok(
+    hubSrc.includes("إدارة المتجر") &&
+      hubSrc.includes("الاستوديو (هذا البراند)") &&
+      hubSrc.includes("الأجنت (هذا البراند)") &&
+      hubSrc.includes("مجدول وتقويم الـ 8 منصات الحقيقي"),
+    "JarvisBrandCommandHub must expose brand-scoped Store Admin, Studio, and Agent buttons alongside فتح التطبيق"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("openRealStudioUnderCore") &&
+      modalSrc.includes("openRealAgentUnderCore") &&
+      modalSrc.includes("EXECUTIVE_KPI_STRIP") &&
+      modalSrc.includes("تيتو ستوديو الحقيقي") &&
+      modalSrc.includes("تيتو أجنت الحقيقي"),
+    "JarvisBattleStationModal must render live 4-KPI strip and real Studio/Agent Under-Core embeds"
+  );
+  assert.equal(modalSrc.includes("180 - 240 عميل"), false, "JarvisBattleStationModal ad_launcher must remove fake simulated numbers");
+
+  const studioClientSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioApiClient.ts"), "utf8");
+  assert.ok(studioClientSrc.includes("buildStudioFullUrl"), "titoStudioApiClient must build brand-scoped studioFullUrl");
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(serverSrc.includes("studioFullUrl"), "/api/embed/signed-urls must return studioFullUrl alongside agentFullUrl");
+});
+
 
 
 

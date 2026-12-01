@@ -342,6 +342,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     view: string;
     clinicId: string;
     embedUrl: string;
+    fullUrl?: string;
   } | null>(null);
   const studioIframeRef = useRef<HTMLIFrameElement>(null);
   const [agentEmbed, setAgentEmbed] = useState<{
@@ -349,8 +350,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     windowName: string;
     brandId: string;
     embedUrl: string;
+    fullUrl?: string;
   } | null>(null);
   const agentIframeRef = useRef<HTMLIFrameElement>(null);
+  const [activeBrandChannelsStatus, setActiveBrandChannelsStatus] = useState<any>(null);
+  const openRealStudioRef = useRef<(view?: string, targetBrandId?: string) => void>(() => {});
+  const openRealAgentRef = useRef<(windowName?: string, targetBrandId?: string) => void>(() => {});
 
   const streamTranscriptWords = useCallback((fullText: string) => {
     if (streamTimerRef.current) clearInterval(streamTimerRef.current);
@@ -498,6 +503,34 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     } catch {}
     return '';
   });
+
+  useEffect(() => {
+    if (!isOpen || !selectedBrandId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = await getAdminAuthHeaders();
+        const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels/status`, {
+          credentials: 'include',
+          headers,
+        });
+        const d = await res.json().catch(() => null);
+        if (!cancelled && res.ok && d?.ok) {
+          setActiveBrandChannelsStatus(d);
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen, selectedBrandId]);
+
+  useEffect(() => {
+    if (!isOpen || !selectedBrandId) return;
+    if (studioEmbed?.open) {
+      openRealStudioRef.current(studioEmbed.view || 'calendar', selectedBrandId);
+    } else if (agentEmbed?.open) {
+      openRealAgentRef.current(agentEmbed.windowName || 'crm', selectedBrandId);
+    }
+  }, [isOpen, selectedBrandId]);
 
   // PWA State Snapshot Persistence (never lose active tab, brand, draft command, or last reply on reload/close)
   useEffect(() => {
@@ -1263,6 +1296,70 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       }
       // Silent button activation
     }
+  };
+
+  const openRealStudioUnderCore = async (view: string = 'calendar', explicitBrandId?: string) => {
+    const targetObj =
+      (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
+      currentSelectedBrand;
+    const rawBrandKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || 'tito_media');
+    const cId = String(targetObj?.titoStudioClinicId || rawBrandKey);
+    const instantEmbedUrl = `https://studio.t2os.app/?embed=1&view=${encodeURIComponent(view)}&hideSidebar=1&hideHeader=1&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
+    const instantFullUrl = `https://studio.t2os.app/?view=${encodeURIComponent(view)}&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
+    setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+    setStudioEmbed({ open: true, view, clinicId: cId, embedUrl: instantEmbedUrl, fullUrl: instantFullUrl });
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch(
+        `/api/embed/signed-urls?brandId=${encodeURIComponent(rawBrandKey)}&clinicId=${encodeURIComponent(cId)}&view=${encodeURIComponent(view)}`,
+        { credentials: 'include', headers }
+      );
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok && d?.studioEmbedUrl) {
+        setStudioEmbed({
+          open: true,
+          view,
+          clinicId: cId,
+          embedUrl: d.studioEmbedUrl,
+          fullUrl: d.studioFullUrl || instantFullUrl,
+        });
+      }
+    } catch {}
+  };
+
+  const openRealAgentUnderCore = async (windowName: string = 'crm', explicitBrandId?: string) => {
+    const targetObj =
+      (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
+      currentSelectedBrand;
+    const bKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || 'clean_master');
+    const fallbackEmbedUrl = `https://agent.t2os.app/embed/${encodeURIComponent(windowName)}?brandId=${encodeURIComponent(bKey)}&embed=1`;
+    const fallbackFullUrl = `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`;
+    setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+    setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: fallbackEmbedUrl, fullUrl: fallbackFullUrl });
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch(
+        `/api/embed/signed-urls?brandId=${encodeURIComponent(bKey)}&window=${encodeURIComponent(windowName)}`,
+        { credentials: 'include', headers }
+      );
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok && d?.agentEmbedUrl) {
+        setAgentEmbed({
+          open: true,
+          windowName,
+          brandId: bKey,
+          embedUrl: d.agentEmbedUrl,
+          fullUrl: d.agentFullUrl || fallbackFullUrl,
+        });
+      }
+    } catch {}
+  };
+
+  openRealStudioRef.current = (v = 'calendar', bId?: string) => {
+    void openRealStudioUnderCore(v, bId);
+  };
+  openRealAgentRef.current = (w = 'crm', bId?: string) => {
+    void openRealAgentUnderCore(w, bId);
   };
 
   const handlePublishPost = async (brandId: string, postIndex: number = 0) => {
@@ -2899,7 +2996,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       type="button"
                       onClick={handleToggleListening}
                       title="اضغط على النواة للتحدث مع جارفس"
-                      className="cursor-pointer focus:outline-none hover:scale-105 active:scale-95 transition-transform"
+                      className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
                     >
                       <JarvisArcReactorCore
                         isListening={isListening}
@@ -3357,14 +3454,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       const u = resolveBrandWebUrl(matched || { slug });
                       if (u) window.open(u, '_blank', 'noopener,noreferrer');
                     }}
-                    onOpenChat={() => handleOpenWhatsAppConnectModal()}
-                    onOpenStudio={() => window.open('https://studio.t2os.app', '_blank')}
+                    onOpenChat={(bId) => {
+                      openRealAgentUnderCore('crm', bId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
+                    }}
+                    onOpenStudio={(bId) => {
+                      openRealStudioUnderCore('calendar', bId || currentSelectedBrand?.titoStudioClinicId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
+                    }}
                     centerCore={
                       <button
                         type="button"
                         onClick={handleToggleListening}
                         title="اضغط على النواة للتحدث مع جارفس"
-                        className="cursor-pointer focus:outline-none hover:scale-105 active:scale-95 transition-transform"
+                        className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
                       >
                         <JarvisArcReactorCore
                           isListening={isListening}
@@ -3459,17 +3560,103 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </div>
             )}
 
+            {/* LIVE 4-KPI EXECUTIVE BRAND STRIP (EXECUTIVE_KPI_STRIP — 100% REAL SCOPED TELEMETRY) */}
+            {!adminPreviewVisitor && currentSelectedBrand && (
+              <div className="relative z-20 w-full grid grid-cols-2 lg:grid-cols-4 gap-2 font-['Cairo'] text-right" dir="rtl">
+                {(() => {
+                  const catalogLen = Array.isArray(currentSelectedBrand?.productsCatalog) ? currentSelectedBrand.productsCatalog.length : 0;
+                  const bookingsLen = Number(activeBrandLiveBookings || 0);
+                  const liveStoreUrl = resolveBrandWebUrl(currentSelectedBrand);
+                  const channelKeys = ['whatsapp', 'facebook', 'instagram', 'youtube', 'tiktok', 'x', 'snapchat', 'google_business'];
+                  const connectedCount = channelKeys.filter((k) => {
+                    if (activeBrandChannelsStatus && typeof activeBrandChannelsStatus[k] === 'boolean') return activeBrandChannelsStatus[k];
+                    if (k === 'whatsapp') return Boolean((currentSelectedBrand as any)?.whatsappConnected);
+                    if (k === 'facebook' || k === 'instagram') return Boolean((currentSelectedBrand as any)?.metaConnected);
+                    return false;
+                  }).length;
+                  const scheduledCount = Array.isArray(currentSelectedBrand?.weekContentPlan) ? currentSelectedBrand.weekContentPlan.length : 0;
+                  const waOk = Boolean(activeBrandChannelsStatus?.whatsapp ?? (currentSelectedBrand as any)?.whatsappConnected);
+                  const subLabel = isMasterAdmin
+                    ? '👑 باقة الماستر غير محدودة'
+                    : persona === 'client'
+                    ? '💎 باقة مفعّلة'
+                    : '🚀 تجربة مجانية 7 أيام';
+
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (liveStoreUrl) {
+                            const sep = liveStoreUrl.includes('?') ? '&' : '?';
+                            window.open(`${liveStoreUrl}${sep}admin=1`, '_blank', 'noopener,noreferrer');
+                          } else {
+                            setActiveDeckTab('brand_hub');
+                          }
+                        }}
+                        className="p-2.5 rounded-2xl bg-[#040e24]/90 hover:bg-cyan-500/15 border border-cyan-400/30 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-white/60 font-bold truncate">🛒 المتجر / الحجوزات</div>
+                          <div className="text-xs font-black text-cyan-300 truncate">
+                            {currentSelectedBrand?.appTemplate === 'services_booking' ? `${bookingsLen} حجز حي` : `${catalogLen} منتج • ${bookingsLen} طلب`}
+                          </div>
+                        </div>
+                        <span className="text-[9.5px] font-black text-cyan-200 bg-cyan-500/15 px-2 py-0.5 rounded-lg shrink-0">إدارة ↗</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openRealStudioUnderCore('calendar')}
+                        className="p-2.5 rounded-2xl bg-[#0b0622]/90 hover:bg-purple-500/15 border border-purple-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-white/60 font-bold truncate">🎬 الاستوديو والـ 8 منصات</div>
+                          <div className="text-xs font-black text-purple-300 truncate">{connectedCount}/8 متصل • {scheduledCount} مجدول</div>
+                        </div>
+                        <span className="text-[9.5px] font-black text-purple-200 bg-purple-500/20 px-2 py-0.5 rounded-lg shrink-0">فتح</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openRealAgentUnderCore('crm')}
+                        className="p-2.5 rounded-2xl bg-[#031618]/90 hover:bg-emerald-500/15 border border-emerald-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-white/60 font-bold truncate">🤖 الأجنت والواتساب</div>
+                          <div className={`text-xs font-black truncate ${waOk ? 'text-emerald-300' : 'text-amber-300'}`}>
+                            {waOk ? 'متصل وفعّال ✅' : 'جاهز للربط (QR)'}
+                          </div>
+                        </div>
+                        <span className="text-[9.5px] font-black text-emerald-200 bg-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">CRM</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { window.location.href = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`; }}
+                        className="p-2.5 rounded-2xl bg-[#150e04]/90 hover:bg-amber-500/15 border border-amber-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-white/60 font-bold truncate">💎 الحساب والاشتراك</div>
+                          <div className="text-xs font-black text-amber-300 truncate">{subLabel}</div>
+                        </div>
+                        <span className="text-[9.5px] font-black text-amber-200 bg-amber-500/20 px-2 py-0.5 rounded-lg shrink-0">الباقات</span>
+                      </button>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
             {/* UNDER-CORE WORKSPACE BAR + EMBEDDED LIVE DOCKS (NEVER COVERS CORE OR OBSIDIAN) */}
               <div className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
                 <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl bg-[#040c22]/85 border border-cyan-400/25 backdrop-blur-xl">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: 'obsidian_graph', label: 'التركيز على النواة' },
-                      { id: 'brand_hub', label: 'المركز الموحد' },
-                      { id: 'catalog', label: 'الكتالوج' },
-                      { id: 'studio_calendar', label: 'استوديو المحتوى' },
-                      { id: 'agent_fleet', label: 'فريق الأيجنت' },
-                      { id: 'ad_launcher', label: 'الإعلانات' }
+                      { id: 'obsidian_graph', label: '🔵 التركيز على النواة' },
+                      { id: 'brand_hub', label: '🏢 غرفة البراند والـ 8 منصات' },
+                      { id: 'catalog', label: '📦 الكتالوج' },
+                      { id: 'studio_calendar', label: '📅 ملخص الخطة' },
                     ].map((tab) => {
                       const isActive = activeDeckTab === tab.id && !studioEmbed?.open && !agentEmbed?.open;
                       return (
@@ -3492,39 +3679,48 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       );
                     })}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {studioEmbed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                          setStudioEmbed((prev) => prev ? { ...prev, open: !prev.open } : null);
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
-                          studioEmbed.open
-                            ? 'bg-purple-500 text-white border-purple-300'
-                            : 'bg-purple-500/15 text-purple-200 border-purple-400/35 hover:bg-purple-500/25'
-                        }`}
-                      >
-                        🎬 نافذة الاستوديو
-                      </button>
-                    )}
-                    {agentEmbed && (
-                      <button
-                        type="button"
-                        onClick={() => {
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (studioEmbed?.open) {
                           setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                          setAgentEmbed((prev) => prev ? { ...prev, open: !prev.open } : null);
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
-                          agentEmbed.open
-                            ? 'bg-emerald-500 text-black border-emerald-300'
-                            : 'bg-emerald-500/15 text-emerald-200 border-emerald-400/35 hover:bg-emerald-500/25'
-                        }`}
-                      >
-                        🤖 نافذة الأيجنت
-                      </button>
-                    )}
+                        } else {
+                          openRealStudioUnderCore(studioEmbed?.view || 'calendar');
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        studioEmbed?.open
+                          ? 'bg-purple-500 text-white border-purple-300 shadow-[0_0_14px_rgba(168,85,247,0.45)]'
+                          : 'bg-purple-500/20 text-purple-200 border-purple-400/40 hover:bg-purple-500/35'
+                      }`}
+                    >
+                      🎬 تيتو ستوديو الحقيقي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (agentEmbed?.open) {
+                          setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        } else {
+                          openRealAgentUnderCore(agentEmbed?.windowName || 'crm');
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        agentEmbed?.open
+                          ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
+                          : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/35'
+                      }`}
+                    >
+                      🤖 تيتو أجنت الحقيقي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openRealStudioUnderCore('metaAds')}
+                      className="px-2.5 py-1 rounded-xl text-[10px] font-bold border bg-amber-500/15 text-amber-200 border-amber-400/35 hover:bg-amber-500/30 transition cursor-pointer"
+                    >
+                      📈 إعلانات ميتا الحقيقية
+                    </button>
                   </div>
                 </div>
 
@@ -3533,7 +3729,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   <div className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-purple-500/45 shadow-[0_0_35px_rgba(168,85,247,0.22)] overflow-hidden ${studioEmbed.open ? 'flex' : 'hidden'}`} dir="rtl">
                     <div className="px-3 py-2 bg-purple-950/50 border-b border-purple-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى تحت النواة:</span>
+                        <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى ({currentSelectedBrand?.name}):</span>
                         {[
                           { id: 'calendar', label: 'التقويم' },
                           { id: 'showroom', label: 'صالة الاعتماد' },
@@ -3542,13 +3738,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           { id: 'dramaFilm', label: 'الفيلم الدرامي' },
                           { id: 'workflowStudio', label: 'الأوتوبايلوت' },
                           { id: 'marketResearch', label: 'أبحاث السوق' },
-                          { id: 'metaAds', label: 'إعلانات ميتا' }
+                          { id: 'metaAds', label: 'إعلانات ميتا' },
+                          { id: 'settings', label: '⚙️ الـ 8 منصات' },
+                          { id: 'analytics', label: '📊 التحليلات' }
                         ].map((v) => (
                           <button
                             key={v.id}
                             type="button"
                             onClick={() => {
-                              setStudioEmbed(prev => prev ? { ...prev, view: v.id } : null);
+                              openRealStudioUnderCore(v.id);
                               try {
                                 studioIframeRef.current?.contentWindow?.postMessage(
                                   { type: 'T2_REMOTE_COMMAND', command: 'SET_VIEW', view: v.id, clinicId: studioEmbed.clinicId },
@@ -3556,7 +3754,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                                 );
                               } catch {}
                             }}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                               studioEmbed.view === v.id
                                 ? 'bg-purple-500 text-white border-purple-300'
                                 : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
@@ -3566,13 +3764,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           </button>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setStudioEmbed(prev => prev ? { ...prev, open: false } : null)}
-                        className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {studioEmbed.fullUrl && (
+                          <button
+                            type="button"
+                            onClick={() => window.open(studioEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
+                            className="px-2 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/40 text-purple-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>فتح الكامل</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setStudioEmbed(prev => prev ? { ...prev, open: false } : null)}
+                          className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <iframe
                       ref={studioIframeRef}
@@ -3589,7 +3799,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   <div className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-emerald-500/45 shadow-[0_0_35px_rgba(16,185,129,0.22)] overflow-hidden ${agentEmbed.open ? 'flex' : 'hidden'}`} dir="rtl">
                     <div className="px-3 py-2 bg-emerald-950/50 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-emerald-200">🤖 تيتو أجنت تحت النواة:</span>
+                        <span className="text-xs font-black text-emerald-200">🤖 تيتو أجنت ({currentSelectedBrand?.name}):</span>
                         {[
                           { id: 'crm', label: 'المحادثات CRM' },
                           { id: 'qr', label: 'واتساب QR' },
@@ -3598,13 +3808,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           { id: 'broadcast-whatsapp', label: 'حملات واتساب' },
                           { id: 'omnichannel', label: 'المنصات' },
                           { id: 'playground', label: 'تدريب البوت' },
-                          { id: 'brands', label: 'البراندات' }
+                          ...(isMasterAdmin ? [{ id: 'brands', label: 'البراندات' }] : [])
                         ].map((w) => (
                           <button
                             key={w.id}
                             type="button"
                             onClick={() => {
-                              setAgentEmbed(prev => prev ? { ...prev, windowName: w.id } : null);
+                              openRealAgentUnderCore(w.id);
                               try {
                                 agentIframeRef.current?.contentWindow?.postMessage(
                                   { type: 'T2_NAVIGATE', payload: { window: w.id, brandId: agentEmbed.brandId } },
@@ -3612,7 +3822,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                                 );
                               } catch {}
                             }}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                               agentEmbed.windowName === w.id
                                 ? 'bg-emerald-500 text-black border-emerald-300'
                                 : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
@@ -3622,13 +3832,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           </button>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setAgentEmbed(prev => prev ? { ...prev, open: false } : null)}
-                        className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {agentEmbed.fullUrl && (
+                          <button
+                            type="button"
+                            onClick={() => window.open(agentEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
+                            className="px-2 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>فتح الكامل</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setAgentEmbed(prev => prev ? { ...prev, open: false } : null)}
+                          className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <iframe
                       ref={agentIframeRef}
@@ -3692,8 +3914,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     }
                     toast.success('تم حذف البراند بنجاح وتحديث القائمة.');
                   }}
-                  onOpenStudioCalendar={() => setActiveDeckTab('studio_calendar')}
-                  onOpenAdLauncher={() => setActiveDeckTab('ad_launcher')}
+                  onOpenStudioCalendar={() => openRealStudioUnderCore('calendar')}
+                  onOpenRealStudio={(bId, v) => openRealStudioUnderCore(v || 'calendar', bId)}
+                  onOpenRealAgent={(bId, w) => openRealAgentUnderCore(w || 'crm', bId)}
+                  onOpenAdLauncher={() => openRealStudioUnderCore('metaAds')}
                   onOpenWhatsAppModal={(bId) => handleOpenWhatsAppConnectModal(bId)}
                   onOpenMetaModal={(bId) => handleOpenMetaConnectModal(bId)}
                 />
@@ -3860,9 +4084,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </div>
             )}
 
-            {/* TAB 3: T2 AI AGENT FLEET (Modular Component) */}
+            {/* TAB 3: T2 AI AGENT REAL BRIDGE (Modular Component) */}
             {activeDeckTab === 'agent_fleet' && (
               <JarvisAgentFleetDeck
+                activeBrand={currentSelectedBrand}
+                isWhatsAppConnected={Boolean(activeBrandChannelsStatus?.whatsapp ?? (currentSelectedBrand as any)?.whatsappConnected)}
+                onOpenRealAgent={(win) => openRealAgentUnderCore(win)}
+                onOpenFullAgent={async () => {
+                  const bKey = String(currentSelectedBrand?.slug || currentSelectedBrand?.id || 'clean_master');
+                  try {
+                    const headers = await getAdminAuthHeaders();
+                    const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(bKey)}&window=crm`, { credentials: 'include', headers });
+                    const d = await res.json().catch(() => null);
+                    if (d?.ok && d?.agentFullUrl) {
+                      window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+                  } catch {}
+                  window.open(`https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`, '_blank', 'noopener,noreferrer');
+                }}
                 botStates={botStates}
                 setBotStates={setBotStates}
                 realStats={realStats}
@@ -3873,7 +4113,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               />
             )}
 
-            {/* TAB 5: CLICK-TO-WHATSAPP ADS LAUNCHER */}
+            {/* TAB 5: REAL META & WHATSAPP ADS BRIDGE */}
             {activeDeckTab === 'ad_launcher' && (
               <div className="w-full max-w-xl rounded-3xl bg-[#020617]/95 border-2 border-amber-500/40 shadow-[0_0_35px_rgba(245,158,11,0.2)] p-4 flex flex-col gap-3 backdrop-blur-md animate-in fade-in duration-200 font-['Cairo'] text-right">
                 
@@ -3883,61 +4123,38 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
                     <div>
                       <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                        ماكينة إعلانات ميتا وواتساب: <span className="text-amber-300">{currentSelectedBrand.name}</span>
+                        ماكينة إعلانات ميتا وواتساب الحقيقية: <span className="text-amber-300">{currentSelectedBrand.name}</span>
                       </h4>
-                      <p className="text-[10px] text-white/50">تحويل مباشر للعملاء بنظام Click-to-WhatsApp وربط الـ Leads بأجنت الرد الفوري</p>
+                      <p className="text-[10px] text-white/50">إدارة الحملات والـ ROAS مباشرة عبر تيتو ستوديو وبيانات الأداء الحية</p>
                     </div>
                   </div>
-                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full font-mono font-bold">
-                    META API v21.0
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openRealStudioUnderCore('metaAds')}
+                    className="text-[10px] bg-amber-500 hover:bg-amber-400 text-black px-2.5 py-1 rounded-xl font-black cursor-pointer"
+                  >
+                    فتح Meta Ads الحقيقي ↗
+                  </button>
                 </div>
 
                 {/* Campaign Configuration Card */}
                 <div className="p-3.5 rounded-2xl bg-black/60 border border-amber-500/30 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-white block">حملة تحويلات ورسائل بيعية مؤكدة</span>
-                      <span className="text-[10px] text-white/50">موجّهة لأعلى الفئات الشرائية المستهدفة</span>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
-                      ميزانية الانطلاق: 2,000 ج.م
-                    </span>
-                  </div>
-
                   {/* Hook preview */}
                   <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 space-y-1">
                     <span className="text-[9px] text-amber-400/80 font-bold block">الخطاف الإعلاني (Creative Hook):</span>
                     <p className="text-xs font-bold text-white leading-relaxed">
-                      "{selectedPost?.hook || currentSelectedBrand.marketAnalysis?.irresistibleHooks?.[0] || 'أقوى العروض الحصرية مع خصم فوري ومتابعة 24 ساعة عبر الواتساب!'}"
+                      "{selectedPost?.hook || currentSelectedBrand.marketAnalysis?.irresistibleHooks?.[0] || 'جاهز لجلب أعلى الخطافات التسويقية من أبحاث السوق الحية لبراندك'}"
                     </p>
-                  </div>
-
-                  {/* ROI & Target Matrix */}
-                  <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-mono">
-                    <div className="p-2 rounded-xl bg-white/5 border border-white/5">
-                      <span className="text-white/40 block text-[8.5px]">الاستهداف الجغرافي</span>
-                      <span className="text-white font-bold block">القاهرة والجيزة</span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-white/5 border border-white/5">
-                      <span className="text-white/40 block text-[8.5px]">محادثات متوقعة</span>
-                      <span className="text-cyan-400 font-bold block">180 - 240 عميل 💬</span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-white/5 border border-white/5">
-                      <span className="text-white/40 block text-[8.5px]">عوائد بيع تقديرية</span>
-                      <span className="text-amber-300 font-bold block">~8,500 ج.م 💰</span>
-                    </div>
                   </div>
 
                   {/* Launch & Live ROAS Optimization Actions */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
-                      onClick={() => handleLaunchAdForPost(selectedPost)}
-                      disabled={isLaunchingCampaign}
-                      className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black rounded-xl text-xs shadow-lg shadow-amber-500/30 transition flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                      onClick={() => openRealStudioUnderCore('metaAds')}
+                      className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black rounded-xl text-xs shadow-lg shadow-amber-500/30 transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <TrendingUp className="w-4 h-4" />
-                      <span>{isLaunchingCampaign ? 'جاري الإطلاق عبر ميتا...' : 'إطلاق الحملة وربطها بالواتساب 🚀'}</span>
+                      <span>فتح لوحة الإعلانات في الاستوديو 🚀</span>
                     </button>
                     <button
                       onClick={handleOptimizeAdsLoop}

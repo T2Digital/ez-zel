@@ -331,6 +331,36 @@ export const titoStudioApi = {
     if (resolvedKey && !isPublicClientView) qs.set("apiKey", resolvedKey);
     return `${base}/?${qs.toString()}`;
   },
+  buildStudioFullUrl: (view: string, clinicId: string, apiKey?: string) => {
+    const base = getTitoStudioBaseUrl();
+    const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+    const aliasMap: Record<string, string> = {
+      titomedia: "brand_1779847291377",
+      t2media: "brand_1779847291377",
+      t2studio: "brand_1779847291377",
+      t2digitalos: "brand_1779847291377",
+      cleanmaster: "brand_1788540631941",
+      autohouse: "brand_1794892093806",
+      alkhedr: "brand_1785774967683",
+      kyan: "brand_1782148514207",
+      albaraka: "brand_1780863827841",
+      skyvip: "brand_1780593467882",
+      fazaa: "brand_1783239457203",
+      almeshwar: "brand_1789888817820",
+      cryptobelarabi: "brand_1779846650608",
+    };
+    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "brand_1779847291377");
+    const isPublicClientView = view === "clientPortal" || view === "showroom";
+    const qs = new URLSearchParams({
+      view: view || "calendar",
+      clinicId: safeClinicId,
+      brandId: safeClinicId,
+      theme: "dark",
+    });
+    const resolvedKey = (apiKey || process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || "").trim();
+    if (resolvedKey && !isPublicClientView) qs.set("apiKey", resolvedKey);
+    return `${base}/?${qs.toString()}`;
+  },
 
   // --- 12. Authoritative Strategy & Social OAuth Connect ---
   generateFullStrategyAndPlan: (payload: {
