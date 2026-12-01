@@ -644,12 +644,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
   };
 
-  const fetchObsidianVault = (scopedBrandId?: string) => {
+  const fetchObsidianVault = async (scopedBrandId?: string) => {
     const canReadFullGraph = isMasterAdmin && !adminPreviewVisitor && persona === 'tito';
     const targetId = scopedBrandId || (!canReadFullGraph ? (selectedBrandId || undefined) : undefined);
     if (!canReadFullGraph && !targetId) return;
+    const headers = await getAdminAuthHeaders();
+    if (!headers['Authorization']) return;
     const url = canReadFullGraph ? '/api/obsidian/graph' : `/api/obsidian/graph?brandId=${encodeURIComponent(targetId!)}`;
-    fetch(url, { credentials: 'include' })
+    fetch(url, { credentials: 'include', headers })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (d?.success) {
@@ -1063,6 +1065,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       // Fetch all brands with their weekly content plans (admin only)
       (async () => {
         const headers = await getAdminAuthHeaders();
+        if (!headers['Authorization']) return;
         fetch('/api/cloner/brands', { credentials: 'include', headers })
           .then(r => (r.ok ? r.json() : null))
           .then(d => {

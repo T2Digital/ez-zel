@@ -170,6 +170,7 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
           // 1. Fetch live Paymob revenue summary & real backend analytics first (never blocked by Firebase SDK errors)
           try {
               const headers = await getAdminAuthHeaders();
+              if (!headers['Authorization']) return;
               const [revResp, finResp, regResp] = await Promise.all([
                   fetch('/api/admin/revenue/summary', { credentials: 'include', headers }).catch(() => null),
                   fetch('/api/system/real-financials', { credentials: 'include', headers }).catch(() => null),

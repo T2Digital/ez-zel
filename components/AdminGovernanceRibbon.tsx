@@ -45,6 +45,10 @@ export const AdminGovernanceRibbon: React.FC<AdminGovernanceRibbonProps> = ({
     setChecking(true);
     try {
       const headers = await getAdminAuthHeaders();
+      if (!headers['Authorization']) {
+        setChecking(false);
+        return;
+      }
       const [fleetRes, regRes, finRes, revRes] = await Promise.all([
         fetch('/api/brand-hub/agent/fleet', { credentials: 'include', headers }).then(r => r.json()).catch(() => null),
         fetch('/api/admin/brands/registry', { credentials: 'include', headers }).then(r => r.json()).catch(() => null),

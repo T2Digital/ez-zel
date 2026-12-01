@@ -200,6 +200,7 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
     (async () => {
       try {
         const headers = await getAdminAuthHeaders();
+        if (!headers['Authorization']) return;
         const r = await fetch('/api/admin/brands/registry', { headers });
         const d = await r.json().catch(() => null);
         if (mounted && d?.ok && Array.isArray(d.brands)) {
