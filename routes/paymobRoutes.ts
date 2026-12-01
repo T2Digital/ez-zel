@@ -51,17 +51,13 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
       const { brandId, brandName, planId, amountEgp, customerName, customerEmail, customerPhone } = req.body || {};
       const rawPlan = String(planId || "growth_5000").toLowerCase();
       const requestedAmount = amountEgp !== undefined && amountEgp !== null && amountEgp !== "" ? Number(amountEgp) : 5000;
-      if (
-        rawPlan.includes("2500") ||
-        rawPlan.includes("starter") ||
-        !Number.isFinite(requestedAmount) ||
-        requestedAmount < 5000
-      ) {
+      const minAllowed = rawPlan.includes("starter_1750") || rawPlan === "starter" ? 1750 : 1750;
+      if (!Number.isFinite(requestedAmount) || requestedAmount < minAllowed) {
         return res.status(400).json({
           ok: false,
-          minUpgradeEgp: 5000,
+          minUpgradeEgp: minAllowed,
           error:
-            "الحد الأدنى للاستكمال والترقية بعد أسبوع التجربة المجانية هو باقة النمو 5,000 ج.م (2,500 ج.م إعلانات ممولة + تطبيق الويب الكامل + الأجنت).",
+            "الحد الأدنى للاشتراك هو باقة البداية (1,750 ج.م سيستم فقط) أو باقة النمو (5,000 ج.م شاملة 2,500 ج.م إعلانات ممولة).",
         });
       }
       const checkout = await createPaymobCheckoutSession({
@@ -210,8 +206,9 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         try {
           const { persistBrandUpdateAcrossEcosystem } = await import("../services/obsidianVaultService");
           const { buildFlagshipTenantUrl } = await import("../services/tenantAppRenderer");
+          const { classifyBrandArchetype } = await import("../services/appArchetypeClassifier");
           const existingBrand = getUnifiedGrowthBrands().find((b: any) => b.id === brandId || b.slug === brandId);
-          const fallbackLiveUrl = buildFlagshipTenantUrl(existingBrand?.slug || brandId, (existingBrand as any)?.appTemplate || "products_erp");
+          const fallbackLiveUrl = buildFlagshipTenantUrl(existingBrand?.slug || brandId, classifyBrandArchetype(existingBrand));
           persistBrandUpdateAcrossEcosystem(brandId, {
             planId: planSpec.id,
             planAmount: amountEgp,

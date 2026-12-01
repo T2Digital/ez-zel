@@ -86,3 +86,38 @@ export const actionTools: FunctionDeclaration[] = [
     { name: "studio_media_and_ads", description: "استوديو الفيديو والإعلانات والنشر متعدد القنوات (T2 Studio API): توليد فيديوهات Veo 3.1 وفحص حالتها، إنشاء وإدارة حملات إعلانات ميتا Meta Ads وجلب تقارير العائد ROAS، والنشر المتعدد على Meta و TikTok و YouTube و Snapchat و Google Business & Maps و X، وجلب والرد الذكي على تقييمات خرائط جوجل وتعليقات سناب شات.", parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ["generate_video", "check_video", "download_video", "list_meta_pages", "list_ad_campaigns", "create_ad_campaign", "get_ad_insights", "publish_multi_platform", "list_google_reviews", "reply_google_review", "reply_snapchat_comment"], description: "العملية المطلوبة في الاستوديو" }, clinic_id: { type: Type.STRING, description: "معرف البراند في تيتو ستوديو" }, prompt: { type: Type.STRING, description: "وصف الفيديو في حالة generate_video" }, aspect_ratio: { type: Type.STRING, enum: ["9:16", "16:9", "1:1"] }, duration_seconds: { type: Type.NUMBER }, operation_name: { type: Type.STRING, description: "معرف العملية في حالة check_video" }, video_uri: { type: Type.STRING, description: "رابط الفيديو في حالة download_video" }, campaign_name: { type: Type.STRING, description: "اسم الحملة الإعلانية" }, daily_budget: { type: Type.NUMBER, description: "الميزانية اليومية للحملة" }, target_audience: { type: Type.STRING }, offer_details: { type: Type.STRING }, campaign_id: { type: Type.STRING, description: "معرف الحملة في حالة get_ad_insights" }, platforms: { type: Type.ARRAY, items: { type: Type.STRING }, description: "المنصات: ['facebook','instagram','tiktok','youtube','snapchat','google_business','x']" }, caption: { type: Type.STRING }, media_url: { type: Type.STRING }, media_type: { type: Type.STRING, enum: ["IMAGE", "VIDEO"] }, title: { type: Type.STRING } }, required: ["action"] } },
     { name: "deploy_client_web_app", description: "وكيل التطوير وتأسيس تطبيقات الويب (T2 Flagship App Engine): بناء وتخصيص تطبيق الويب والموبايل PWA للعميل انطلاقاً من أهم تطبيقين أساسيين للشركة مع تغيير الهوية والواجهة وإعدادات العمل الداخلية حسب المجال: 1) قالب `battah` (https://github.com/T2Digital/battah.git) لأي نشاط بيع منتجات (يدمج متجر إلكتروني + ERP + CRM + POS + مخازن)، أو 2) قالب `clean_master` (https://github.com/T2Digital/clean-master-egy.git) لأي نشاط حجز خدمات (لوحة تحكم بتقويم الحجوزات + الماليات + CRM + شات بوت).", parameters: { type: Type.OBJECT, properties: { business_name: { type: Type.STRING, description: "اسم النشاط أو البراند" }, template: { type: Type.STRING, enum: ["battah", "clean_master", "ecommerce", "clinic", "real_estate", "services", "restaurant", "custom"], description: "اختر battah لأنشطة بيع المنتجات والـ ERP/POS، أو clean_master لأنشطة حجز الخدمات وتقويم الحجوزات والماليات" }, website_url: { type: Type.STRING, description: "رابط الموقع الحالي إن وجد لاستخراج البيانات منه" }, phone: { type: Type.STRING, description: "رقم واتساب أو هاتف النشاط" }, owner_email: { type: Type.STRING, description: "إيميل صاحب النشاط" } }, required: ["business_name"] } }
 ];
+
+export const QUARANTINED_LEGACY_TOOL_NAMES = new Set<string>([
+    "crypto_trader",
+    "economic_swarm_mode",
+    "iot_ghost_protocol",
+    "play_quran",
+    "muslim_companion",
+    "generate_music",
+    "bluetooth_scanner",
+    "offline_ghost_mode",
+    "live_trader_chart",
+    "interactive_educator",
+    "device_control",
+    "click_on_screen",
+    "cyber_defense_map",
+    "shadow_podcast_studio",
+    "timesfm_forecaster",
+    "zip_project_manager",
+    "auto_deployer",
+    "read_system_source_code",
+    "update_core_rules",
+    "create_dynamic_plugin"
+]);
+
+/**
+ * Returns Business-Core Jarvis action tools by default, keeping legacy personal/experimental
+ * utilities quarantined behind explicit personalLegacyMode.
+ */
+export function getActiveActionTools(options?: { personalLegacyMode?: boolean }): FunctionDeclaration[] {
+    const allowLegacy =
+        options?.personalLegacyMode === true ||
+        (typeof process !== "undefined" && process?.env?.T2OS_PERSONAL_LEGACY_TOOLS === "1");
+    if (allowLegacy) return [...actionTools];
+    return actionTools.filter((tool) => !QUARANTINED_LEGACY_TOOL_NAMES.has(tool.name));
+}

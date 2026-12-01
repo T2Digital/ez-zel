@@ -613,6 +613,8 @@ export function applyRegistryToBrands(rawBrands: any[]): any[] {
     ) {
       continue;
     }
+    const entryName = String(entry.name || entry.canonicalId || entry.slug || '').trim();
+    if (!entryName) continue;
     const lifecycleStage: BrandLifecycleStage = entry.lifecycleStage || defaultStage;
     const isPaused = lifecycleStage === 'paused_archive';
     const planAmount = entry.planAmount ?? (lifecycleStage === 'active_client' ? 5000 : 0);
@@ -620,7 +622,7 @@ export function applyRegistryToBrands(rawBrands: any[]): any[] {
       id: entry.canonicalId,
       canonicalId: entry.canonicalId,
       slug: entry.slug || entry.canonicalId,
-      name: entry.name || entry.canonicalId,
+      name: entryName,
       businessType: entry.businessType || 'تجارة إلكترونية',
       primaryColor: entry.primaryColor || '#06b6d4',
       phone: '',

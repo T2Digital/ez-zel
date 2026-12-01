@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { broadcastGatewayEvent } from './microservicesGateway';
-import { BRAND_VAULT } from './brandVault';
 import { writeJsonAtomic, savePersistentJson, readPersistentJson } from './persistentStorage';
+import { areBrandIdsEquivalent } from './brandIdentityNormalizer';
+import { classifyBrandArchetype, getCanonicalAppUrl } from './appArchetypeClassifier';
 
 export interface CampaignRequest {
     brandId: string;
@@ -26,16 +27,20 @@ export interface ScheduledPost {
     metaPostId?: string;
 }
 
-function getBrandsMap(): Record<string, any> {
-    const brands: Record<string, any> = { ...BRAND_VAULT };
-    try {
-        const filePath = path.join(process.cwd(), 'data', 'brands.json');
-        if (fs.existsSync(filePath)) {
-            const diskBrands = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-            Object.assign(brands, diskBrands);
-        }
-    } catch {}
-    return brands;
+async function findUnifiedBrandByKey(brandId: string): Promise<any | null> {
+    const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
+    const unified = getUnifiedGrowthBrands();
+    const match = unified.find((b: any) =>
+        areBrandIdsEquivalent(b?.id || '', brandId) ||
+        areBrandIdsEquivalent(b?.slug || '', brandId) ||
+        String(b?.name || '').trim() === String(brandId || '').trim()
+    );
+    return match || null;
+}
+
+async function getUnifiedBrandsList(): Promise<any[]> {
+    const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
+    return getUnifiedGrowthBrands();
 }
 
 function getPublishedLogsPath(): string {
@@ -78,16 +83,13 @@ export function validateAndBindBrandContent(brand: any, post: any) {
     const canonicalPhone = String(brand?.phone || brand?.whatsapp || '01013372674').trim();
     const rawUrl = String(brand?.vercelUrl || brand?.appUrl || brand?.websiteUrl || '').trim();
     const slug = String(brand?.slug || brand?.id || '').trim();
-    const isBookingBiz =
-        brand?.appTemplate === 'services_booking' ||
-        /تنظيف|نظاف|عياد|دكتور|صيان|سيار|ليموزين|clinic|clean|car|service/i.test(`${brand?.businessType || ''} ${cleanBrandName}`);
+    const appTemplate = classifyBrandArchetype(brand);
+    const isBookingBiz = appTemplate === 'services_booking';
     const canonicalUrl =
         /^https?:\/\//i.test(rawUrl) && !rawUrl.includes('ez-zel.onrender.com/store') && !rawUrl.includes('t2os.app/store')
             ? rawUrl
             : slug
-                ? isBookingBiz
-                    ? `https://book.t2os.app/b/${encodeURIComponent(slug)}`
-                    : `https://store.t2os.app/s/${encodeURIComponent(slug)}`
+                ? getCanonicalAppUrl(slug, appTemplate)
                 : 'https://t2os.app';
 
     const sanitizeText = (txt: any): string => {
@@ -131,19 +133,18 @@ export function validateAndBindBrandContent(brand: any, post: any) {
  * BRIDGE 2: Autonomous Content Publisher (Meta Graph & TikTok Bridge)
  */
 export async function publishBrandPost(brandId: string, postIndex = 0): Promise<{ success: boolean; post: any; message: string }> {
-    const brands = getBrandsMap();
-    let brand = brands[brandId];
+    const brand = await findUnifiedBrandByKey(brandId);
     if (!brand) {
-        const match = Object.values(brands).find((b: any) => b.id === brandId || b.slug === brandId || b.name?.includes(brandId));
-        if (match) brand = match;
-    }
-    if (!brand) {
-        brand = brands['tito_media'] || Object.values(brands)[0];
+        return {
+            success: false,
+            post: null,
+            message: `البراند (${brandId}) غير موجود في السجل الموحد.`
+        };
     }
 
     const plan = brand.weekContentPlan || [];
     const safePhone = brand.phone || brand.whatsapp || '01013372674';
-    const isBookingDomain = /عياد|دكتور|سيار|ليموزين|صيان|تنظيف|نظاف|clinic|car|rental|repair/i.test(`${brand.businessType || ''} ${brand.name || ''}`);
+    const isBookingDomain = classifyBrandArchetype(brand) === 'services_booking';
     const rawTargetPost = plan[postIndex] || plan[0] || {
         day: 'اليوم',
         contentType: 'بوست تفاعلي',
@@ -162,12 +163,41 @@ export async function publishBrandPost(brandId: string, postIndex = 0): Promise<
     let liveMetaDispatched = false;
     let realMetaPostId: string | undefined = undefined;
     let metaErrorDetail = '';
+    const postImageUrl = targetPost.visualUrl || targetPost.imageUrl || targetPost.mediaUrl || brand.logoUrl;
+    const fullCaption = `${targetPost.hook}\n\n${targetPost.caption}\n\n🛒 للتواصل المباشر عبر واتساب:\nhttps://wa.me/2${safePhone.replace(/^0/, '')}`;
+    const clinicId = String(brand.titoStudioClinicId || brand.id || brandId);
 
-    if (metaToken && pageId) {
+    // Delegate publishing authoritatively to Tito Studio first
+    try {
+        const { titoStudioApi } = await import('./titoStudioApiClient');
+        await titoStudioApi.createContent({
+            clinicId,
+            title: String(targetPost.hook || brand.name),
+            type: 'image',
+            caption: fullCaption,
+            visualUrl: typeof postImageUrl === 'string' ? postImageUrl : undefined,
+            status: 'scheduled',
+            scheduledPlatforms: ['facebook', 'instagram'],
+        }).catch(() => {});
+
+        const studioPubRes: any = await titoStudioApi.publishMeta({
+            accessToken: metaToken,
+            pageId,
+            mediaUrl: typeof postImageUrl === 'string' && postImageUrl.startsWith('http') ? postImageUrl : undefined,
+            caption: fullCaption,
+            mediaType: 'IMAGE',
+            platform: brand.igUserId ? 'both' : 'facebook',
+        });
+        if (studioPubRes?.success || studioPubRes?.id || studioPubRes?.postId) {
+            realMetaPostId = String(studioPubRes.postId || studioPubRes.id || `studio_${Date.now()}`);
+            liveMetaDispatched = true;
+        }
+    } catch (studioErr: any) {
+        metaErrorDetail = studioErr?.message || '';
+    }
+
+    if (!liveMetaDispatched && metaToken && pageId) {
         try {
-            const postImageUrl = targetPost.visualUrl || targetPost.imageUrl || targetPost.mediaUrl || brand.logoUrl;
-            const fullCaption = `${targetPost.hook}\n\n${targetPost.caption}\n\n🛒 للتواصل المباشر عبر واتساب:\nhttps://wa.me/2${safePhone.replace(/^0/, '')}`;
-
             let endpoint = `https://graph.facebook.com/v19.0/${pageId}/feed`;
             let reqBody: any = {
                 message: fullCaption,
@@ -279,8 +309,7 @@ export async function publishBrandPost(brandId: string, postIndex = 0): Promise<
  * BRIDGE 3: Autonomous Ad Campaign Launcher (Meta Marketing API + Studio Mirror + Persistent Storage)
  */
 export async function launchAdCampaign(params: CampaignRequest): Promise<any> {
-    const brands = getBrandsMap();
-    const brand = brands[params.brandId];
+    const brand = await findUnifiedBrandByKey(params.brandId);
     if (!brand) {
         throw new Error(`البراند (${params.brandId}) غير موجود لإطلاق الحملة`);
     }
@@ -369,8 +398,7 @@ export async function launchAdCampaign(params: CampaignRequest): Promise<any> {
  * BRIDGE 4: Self-Optimizing Profit & Conversion Loop (Live Conversations + Gemini + Prompt Sync)
  */
 export async function runSelfOptimizingLoop(brandId: string): Promise<any> {
-    const brands = getBrandsMap();
-    const brand = brands[brandId];
+    const brand = await findUnifiedBrandByKey(brandId);
     if (!brand) throw new Error('البراند غير موجود');
 
     let brandConversations: any[] = [];
@@ -473,7 +501,7 @@ export function setupAutonomousAgencyCron() {
     const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
     // Run every hour: matches scheduled day & avoids duplicate publishing on the same day
-    setInterval(() => {
+    setInterval(async () => {
         const now = new Date();
         const hour = now.getHours();
         if (hour !== 14 && hour !== 20) return;
@@ -481,7 +509,8 @@ export function setupAutonomousAgencyCron() {
         const todayDay = ARABIC_DAYS[now.getDay()];
         const todayDate = now.toISOString().split('T')[0];
         const logs = getPublishedLogs();
-        const brands = Object.values(getBrandsMap()).filter((b: any) => b?.metaToken && b?.metaPageId);
+        const allBrands = await getUnifiedBrandsList().catch(() => []);
+        const brands = allBrands.filter((b: any) => b?.metaToken && b?.metaPageId);
 
         for (const targetBrand of brands) {
             if (!targetBrand?.id) continue;

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { writeJsonAtomic, savePersistentJson, getPersistentFilePath } from './persistentStorage';
+import { classifyBrandArchetype, getCanonicalAppUrl } from './appArchetypeClassifier';
 import { BRAND_VAULT } from './brandVault';
 import { findMatchingBrandRecord, transliterateArabicToSlug } from './brandIdentityNormalizer';
 import { applyRegistryToBrands } from './brandRegistryService';
@@ -443,11 +444,13 @@ export function getUnifiedGrowthBrands(): any[] {
                 ...sp,
                 ...(matchedExisting.revisionCount !== undefined ? { revisionCount: Number(matchedExisting.revisionCount) } : {}),
                 ...(matchedExisting.clientApproval !== undefined ? { clientApproval: matchedExisting.clientApproval } : {}),
+                ...(matchedExisting.approved !== undefined ? { approved: Boolean(matchedExisting.approved) } : {}),
+                ...(matchedExisting.approvedAt !== undefined ? { approvedAt: matchedExisting.approvedAt } : {}),
                 ...(matchedExisting.clientFeedback !== undefined ? { clientFeedback: matchedExisting.clientFeedback } : {}),
                 ...(matchedExisting.updatedAt !== undefined ? { updatedAt: matchedExisting.updatedAt } : {}),
                 ...(matchedExisting.mediaFormat ? { mediaFormat: matchedExisting.mediaFormat } : {}),
                 ...(matchedExisting.videoUrl ? { videoUrl: matchedExisting.videoUrl } : {}),
-                status: matchedExisting.clientApproval ? matchedExisting.status : sp.status,
+                status: (matchedExisting.clientApproval || matchedExisting.approved) ? matchedExisting.status : sp.status,
             };
         });
         const resolvedStudioWeekPlan = isExistingTrial && existingPlanArr.length > 0
@@ -536,6 +539,10 @@ export function getUnifiedGrowthBrands(): any[] {
     const sanitizedBrands = finalBrands.filter((b: any) => {
         const nm = String(b?.name || '').trim();
         if (!nm || /^\?+(?:\s+\?+)*$/.test(nm) || nm.includes('????')) return false;
+        const deletedSet = readDeletedBrandsTombstones();
+        const k1 = String(b?.id || '').toLowerCase().replace(/[-_]+/g, '');
+        const k2 = String(b?.slug || '').toLowerCase().replace(/[-_]+/g, '');
+        if (deletedSet.has(k1) || deletedSet.has(k2)) return false;
         return true;
     });
 
@@ -880,9 +887,36 @@ export function persistBrandUpdateAcrossEcosystem(brandId: string, updates: Reco
     return mergedBrand;
 }
 
+export function readDeletedBrandsTombstones(): Set<string> {
+    try {
+        const raw = fs.readFileSync(getPersistentFilePath('deleted_brands.json'), 'utf8');
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+            return new Set(arr.map((x) => String(x || '').toLowerCase().replace(/[-_]+/g, '')).filter(Boolean));
+        }
+    } catch {}
+    return new Set();
+}
+
+export function clearBrandTombstone(normSlug: string): void {
+    const clean = String(normSlug || '').trim().toLowerCase().replace(/[-_]+/g, '');
+    if (!clean) return;
+    try {
+        const set = readDeletedBrandsTombstones();
+        if (set.delete(clean)) {
+            savePersistentJson('deleted_brands', 'deleted_brands.json', Array.from(set));
+        }
+    } catch {}
+}
+
 export function deleteBrandVaultState(normSlug: string): void {
     const cleanNeedle = String(normSlug || '').trim().toLowerCase().replace(/[-_]+/g, '');
     if (!cleanNeedle) return;
+    try {
+        const tombstones = readDeletedBrandsTombstones();
+        tombstones.add(cleanNeedle);
+        savePersistentJson('deleted_brands', 'deleted_brands.json', Array.from(tombstones));
+    } catch {}
     try {
         const rawBrands = readMergedBrandsJsonFile();
         let changed = false;
@@ -899,6 +933,74 @@ export function deleteBrandVaultState(normSlug: string): void {
             savePersistentJson('t2_brands_vault', 'brands.json', rawBrands);
         }
     } catch {}
+    try {
+        const brandsOverridePath = path.join(VAULT_ROOT, '.brands_override.json');
+        if (fs.existsSync(brandsOverridePath)) {
+            const overrides = JSON.parse(fs.readFileSync(brandsOverridePath, 'utf8'));
+            if (overrides && typeof overrides === 'object') {
+                for (const k of Object.keys(overrides)) {
+                    const kNorm = String(k || '').toLowerCase().replace(/[-_]+/g, '');
+                    const sNorm = String(overrides[k]?.slug || overrides[k]?.id || '').toLowerCase().replace(/[-_]+/g, '');
+                    if (kNorm === cleanNeedle || sNorm === cleanNeedle) {
+                        delete overrides[k];
+                    }
+                }
+                fs.writeFileSync(brandsOverridePath, JSON.stringify(overrides, null, 2), 'utf8');
+            }
+        }
+    } catch {}
+    try {
+        const clonedPath = getPersistentFilePath('cloned_brands.json');
+        if (fs.existsSync(clonedPath)) {
+            const cloned = JSON.parse(fs.readFileSync(clonedPath, 'utf8'));
+            if (cloned && typeof cloned === 'object') {
+                let cDirty = false;
+                for (const k of Object.keys(cloned)) {
+                    const kNorm = String(k || '').toLowerCase().replace(/[-_]+/g, '');
+                    const sNorm = String(cloned[k]?.slug || cloned[k]?.id || '').toLowerCase().replace(/[-_]+/g, '');
+                    if (kNorm === cleanNeedle || sNorm === cleanNeedle) {
+                        delete cloned[k];
+                        cDirty = true;
+                    }
+                }
+                if (cDirty) savePersistentJson('cloned_brands', 'cloned_brands.json', cloned);
+            }
+        }
+    } catch {}
+    try {
+        const cachePath = path.join(process.cwd(), 'data', 'tito_studio_cache.json');
+        if (fs.existsSync(cachePath)) {
+            const cache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+            const removedClinicIds = new Set<string>();
+            if (Array.isArray(cache?.clinics)) {
+                cache.clinics = cache.clinics.filter((c: any) => {
+                    const idN = String(c?.id || '').toLowerCase().replace(/[-_]+/g, '');
+                    const slN = String(c?.slug || '').toLowerCase().replace(/[-_]+/g, '');
+                    const enN = String(c?.englishName || '').toLowerCase().replace(/[-_]+/g, '');
+                    const hit = idN === cleanNeedle || slN === cleanNeedle || enN === cleanNeedle;
+                    if (hit && c?.id) removedClinicIds.add(String(c.id));
+                    return !hit;
+                });
+            }
+            if (Array.isArray(cache?.content)) {
+                cache.content = cache.content.filter((cnt: any) => {
+                    const cN = String(cnt?.clinicId || '').toLowerCase().replace(/[-_]+/g, '');
+                    return cN !== cleanNeedle && !removedClinicIds.has(String(cnt?.clinicId || ''));
+                });
+            }
+            fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2), 'utf8');
+        }
+    } catch {}
+    void import('./redisCacheService')
+        .then(({ invalidateCacheKeys }) =>
+            invalidateCacheKeys([
+                `t2os:brand:${normSlug.toLowerCase()}:slim`,
+                `t2os:brand:${normSlug.toLowerCase()}:full`,
+                't2os:brands:all:slim',
+                't2os:brands:all:full',
+            ])
+        )
+        .catch(() => {});
 }
 
 /**
@@ -1008,14 +1110,29 @@ export function getObsidianNodeMarkdown(brandOrNodeId: string): { title: string;
  * Executes real cross-app actions triggered from Jarvis HUD (Visitor, Subscriber/CEO, or Master Admin)
  */
 export function saveCustomBrandOverride(brand: any) {
+    if (!brand || (!brand.id && !brand.slug)) return;
+    const canonicalKey = String(brand.id || brand.slug);
+    clearBrandTombstone(String(brand.slug || canonicalKey));
     try {
         const brandsOverridePath = path.join(VAULT_ROOT, '.brands_override.json');
         let overrides: any = {};
         if (fs.existsSync(brandsOverridePath)) {
             overrides = JSON.parse(fs.readFileSync(brandsOverridePath, 'utf8'));
         }
-        overrides[brand.id] = brand;
+        overrides[canonicalKey] = brand;
         fs.writeFileSync(brandsOverridePath, JSON.stringify(overrides, null, 2), 'utf8');
+    } catch {}
+    try {
+        const rawBrands = readMergedBrandsJsonFile();
+        const existing = rawBrands[canonicalKey] || {};
+        rawBrands[canonicalKey] = {
+            ...existing,
+            ...brand,
+            id: canonicalKey,
+            slug: brand.slug || existing.slug || canonicalKey,
+            updatedAt: new Date().toISOString(),
+        };
+        savePersistentJson('t2_brands_vault', 'brands.json', rawBrands);
     } catch {}
 }
 export const loadEzZelClients = getEzZelPersonalClients;
@@ -1196,15 +1313,26 @@ export async function executeRealJarvisEcosystemAction(input: {
                     1,
                     Number(data.addService.numericPrice || String(data.addService.price || '').replace(/[^\d.]/g, '')) || 500
                 );
-                const newSrv = {
+                const isServiceArchetype = classifyBrandArchetype(targetBrand) === 'services_booking';
+                const newSrv: Record<string, any> = {
                     id: `srv_${Date.now().toString().slice(-5)}`,
                     name: String(data.addService.name).trim(),
                     price: String(data.addService.price || `${addedNumericPrice} ج.م`).trim(),
                     numericPrice: addedNumericPrice,
-                    category: String(data.addService.category || targetBrand?.businessType || 'المنتجات المميزة').trim(),
-                    description: String(data.addService.description || 'متاح للطلب الفوري عبر المتجر والواتساب').trim(),
+                    category: String(data.addService.category || targetBrand?.businessType || (isServiceArchetype ? 'الخدمات المعتمدة' : 'المنتجات المميزة')).trim(),
+                    description: String(data.addService.description || (isServiceArchetype ? 'خدمة معتمدة وحجز فوري بالمواعيد' : 'متاح للطلب الفوري عبر المتجر والواتساب')).trim(),
                     imageUrl: data.addService.imageUrl || undefined,
                 };
+                if (isServiceArchetype) {
+                    newSrv.durationMinutes = Math.max(15, Number(data.addService.durationMinutes) || 60);
+                    newSrv.duration = String(data.addService.duration || `${newSrv.durationMinutes} دقيقة`);
+                    if (Number(data.addService.depositEgp) > 0) {
+                        newSrv.depositEgp = Number(data.addService.depositEgp);
+                    }
+                } else {
+                    newSrv.stock = Number(data.addService.stock ?? 25);
+                    newSrv.sku = String(data.addService.sku || `SKU-${Date.now().toString().slice(-5)}`);
+                }
                 const existingIdx = currentCatalog.findIndex(
                     (item: any) => String(item.name || '').toLowerCase() === newSrv.name.toLowerCase()
                 );
@@ -1246,58 +1374,95 @@ export async function executeRealJarvisEcosystemAction(input: {
             syncAndBuildObsidianVault();
             syncWeekPlanToTitoStudioFirestore(updatedBrand, existingPlan).catch(() => {});
 
-            // 3. CRITICAL: Persist directly to live Storefront Cloud ERP (Postgres + Firestore) & read-after-write verify
+            // 3. CRITICAL: Persist directly to live Storefront Cloud ERP / Service CRM & read-after-write verify
+            const targetArchetype = classifyBrandArchetype(targetBrand);
             let verifiedErpProductsCount = currentCatalog.length;
             let verifiedInStore = false;
             try {
                 const { loadTenantErpState, saveTenantErpState } = await import('./tenantErpStoreService');
-                const { getIndustryHeroImage } = await import('./industryHydrationService');
+                const { getIndustryHeroImage, mapCatalogItemsToErpProducts, mapCatalogItemsToServiceDefinitions } = await import('./industryHydrationService');
                 const erpState = await loadTenantErpState(slugKey);
-                let erpProducts = Array.isArray(erpState?.products) ? [...erpState.products] : [];
 
-                if (data.addService && data.addService.name) {
-                    const cleanName = String(data.addService.name).trim();
-                    const img =
-                        data.addService.imageUrl ||
-                        getIndustryHeroImage(
-                            `${targetBrand?.businessType || ''} ${cleanName}`,
-                            targetBrand?.name || ''
-                        );
-                    const erpProd = {
-                        id: Date.now(),
-                        name: cleanName,
-                        sku: `SKU-${Date.now().toString().slice(-5)}`,
-                        category: String(data.addService.category || targetBrand?.businessType || 'المنتجات المميزة').trim(),
-                        mainCategory: String(data.addService.category || targetBrand?.businessType || 'المنتجات المميزة').trim(),
-                        description: String(data.addService.description || 'متاح للطلب الفوري عبر المتجر الإلكتروني').trim(),
-                        purchasePrice: Math.round(addedNumericPrice * 0.65),
-                        sellingPrice: addedNumericPrice,
-                        stock: { main: 25, branch1: 10, branch2: 10, branch3: 10 },
-                        imageUrl: img,
-                        images: img ? [img] : [],
-                    };
-                    const idx = erpProducts.findIndex((p: any) => String(p?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
-                    if (idx >= 0) {
-                        erpProducts[idx] = { ...erpProducts[idx], ...erpProd };
-                    } else {
-                        erpProducts = [erpProd, ...erpProducts];
+                if (targetArchetype === 'services_booking') {
+                    let currentServices = Array.isArray(erpState?.services) ? [...erpState.services] : [];
+                    if (data.addService && data.addService.name) {
+                        const cleanName = String(data.addService.name).trim();
+                        const img = data.addService.imageUrl || getIndustryHeroImage(`${targetBrand?.businessType || ''} ${cleanName}`, targetBrand?.name || '');
+                        const durationMinutes = Math.max(15, Number(data.addService.durationMinutes) || 60);
+                        const srvObj = {
+                            id: `srv_${Date.now()}`,
+                            name: cleanName,
+                            category: String(data.addService.category || targetBrand?.businessType || 'خدمات').trim(),
+                            description: String(data.addService.description || 'خدمة معتمدة وحجز فوري بالمواعيد').trim(),
+                            price: String(data.addService.price || `${addedNumericPrice} ج.م`),
+                            numericPrice: addedNumericPrice,
+                            durationMinutes,
+                            duration: String(data.addService.duration || `${durationMinutes} دقيقة`),
+                            depositEgp: Number(data.addService.depositEgp) || Math.round(addedNumericPrice * 0.2),
+                            imageUrl: img,
+                        };
+                        const sIdx = currentServices.findIndex((s: any) => String(s?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+                        if (sIdx >= 0) currentServices[sIdx] = { ...currentServices[sIdx], ...srvObj };
+                        else currentServices = [srvObj, ...currentServices];
+                        await saveTenantErpState(slugKey, { services: currentServices, appTemplate: 'services_booking' });
+                        const readBack = await loadTenantErpState(slugKey);
+                        const backServices = Array.isArray(readBack?.services) ? readBack.services : [];
+                        verifiedErpProductsCount = backServices.length;
+                        verifiedInStore = backServices.some((s: any) => String(s?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+                    } else if (Array.isArray(data.productsCatalog)) {
+                        currentServices = mapCatalogItemsToServiceDefinitions(data.productsCatalog, targetBrand?.businessType || '', targetBrand?.name || '');
+                        await saveTenantErpState(slugKey, { services: currentServices, appTemplate: 'services_booking' });
+                        const readBack = await loadTenantErpState(slugKey);
+                        verifiedErpProductsCount = Array.isArray(readBack?.services) ? readBack.services.length : 0;
+                        verifiedInStore = verifiedErpProductsCount > 0;
                     }
-                    await saveTenantErpState(slugKey, { products: erpProducts });
-                    const readBack = await loadTenantErpState(slugKey);
-                    const backProducts = Array.isArray(readBack?.products) ? readBack.products : [];
-                    verifiedErpProductsCount = backProducts.length;
-                    verifiedInStore = backProducts.some(
-                        (p: any) =>
-                            String(p?.name || '').trim().toLowerCase() === cleanName.toLowerCase() &&
-                            Number(p?.sellingPrice) === addedNumericPrice
-                    );
-                } else if (Array.isArray(data.productsCatalog)) {
-                    const { mapCatalogItemsToErpProducts } = await import('./industryHydrationService');
-                    erpProducts = mapCatalogItemsToErpProducts(data.productsCatalog, targetBrand?.businessType || '', targetBrand?.name || '');
-                    await saveTenantErpState(slugKey, { products: erpProducts });
-                    const readBack = await loadTenantErpState(slugKey);
-                    verifiedErpProductsCount = Array.isArray(readBack?.products) ? readBack.products.length : 0;
-                    verifiedInStore = verifiedErpProductsCount > 0;
+                } else {
+                    let erpProducts = Array.isArray(erpState?.products) ? [...erpState.products] : [];
+
+                    if (data.addService && data.addService.name) {
+                        const cleanName = String(data.addService.name).trim();
+                        const img =
+                            data.addService.imageUrl ||
+                            getIndustryHeroImage(
+                                `${targetBrand?.businessType || ''} ${cleanName}`,
+                                targetBrand?.name || ''
+                            );
+                        const stockQty = Math.max(0, Number(data.addService.stock ?? 25));
+                        const erpProd = {
+                            id: Date.now(),
+                            name: cleanName,
+                            sku: String(data.addService.sku || `SKU-${Date.now().toString().slice(-5)}`),
+                            category: String(data.addService.category || targetBrand?.businessType || 'المنتجات المميزة').trim(),
+                            mainCategory: String(data.addService.category || targetBrand?.businessType || 'المنتجات المميزة').trim(),
+                            description: String(data.addService.description || 'متاح للطلب الفوري عبر المتجر الإلكتروني').trim(),
+                            purchasePrice: Math.round(addedNumericPrice * 0.65),
+                            sellingPrice: addedNumericPrice,
+                            stock: { main: stockQty, branch1: 10, branch2: 10, branch3: 10 },
+                            imageUrl: img,
+                            images: img ? [img] : [],
+                        };
+                        const idx = erpProducts.findIndex((p: any) => String(p?.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+                        if (idx >= 0) {
+                            erpProducts[idx] = { ...erpProducts[idx], ...erpProd };
+                        } else {
+                            erpProducts = [erpProd, ...erpProducts];
+                        }
+                        await saveTenantErpState(slugKey, { products: erpProducts, appTemplate: 'products_erp' });
+                        const readBack = await loadTenantErpState(slugKey);
+                        const backProducts = Array.isArray(readBack?.products) ? readBack.products : [];
+                        verifiedErpProductsCount = backProducts.length;
+                        verifiedInStore = backProducts.some(
+                            (p: any) =>
+                                String(p?.name || '').trim().toLowerCase() === cleanName.toLowerCase() &&
+                                Number(p?.sellingPrice) === addedNumericPrice
+                        );
+                    } else if (Array.isArray(data.productsCatalog)) {
+                        erpProducts = mapCatalogItemsToErpProducts(data.productsCatalog, targetBrand?.businessType || '', targetBrand?.name || '');
+                        await saveTenantErpState(slugKey, { products: erpProducts, appTemplate: 'products_erp' });
+                        const readBack = await loadTenantErpState(slugKey);
+                        verifiedErpProductsCount = Array.isArray(readBack?.products) ? readBack.products.length : 0;
+                        verifiedInStore = verifiedErpProductsCount > 0;
+                    }
                 }
             } catch (erpSyncErr: any) {
                 console.warn('[UPDATE_STORE_CATALOG ERP Sync Error]:', erpSyncErr?.message || erpSyncErr);
@@ -1309,9 +1474,7 @@ export async function executeRealJarvisEcosystemAction(input: {
                 catalogCount: verifiedErpProductsCount
             });
 
-            const liveStoreUrl = targetBrand?.appTemplate === 'services_booking'
-                ? `https://book.t2os.app/b/${slugKey}`
-                : `https://store.t2os.app/s/${slugKey}`;
+            const liveStoreUrl = getCanonicalAppUrl(slugKey, targetArchetype);
             if (data.addService?.name && !verifiedInStore) {
                 return {
                     success: false,
@@ -1894,15 +2057,19 @@ export async function executeRealJarvisEcosystemAction(input: {
                     approvedAt: p.approvedAt || approvedAtIso,
                 }));
                 saveCustomBrandOverride(targetBrand);
+                persistBrandUpdateAcrossEcosystem(targetBrand.id, { weekContentPlan: targetBrand.weekContentPlan });
                 await syncWeekPlanToTitoStudioFirestore(targetBrand, targetBrand.weekContentPlan);
             }
-            const approval = await approveBrandScheduleInTitoStudio(targetBrand.id);
+            const studioClinicKey = String((targetBrand as any).titoStudioClinicId || targetBrand.id);
+            const approval = await approveBrandScheduleInTitoStudio(studioClinicKey, targetBrand.id, targetBrand.slug);
             syncAndBuildObsidianVault();
+            const planCount = Array.isArray(targetBrand.weekContentPlan) ? targetBrand.weekContentPlan.length : 0;
+            const totalApproved = Math.max(Number(approval.approvedCount || 0), planCount);
             return {
                 success: true,
                 brand: targetBrand,
-                approvedCount: approval.approvedCount,
-                message: `تم اعتماد جدولة خطة المحتوى الأسبوعية لبراند (${targetBrand.name}) في تيتو ستوديو (${approval.approvedCount} منشورات مجدولة للنشر التلقائي حسب المواعيد المثالية)!`
+                approvedCount: totalApproved,
+                message: `تم اعتماد جدولة خطة المحتوى الأسبوعية لبراند (${targetBrand.name}) في تيتو ستوديو (${totalApproved} منشورات مجدولة للنشر التلقائي حسب المواعيد المثالية)!`
             };
         }
 

@@ -7,7 +7,7 @@ const WhitePaper = lazy(() => import('./WhitePaper'));
 const JarvisBattleStationModal = lazy(() => import('./JarvisBattleStationModal').then(m => ({ default: m.JarvisBattleStationModal })));
 
 const JARVIS_WELCOME_SCRIPT =
-  'أهلاً بيك في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! عندك 7 أيام تجربة مجانية كاملة بكل المميزات بدون بطاقة بنكية، وبعدها باقات تبدأ من 5,000 جنيه نصفها إعلانات ممولة مباشرة لنشاطك.';
+  'أهلاً بيك في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! عندك 7 أيام تجربة مجانية كاملة بكل المميزات بدون بطاقة بنكية، وبعدها باقة البداية 1,750 ج.م للسيستم فقط، أو باقات النمو من 5,000 ج.م نصفها إعلانات ممولة لنشاطك.';
 
 const PRICING_FAQS = [
   {
@@ -15,16 +15,16 @@ const PRICING_FAQS = [
     a: 'تشمل متجر أو تطبيق حجز خاص ببراندك جاهز للنشر، وكيل مبيعات ذكي على واتساب وماسنجر والتعليقات، بالإضافة إلى 2 بوست احترافي و1 فيديو ريل لتبدأ التسويق فوراً بدون بطاقة بنكية.',
   },
   {
-    q: 'كيف تُدار ميزانية الـ 50% إعلانات ممولة في الباقات؟',
-    a: 'نصف قيمة أي باقة مدفوعة يُوجّه مباشرة كميزانية إعلانات ممولة على ميتا وتيك توك وجوجل لبراندك، مع تقارير أداء وعائد واضحة من لوحة التحكم.',
+    q: 'ما الفرق بين باقة البداية (1,750 ج.م) وباقة النمو الذهبي (5,000 ج.م)؟',
+    a: 'باقة البداية (1,750 ج.م شهرياً) تشغل لك السيستم كاملاً (المتجر أو تطبيق الحجوزات + الأجنت + 8 تصميمات و2 ريلز) بدون ميزانية إعلانات إجبارية. أما باقة النمو الذهبي (5,000 ج.م) فتشمل 2,500 ج.م للسيستم والإنتاج + 2,500 ج.م محفظة إعلانات ممولة مُدارة على ميتا وتيك توك.',
   },
   {
-    q: 'ما هو الحد الأدنى للاستكمال بعد التجربة وهل يوجد التزام طويل؟',
-    a: 'الحد الأدنى للاستكمال بعد أسبوع التجربة هو باقة النمو الذهبي 5,000 ج.م شهرياً (منها 2,500 ج.م إعلانات ممولة). لا توجد قيود تعاقد طويلة ويمكنك الترقية أو الإيقاف في أي وقت.',
+    q: 'هل يوجد التزام طويل أو رسوم خفية؟',
+    a: 'لا توجد قيود تعاقد طويلة — تبدأ بـ 0 ج.م اليوم لمدة 7 أيام، ويمكنك الترقية أو الإيقاف في أي وقت.',
   },
   {
-    q: 'كيف يعمل نظام الإحالة والربح (500 ج.م وأكثر)؟',
-    a: 'تحصل على عمولة 10% كاش فوري ومدى الحياة على كل عميل يشترك عن طريق رابط الإحالة الخاص بك — تبدأ من 500 ج.م شهرياً لباقة النمو وتصل إلى 5,000 ج.م لباقة السيادة.',
+    q: 'كيف يعمل نظام الإحالة والربح (10% عمولة مدى الحياة)؟',
+    a: 'تحصل على عمولة 10% كاش فوري ومدى الحياة على كل عميل يشترك عن طريق رابط الإحالة الخاص بك من باقة البداية حتى باقات المؤسسات.',
   },
 ];
 
@@ -44,7 +44,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
   const [isGreetingPlaying, setIsGreetingPlaying] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [selectedTier, setSelectedTier] = useState<'tier_5000' | 'tier_10000' | 'tier_25000' | 'tier_50000'>('tier_5000');
+  const [selectedTier, setSelectedTier] = useState<'starter_1750' | 'tier_5000' | 'tier_10000' | 'tier_25000'>('tier_5000');
 
   useEffect(() => {
     try {
@@ -75,30 +75,44 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
 
   const tierList = [
     {
+      key: 'starter_1750' as const,
+      title: 'البداية (سيستم فقط)',
+      badge: 'بدون إعلانات إجبارية',
+      monthlyEgp: 1750,
+      monthlyUsd: 35,
+      adsMonthly: '0 ج.م (سيستم فقط)',
+      features: [
+        '100% للمنصة — بدون إلزام بإعلانات',
+        'تطبيق متجر ERP أو تطبيق حجوزات CRM',
+        'أجنت واتساب وماسنجر وتعليقات 24/7',
+        '8 تصميمات + 2 فيديو ريلز شهرياً',
+      ],
+    },
+    {
       key: 'tier_5000' as const,
       title: 'النمو الذهبي',
-      badge: 'الأكثر مبيعاً للاستكمال',
+      badge: 'الأكثر مبيعاً',
       monthlyEgp: 5000,
       monthlyUsd: 100,
       adsMonthly: '2,500 ج.م',
       features: [
-        '2,500 ج.م إعلانات ممولة (50%)',
+        '2,500 ج.م منصة + 2,500 ج.م محفظة إعلانات (50%)',
         'تطبيق ويب ومتجر PWA متكامل',
         'أجنت واتساب وماسنجر وتعليقات 24/7',
-        'تصميمات + فيديوهات ريلز أسبوعية',
+        '16 تصميم + 4 فيديوهات ريلز شهرياً',
       ],
     },
     {
       key: 'tier_10000' as const,
-      title: 'الريادة',
+      title: 'الريادة Pro',
       badge: 'نمو متسارع',
       monthlyEgp: 10000,
       monthlyUsd: 200,
       adsMonthly: '5,000 ج.م',
       features: [
-        '5,000 ج.م إعلانات ممولة (50%)',
+        '5,000 ج.م منصة + 5,000 ج.م محفظة إعلانات (50%)',
         'حملات متقدمة Meta & TikTok',
-        'محتوى موسّع + فحص جودة Vision QA',
+        '30 تصميم + 8 ريلز + فحص Vision QA',
         'تقارير أداء وتحويلات أسبوعية',
       ],
     },
@@ -110,24 +124,10 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
       monthlyUsd: 500,
       adsMonthly: '12,500 ج.م',
       features: [
-        '12,500 ج.م إعلانات ممولة (50%)',
+        '12,500 ج.م منصة + 12,500 ج.م إعلانات (50%)',
         'استراتيجية تسويق كاملة + إنتاج مرئي',
         'ربط فروع متعدد + صلاحيات فريق',
         'أولوية تنفيذ ودعم استراتيجي مخصص',
-      ],
-    },
-    {
-      key: 'tier_50000' as const,
-      title: 'السيادة VIP',
-      badge: 'هيمنة السوق',
-      monthlyEgp: 50000,
-      monthlyUsd: 1000,
-      adsMonthly: '25,000 ج.م',
-      features: [
-        '25,000 ج.م إعلانات ممولة (50%)',
-        'وكلاء ذكاء اصطناعي متعددون للبيزنس',
-        'إنتاج يومي كامل + فيديوهات إعلانية',
-        'إدارة VIP متكاملة على مدار الساعة',
       ],
     },
   ];
@@ -246,7 +246,9 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
                       <span className="text-xs font-bold text-cyan-300">ج.م</span>
                       <span className="text-[11px] text-white/45">/ {billingCycle === 'yearly' ? 'سنوياً' : 'شهرياً'}</span>
                     </div>
-                    <div className="text-[11px] text-white/50">(${displayUsd.toLocaleString()} USD) • يشمل {adsTotal} إعلانات</div>
+                    <div className="text-[11px] text-white/50">
+                      (${displayUsd.toLocaleString()} USD) • {tier.key === 'starter_1750' ? 'سيستم فقط بدون إعلانات' : `يشمل ${adsTotal} إعلانات`}
+                    </div>
                   </div>
 
                   <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-white/85">
@@ -277,6 +279,21 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
               </div>
             );
           })}
+        </div>
+
+        {/* Corporate / Agency Custom Tier */}
+        <div className="rounded-2xl p-4 bg-violet-950/30 border border-violet-400/35 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-black text-white">🏢 باقة الشركات والوكالات (Corporate — حسب الطلب / بدءاً من 50,000 ج.م)</div>
+            <div className="text-xs text-violet-200/80">تجهيز أسطول براندات متعدد + دومينات مستقلة + وكلاء مبيعات مخصصين + إدارة إعلانات شاملة 50/50.</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectPlan('tier_50000', billingCycle)}
+            className="px-4 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-xs font-black cursor-pointer shrink-0"
+          >
+            اطلب باقة Corporate
+          </button>
         </div>
 
         {/* Referral Program Card */}

@@ -4,7 +4,7 @@ import { shadowDB, UserProfile, AgentProfile } from "./dbService";
 import { getDeviceContext, triggerDeviceAction } from "./deviceService";
 import { processOfflineCommand } from "./offlineEdgeService";
 
-import { actionTools } from './toolsConfig';
+import { actionTools, getActiveActionTools } from './toolsConfig';
 import { localBrain } from './localBrainService';
 import { getContextData, analyzeEmotionFromText } from './sensorService';
 import { isMasterAdminEmail, getAdminAuthHeaders } from './adminIdentity';
@@ -25,7 +25,9 @@ export type { FunctionDeclaration, GenerateContentResponse };
 
 export const getAvailableTools = async (userProfile?: UserProfile, activePersona?: string): Promise<FunctionDeclaration[]> => {
 
-    let tools = [...actionTools];
+    let tools = getActiveActionTools({
+        personalLegacyMode: activePersona?.toLowerCase() === 'trader' || Boolean((userProfile as any)?.personalLegacyMode)
+    });
     
     // Dynamic Tool Loading: Filter tools based on active persona if specified
     if (activePersona) {

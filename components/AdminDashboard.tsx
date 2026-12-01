@@ -7,7 +7,6 @@ import { getAdminAuthHeaders, MASTER_ADMIN_EMAILS } from '../services/adminIdent
 import ChatInterface from './ChatInterface';
 import { ArchitectureMap } from './ArchitectureMap';
 import { SovereignOSArchitectureHub } from './SovereignOSArchitectureHub';
-import { TenantFactoryView } from './TenantFactoryView';
 import { AdminLiveStudioPanel, AdminLiveAgentPanel } from './AdminLivePanels';
 import { AdminGovernanceRibbon, AdminMemberFilter } from './AdminGovernanceRibbon';
 import { AdminSaaSAndBrainPanel } from './AdminSaaSAndBrainPanel';
@@ -935,22 +934,118 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
             </div>
         )}
 
-        {activeView === 'factory' && (
-            <div className="w-full animate-fadeIn">
-                <TenantFactoryView />
+        {(activeView === 'analytics' || activeView === 'core' || activeView === 'architecture') && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {[
+                    { id: 'analytics', label: 'التحليلات والأرباح' },
+                    { id: 'core', label: 'النواة والذاكرة' },
+                    { id: 'architecture', label: 'المعمارية التقنية' },
+                ].map((sub) => (
+                    <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveView(sub.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeView === sub.id ? 'bg-amber-500 text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+                    >
+                        {sub.label}
+                    </button>
+                ))}
             </div>
         )}
 
-        {activeView === 'brand_registry' && (
+        {(activeView === 'brand_registry' || activeView === 'studio' || activeView === 'agent_platform' || activeView === 'factory') && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {[
+                    { id: 'brand_registry', label: 'مركز البراندات والمصنع الموحّد' },
+                    { id: 'studio', label: 'حالة تيتو ستوديو' },
+                    { id: 'agent_platform', label: 'حالة تيتو أجنت' },
+                ].map((sub) => (
+                    <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveView(sub.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeView === sub.id || (activeView === 'factory' && sub.id === 'brand_registry') ? 'bg-emerald-500 text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+                    >
+                        {sub.label}
+                    </button>
+                ))}
+            </div>
+        )}
+
+        {(activeView === 'members' || activeView === 'requests' || activeView === 'feedback') && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {[
+                    { id: 'members', label: 'الأعضاء والاشتراكات' },
+                    { id: 'requests', label: 'طلبات التفعيل' },
+                    { id: 'feedback', label: 'آراء المستخدمين' },
+                ].map((sub) => (
+                    <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveView(sub.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeView === sub.id ? 'bg-cyan-400 text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+                    >
+                        {sub.label}
+                    </button>
+                ))}
+            </div>
+        )}
+
+        {(activeView === 'marketers' || activeView === 'coupons') && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {[
+                    { id: 'marketers', label: 'المسوقون والعمولات' },
+                    { id: 'coupons', label: 'الكوبونات' },
+                ].map((sub) => (
+                    <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveView(sub.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeView === sub.id ? 'bg-amber-500 text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+                    >
+                        {sub.label}
+                    </button>
+                ))}
+                {onNavigateTo && (
+                    <button
+                        type="button"
+                        onClick={() => onNavigateTo('affiliate')}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-emerald-300 hover:bg-white/10 cursor-pointer"
+                    >
+                        لوحة عمولاتي ↗
+                    </button>
+                )}
+            </div>
+        )}
+
+        {(activeView === 'saas_brain' || activeView === 'broadcast') && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {[
+                    { id: 'saas_brain', label: 'الباقات وعقل المنظومة' },
+                    { id: 'broadcast', label: 'نبض البث والإشعارات' },
+                ].map((sub) => (
+                    <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setActiveView(sub.id as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeView === sub.id ? 'bg-cyan-400 text-black' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+                    >
+                        {sub.label}
+                    </button>
+                ))}
+            </div>
+        )}
+
+        {(activeView === 'brand_registry' || activeView === 'factory') && (
             <AdminBrandRegistryPanel />
         )}
 
         {activeView === 'studio' && (
-            <AdminLiveStudioPanel onOpenBrandInJarvis={() => { if (onNavigateTo) onNavigateTo('chat'); }} />
+            <AdminLiveStudioPanel onOpenBrandInJarvis={() => setActiveView('brand_registry')} />
         )}
 
         {activeView === 'agent_platform' && (
-            <AdminLiveAgentPanel onOpenBrandInJarvis={() => { if (onNavigateTo) onNavigateTo('chat'); }} />
+            <AdminLiveAgentPanel onOpenBrandInJarvis={() => setActiveView('brand_registry')} />
         )}
         {activeView === 'saas_brain' && (
             <AdminSaaSAndBrainPanel />
@@ -959,29 +1054,55 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
       </div>
 
       <nav className="fixed bottom-[32px] left-0 w-full bg-black/95 border-t border-white/10 z-[100] rounded-t-[40px]">
-        <div className="flex items-center justify-between w-full px-3 sm:px-6 pt-4 pb-5 relative z-[105] gap-2">
-            <div className="flex-1 flex items-center justify-start overflow-x-auto gap-3 sm:gap-4 scrollbar-none min-w-0">
-                <button onClick={() => setActiveView('analytics')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'analytics' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><BarChart2 className="w-5 h-5" /><span className="text-[8px] font-bold">تحليل</span></button>
-                <button onClick={() => setActiveView('members')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'members' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Users className="w-5 h-5" /><span className="text-[8px] font-bold">الأعضاء</span></button>
-                <button onClick={() => setActiveView('marketers')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'marketers' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Briefcase className="w-5 h-5" /><span className="text-[8px] font-bold">المسوقين</span></button>
-                <button onClick={() => { if(onNavigateTo) onNavigateTo('affiliate'); }} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all text-white/30 hover:text-white/60`}><DollarSign className="w-5 h-5" /><span className="text-[8px] font-bold">عمولاتي</span></button>
-                <button onClick={() => setActiveView('requests')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'requests' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><CreditCard className="w-5 h-5" /><span className="text-[8px] font-bold">الطلبات</span></button>
-                <button onClick={() => setActiveView('factory')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'factory' ? 'text-amber-400 scale-110' : 'text-white/40 hover:text-amber-400'}`}><Zap className="w-5 h-5 text-amber-400" /><span className="text-[8px] font-bold text-amber-400">المصنع</span></button>
-                <button onClick={() => setActiveView('studio')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'studio' ? 'text-amber-400 scale-110' : 'text-white/40 hover:text-amber-400'}`}><Film className="w-5 h-5 text-amber-400" /><span className="text-[8px] font-bold text-amber-400">الاستوديو</span></button>
+        <div className="flex items-center justify-between w-full max-w-4xl mx-auto px-3 sm:px-6 pt-3.5 pb-4 relative z-[105] gap-2">
+            <div className="flex-1 flex items-center justify-around gap-1.5 sm:gap-3">
+                <button
+                    onClick={() => setActiveView('analytics')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${['analytics', 'core', 'architecture'].includes(activeView) ? 'text-amber-300 scale-105' : 'text-white/45 hover:text-white/80'}`}
+                >
+                    <BarChart2 className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">التحليلات والنواة</span>
+                </button>
+                <button
+                    onClick={() => setActiveView('brand_registry')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[60px] gap-1 transition-all cursor-pointer ${['brand_registry', 'studio', 'agent_platform', 'factory'].includes(activeView) ? 'text-emerald-400 scale-105' : 'text-white/45 hover:text-emerald-300'}`}
+                >
+                    <Database className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">البراندات والمصنع</span>
+                </button>
+                <button
+                    onClick={() => setActiveView('members')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${['members', 'requests', 'feedback'].includes(activeView) ? 'text-cyan-300 scale-105' : 'text-white/45 hover:text-white/80'}`}
+                >
+                    <Users className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">الأعضاء والطلبات</span>
+                </button>
             </div>
 
-            <button onClick={() => { if(onNavigateTo) onNavigateTo('chat'); }} className="flex-shrink-0 w-12 h-12 bg-amber-500 rounded-full flex items-center justify-center text-black shadow-[0_0_24px_rgba(245,158,11,0.65)] hover:scale-110 transition-transform mx-1" title="غرفة عمليات جارفيس"><Bot className="w-6 h-6" /></button>
+            <button onClick={() => { if(onNavigateTo) onNavigateTo('chat'); }} className="flex-shrink-0 w-12 h-12 bg-amber-500 rounded-full flex items-center justify-center text-black shadow-[0_0_24px_rgba(245,158,11,0.65)] hover:scale-110 transition-transform mx-1 cursor-pointer" title="غرفة عمليات جارفيس"><Bot className="w-6 h-6" /></button>
 
-            <div className="flex-1 flex items-center justify-end overflow-x-auto gap-3 sm:gap-4 scrollbar-none min-w-0">
-                <button onClick={() => setActiveView('agent_platform')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'agent_platform' ? 'text-emerald-400 scale-110' : 'text-white/40 hover:text-emerald-400'}`}><Bot className="w-5 h-5 text-emerald-400" /><span className="text-[8px] font-bold text-emerald-400">الأجنت</span></button>
-                <button onClick={() => setActiveView('saas_brain')} className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all ${activeView === 'saas_brain' ? 'text-cyan-400 scale-110' : 'text-white/40 hover:text-cyan-400'}`}><Brain className="w-5 h-5 text-cyan-400" /><span className="text-[8px] font-bold text-cyan-400">الباقات والعقل</span></button>
-                <button onClick={() => setActiveView('brand_registry')} className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all ${activeView === 'brand_registry' ? 'text-emerald-400 scale-110' : 'text-white/40 hover:text-emerald-400'}`}><Database className="w-5 h-5 text-emerald-400" /><span className="text-[8px] font-bold text-emerald-400">توحيد البراندات</span></button>
-                <button onClick={() => setActiveView('settings')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'settings' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Settings className="w-5 h-5" /><span className="text-[8px] font-bold">المفاتيح</span></button>
-                <button onClick={() => setActiveView('feedback')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'feedback' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><MessageCircle className="w-5 h-5" /><span className="text-[8px] font-bold">الآراء</span></button>
-                <button onClick={() => setActiveView('coupons')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'coupons' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Tag className="w-5 h-5" /><span className="text-[8px] font-bold">كوبونات</span></button>
-                <button onClick={() => setActiveView('broadcast')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'broadcast' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Megaphone className="w-5 h-5" /><span className="text-[8px] font-bold">النبض</span></button>
-                <button onClick={() => setActiveView('core')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'core' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Cpu className="w-5 h-5" /><span className="text-[8px] font-bold">النواة</span></button>
-                <button onClick={() => setActiveView('architecture')} className={`flex flex-col items-center flex-shrink-0 min-w-[46px] gap-1 transition-all ${activeView === 'architecture' ? 'text-white scale-110' : 'text-white/30 hover:text-white/60'}`}><Network className="w-5 h-5" /><span className="text-[8px] font-bold">المعمارية</span></button>
+            <div className="flex-1 flex items-center justify-around gap-1.5 sm:gap-3">
+                <button
+                    onClick={() => setActiveView('marketers')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[58px] gap-1 transition-all cursor-pointer ${['marketers', 'coupons'].includes(activeView) ? 'text-amber-300 scale-105' : 'text-white/45 hover:text-white/80'}`}
+                >
+                    <Briefcase className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">المسوقون والكوبونات</span>
+                </button>
+                <button
+                    onClick={() => setActiveView('saas_brain')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${['saas_brain', 'broadcast'].includes(activeView) ? 'text-cyan-400 scale-105' : 'text-white/45 hover:text-cyan-300'}`}
+                >
+                    <Brain className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">الباقات والعقل</span>
+                </button>
+                <button
+                    onClick={() => setActiveView('settings')}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${activeView === 'settings' ? 'text-white scale-105' : 'text-white/45 hover:text-white/80'}`}
+                >
+                    <Settings className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">الإعدادات والمفاتيح</span>
+                </button>
             </div>
         </div>
       </nav>

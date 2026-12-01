@@ -1,7 +1,9 @@
 import express, { Request, Response } from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { getT2AgentBaseUrl } from './t2AgentApiClient';
+import { requireAdminMiddleware } from './serverAdminAuth';
 
 interface SSEClient {
     id: string;
@@ -133,12 +135,27 @@ export function setupMicroservicesGateway(app: express.Express) {
     });
 
     // 2. Webhook Ingestion Routes (From T2 Agent / WhatsApp / Meta)
-    const handleBookingWebhook = async (req: Request, res: Response) => {
-        const secret = req.headers['x-t2-secret'] || 
-                       req.headers['x-webhook-secret'] || 
-                       (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') ||
-                       req.body?.secret_token;
+    const isValidGatewayWebhookSecret = (providedRaw: any): boolean => {
+        const provided = String(providedRaw || '').trim();
+        if (!provided) return false;
+        const candidates = [
+            process.env.T2_WEBHOOK_SECRET,
+            process.env.T2_REMOTE_API_KEY,
+            process.env.T2_AGENT_ADMIN_KEY,
+            process.env.ADMIN_API_SECRET,
+            process.env.ADMIN_SECRET_KEY,
+        ]
+            .map((v) => String(v || '').trim())
+            .filter(Boolean);
+        if (candidates.length === 0) return false;
+        const hp = crypto.createHash('sha256').update(provided).digest();
+        return candidates.some((expected) => {
+            const he = crypto.createHash('sha256').update(expected).digest();
+            return crypto.timingSafeEqual(hp, he);
+        });
+    };
 
+    const handleBookingWebhook = async (req: Request, res: Response) => {
         // Ping / Health check
         if (req.method === 'GET' || req.method === 'HEAD' || req.path.endsWith('/ping')) {
             return res.status(200).json({
@@ -146,6 +163,19 @@ export function setupMicroservicesGateway(app: express.Express) {
                 service: 'Ez-Zel Sovereign API Gateway',
                 supportedEvents: ['BOOKING_CONFIRMED', 'BOOKING_UPDATED', 'LEAD_CREATED'],
                 timestamp: new Date().toISOString()
+            });
+        }
+
+        const secret = req.headers['x-t2-secret'] ||
+                       req.headers['x-webhook-secret'] ||
+                       req.headers['x-api-key'] ||
+                       (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') ||
+                       req.body?.secret_token;
+
+        if (!isValidGatewayWebhookSecret(secret)) {
+            return res.status(401).json({
+                success: false,
+                error: 'Unauthorized: valid webhook secret required'
             });
         }
 
@@ -255,7 +285,7 @@ export function setupMicroservicesGateway(app: express.Express) {
     });
 
     // 5. Remote Microservice Dispatcher (Send command to T2 Agent without source coupling)
-    app.post('/api/gateway/t2-agent/dispatch', async (req: Request, res: Response) => {
+    app.post('/api/gateway/t2-agent/dispatch', requireAdminMiddleware, async (req: Request, res: Response) => {
         const t2AgentUrl = getT2AgentBaseUrl();
         const { endpoint, method = 'POST', payload } = req.body;
 

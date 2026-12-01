@@ -15,7 +15,8 @@ async function studioRequest<T = any>(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   endpoint: string,
   body?: any,
-  query?: Record<string, string | undefined>
+  query?: Record<string, string | undefined>,
+  timeoutMs = 8000
 ): Promise<T> {
   const baseUrl = getTitoStudioBaseUrl();
   const url = new URL(`${baseUrl}${endpoint}`);
@@ -37,7 +38,7 @@ async function studioRequest<T = any>(
     method,
     headers,
     body: body !== undefined && method !== "GET" ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   const text = await res.text();
@@ -329,5 +330,55 @@ export const titoStudioApi = {
     const resolvedKey = (apiKey || process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || "").trim();
     if (resolvedKey && !isPublicClientView) qs.set("apiKey", resolvedKey);
     return `${base}/?${qs.toString()}`;
+  },
+
+  // --- 12. Authoritative Strategy & Social OAuth Connect ---
+  generateFullStrategyAndPlan: (payload: {
+    clinicId: string;
+    brandName: string;
+    industry?: string;
+    appTemplate?: "products_erp" | "services_booking";
+    city?: string;
+    dialect?: string;
+    productsSample?: string[];
+    planMode?: "trial_3" | "paid_monthly";
+    planPriceEgp?: number;
+    autoEnqueueExecution?: boolean;
+    notifyEzZelUrl?: string;
+  }) => studioRequest("POST", "/api/strategy/generate", payload, undefined, 25000),
+
+  getOAuthConnectUrl: (
+    platform: "meta" | "youtube" | "tiktok" | "x" | "snapchat",
+    clinicId: string,
+    clinicName?: string,
+    returnUrl?: string
+  ) =>
+    studioRequest("GET", `/api/${platform}/url`, undefined, {
+      clinicId,
+      clinicName,
+      returnUrl,
+    }),
+
+  getBrandConnectionsStatus: async (clinicId: string) => {
+    const res: any = await studioRequest("GET", `/api/brands/${encodeURIComponent(clinicId)}`);
+    const b = res?.brand || {};
+    return {
+      ok: true,
+      clinicId,
+      facebook: Boolean(b.metaToken || b.metaPageId || b.selectedMetaPage?.id),
+      instagram: Boolean(b.instagramAccountId || b.selectedMetaPage?.id || b.metaToken),
+      youtube: Boolean(b.youtubeToken || b.youtubeChannelName),
+      tiktok: Boolean(b.tiktokToken || b.tiktokAccountName),
+      x: Boolean(b.xToken || b.xAccountName),
+      snapchat: Boolean(b.snapchatToken || b.snapchatDisplayName),
+      accounts: {
+        metaPageName: b.metaPageName || b.selectedMetaPage?.name || "",
+        instagramUsername: b.instagramUsername || "",
+        youtubeChannelName: b.youtubeChannelName || "",
+        tiktokAccountName: b.tiktokAccountName || "",
+        xAccountName: b.xAccountName || "",
+        snapchatDisplayName: b.snapchatDisplayName || "",
+      },
+    };
   },
 };

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { hybridMemory } from '../../services/hybridMemoryService';
 import { getAdminAuthHeaders } from '../../services/adminIdentity';
+import { BrandChannelsConnectPanel } from './BrandChannelsConnectPanel';
 
 const WorkspaceExplorer = React.lazy(() => import('../WorkspaceExplorer'));
 
@@ -567,23 +568,15 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-bold">
                   {scopedBrandData?.businessType || 'نشاط تجاري'}
                 </span>
-                {isMasterAdmin && availableBrands.length > 0 && (
-                  <select
-                    value={activeBrandId}
-                    onChange={(e) => setActiveBrandId(e.target.value)}
-                    className="bg-black/70 border border-cyan-500/40 rounded-lg px-2 py-0.5 text-[11px] font-bold text-cyan-200 focus:outline-none focus:border-cyan-400 max-w-[180px]"
-                    title="التبديل المباشر بين البراندات"
-                  >
-                    {!availableBrands.some((b) => b.id === activeBrandId || b.slug === activeBrandId) && (
-                      <option value={activeBrandId}>{name || activeBrandId}</option>
-                    )}
-                    {availableBrands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full border font-black ${
+                    scopedBrandData?.appTemplate === 'services_booking'
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                      : 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                  }`}
+                >
+                  {scopedBrandData?.appTemplate === 'services_booking' ? '📅 تطبيق خدمات وحجوزات' : '🛒 تطبيق متجر ERP'}
+                </span>
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-cyan-300/80 font-mono truncate mt-0.5">
                 <Globe className="w-3 h-3 shrink-0" />
@@ -969,7 +962,11 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                   className="text-[11px] font-bold text-cyan-300 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>فتح لوحة أدمن التطبيق</span>
+                  <span>
+                    {scopedBrandData?.appTemplate === 'services_booking'
+                      ? 'فتح تقويم الحجوزات CRM'
+                      : 'فتح لوحة المتجر ERP/POS'}
+                  </span>
                 </button>
               </div>
 
@@ -1047,13 +1044,15 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             <div className="p-4 rounded-2xl bg-[#04091a]/90 border border-white/10 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black text-white">
-                  الكتالوج الحي ({(brandData?.productsCatalog || []).length} عنصر)
+                  {scopedBrandData?.appTemplate === 'services_booking'
+                    ? `خدمات وباقات الحجز (${(brandData?.productsCatalog || []).length} خدمة)`
+                    : `منتجات ومخزون المتجر (${(brandData?.productsCatalog || []).length} منتج)`}
                 </h4>
                 <button
                   onClick={() => window.open(effectiveAppUrl, '_blank', 'noopener,noreferrer')}
                   className="text-[11px] text-cyan-300 hover:underline cursor-pointer"
                 >
-                  عرض في المتجر ↗
+                  {scopedBrandData?.appTemplate === 'services_booking' ? 'عرض تطبيق الحجز ↗' : 'عرض في المتجر ↗'}
                 </button>
               </div>
               <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
@@ -1113,28 +1112,12 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {socialItems.map((s) => (
-                <div
-                  key={s.key}
-                  className={`p-3 rounded-xl border flex items-center justify-between ${
-                    s.connected
-                      ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                      : 'bg-white/5 border-white/10 text-white/60'
-                  }`}
-                >
-                  <div>
-                    <div className="text-xs font-black">{s.label}</div>
-                    <div className="text-[10px] opacity-80">{s.connected ? 'متصل وجاهز' : 'غير مربوط بعد'}</div>
-                  </div>
-                  {s.connected ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-4 h-4 text-amber-400/80 shrink-0" />
-                  )}
-                </div>
-              ))}
-            </div>
+            <BrandChannelsConnectPanel
+              brandKey={scopedBrandData?.slug || activeBrandId}
+              brandName={effectiveDisplayName}
+              defaultPhone={phone}
+              onStatusUpdated={() => loadHub()}
+            />
           </div>
         )}
 
@@ -1166,7 +1149,11 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 />
               </div>
               <div>
-                <label className="text-[10px] text-white/60 block mb-1">سياسة الشحن والضمان والدفع</label>
+                <label className="text-[10px] text-white/60 block mb-1">
+                  {scopedBrandData?.appTemplate === 'services_booking'
+                    ? 'سياسة المواعيد والتنفيذ والعربون'
+                    : 'سياسة الشحن والضمان والدفع'}
+                </label>
                 <textarea
                   rows={2}
                   value={shippingPolicy}

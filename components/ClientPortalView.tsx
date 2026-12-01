@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Check, CheckCircle2, Copy, ExternalLink, Film, LayoutGrid, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { Bot, Check, CheckCircle2, Copy, ExternalLink, Film, LayoutGrid, MessageSquare, Send, Sparkles, Share2 } from 'lucide-react';
+import { BrandChannelsConnectPanel } from './jarvis/BrandChannelsConnectPanel';
 
 interface ClientPortalViewProps {
   slug: string;
@@ -39,7 +40,9 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
       return '';
     }
   });
-  const [activeTab, setActiveTab] = useState<'overview' | 'showroom' | 'agent' | 'account_manager' | 'posts'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'channels' | 'showroom' | 'agent' | 'account_manager' | 'posts'>('overview');
+  const [revisionIdx, setRevisionIdx] = useState<number | null>(null);
+  const [revisionText, setRevisionText] = useState<string>('');
   const [copiedWelcome, setCopiedWelcome] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -93,7 +96,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
     loadPortal();
   }, [slug]);
 
-  const handleDecision = async (postIndex: number, decision: 'approved' | 'revision_requested') => {
+  const handleDecision = async (postIndex: number, decision: 'approved' | 'revision_requested', explicitFeedback?: string) => {
     const targetPost = Array.isArray(brand?.weekContentPlan) ? brand.weekContentPlan[postIndex] : null;
     const maxAllowedRevisions = trialPolicy?.maxRevisionsPerPost ?? (subscriptionStatus === 'trial' ? 1 : 2);
     const currentRevisions = Number(targetPost?.revisionCount || 0);
@@ -101,13 +104,15 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
       setAuthBanner('تم استهلاك الحد المسموح للتعديلات على هذا المنشور في التجربة المجانية. يمكنك الترقية لباقة النمو لإضافة تعديلات ومحتوى أكثر.');
       return;
     }
+    if (decision === 'revision_requested' && !explicitFeedback) {
+      setRevisionIdx(postIndex);
+      setRevisionText('');
+      return;
+    }
     setBusyIdx(postIndex);
     setAuthBanner('');
     try {
-      const feedback =
-        decision === 'revision_requested'
-          ? window.prompt('اكتب التعديل المطلوب على هذا المنشور:') || 'يرجى تعديل الصياغة'
-          : '';
+      const feedback = decision === 'revision_requested' ? (explicitFeedback || 'يرجى تعديل الصياغة') : '';
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (portalToken) headers['x-portal-token'] = portalToken;
       const res = await fetch(`/api/client-portal/${encodeURIComponent(slug)}/approve-post`, {
@@ -121,6 +126,8 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
         if (data?.upgradeUrl) setUpgradeUrl(data.upgradeUrl);
       } else if (data.ok && data.brand) {
         setBrand(data.brand);
+        setRevisionIdx(null);
+        setRevisionText('');
       }
     } finally {
       setBusyIdx(null);
@@ -366,6 +373,15 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>📊 نظرة عامة وروابطي</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('channels')}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-black transition flex items-center gap-1.5 ${
+              activeTab === 'channels' ? 'bg-cyan-400 text-slate-950' : 'bg-[#071122] text-slate-300 border border-white/10 hover:border-cyan-400/40'
+            }`}
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>🔗 ربط واتساب والسوشيال</span>
           </button>
           <button
             onClick={() => setActiveTab('showroom')}
@@ -635,6 +651,19 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
           </div>
         )}
 
+        {/* Tab 1b: Real WhatsApp & Social OAuth Connections */}
+        {activeTab === 'channels' && (
+          <section className="rounded-3xl bg-[#071122]/85 border border-cyan-500/30 p-4 sm:p-5">
+            <BrandChannelsConnectPanel
+              brandKey={brand?.slug || brand?.id || slug}
+              brandName={brand?.name}
+              portalToken={portalToken}
+              defaultPhone={brand?.phone || ''}
+              onStatusUpdated={() => loadPortal()}
+            />
+          </section>
+        )}
+
         {/* Tab 3: Brand Account Manager Agent */}
         {activeTab === 'account_manager' && (
           <div className="rounded-3xl bg-[#071122]/85 border border-cyan-500/30 p-5 flex flex-col gap-4">
@@ -766,6 +795,35 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                     </button>
                   )}
                 </div>
+
+                {revisionIdx === idx && (
+                  <div className="p-2.5 rounded-xl bg-black/50 border border-amber-500/35 flex flex-col gap-2">
+                    <input
+                      type="text"
+                      value={revisionText}
+                      onChange={(e) => setRevisionText(e.target.value)}
+                      placeholder="اكتب التعديل المطلوب على هذا المنشور..."
+                      className="w-full px-3 py-2 rounded-lg bg-[#040b18] border border-white/15 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setRevisionIdx(null)}
+                        className="px-3 py-1 rounded-lg bg-white/10 text-white/75 text-[11px] font-bold cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyIdx === idx || !revisionText.trim()}
+                        onClick={() => handleDecision(idx, 'revision_requested', revisionText.trim())}
+                        className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer disabled:opacity-50"
+                      >
+                        إرسال التعديل
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
               );
             })}

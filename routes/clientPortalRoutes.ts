@@ -169,7 +169,7 @@ export function registerClientPortalRoutes(
             : brand.vercelUrl ||
               brand.deployedUrl ||
               brand.dedicatedLiveUrl ||
-              buildFlagshipTenantUrl(brandKey, brand.appTemplate || "products_erp");
+              buildFlagshipTenantUrl(brandKey, brand.appTemplate || (await import("../services/appArchetypeClassifier")).classifyBrandArchetype(brand));
 
       let ssoStoreAdminUrl: string | null = null;
       let ownerCredentials: { email: string; password: string | null; pin: string | null } | null = null;

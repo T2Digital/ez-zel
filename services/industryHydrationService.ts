@@ -184,6 +184,29 @@ export function mapCatalogItemsToErpProducts(items: HydratedCatalogItem[], indus
   });
 }
 
+export function mapCatalogItemsToServiceDefinitions(items: HydratedCatalogItem[], industry = '', brandName = ''): any[] {
+  const heroFallback = getIndustryHeroImage(industry, brandName);
+  return (items || []).map((p: any, idx: number) => {
+    const numPrice = Math.max(25, Number(p?.numericPrice || String(p?.price || '').replace(/[^\d.]/g, '')) || 400);
+    const durationMinutes = Math.max(15, Number(p?.durationMinutes) || 60);
+    const depositEgp = Number(p?.depositEgp) > 0 ? Number(p.depositEgp) : Math.round(numPrice * 0.2);
+    const img = p?.imageUrl || p?.image || heroFallback;
+    return {
+      id: p?.id || `srv_${Date.now().toString().slice(-4)}_${idx + 1}`,
+      name: String(p?.name || `خدمة ${idx + 1}`).trim(),
+      category: String(p?.category || industry || 'خدمات').trim(),
+      description: String(p?.description || 'خدمة معتمدة وحجز فوري بالمواعيد').trim(),
+      price: String(p?.price || `${numPrice} ج.م`),
+      numericPrice: numPrice,
+      durationMinutes,
+      duration: String(p?.duration || `${durationMinutes} دقيقة`),
+      depositEgp,
+      visitType: p?.visitType || 'in_branch',
+      imageUrl: img,
+    };
+  });
+}
+
 function buildFallbackCatalog(industry: string, brandName: string): HydratedCatalogItem[] {
   const matched = resolveDomainFallbackGroup(industry, brandName);
   const genericImgs = [

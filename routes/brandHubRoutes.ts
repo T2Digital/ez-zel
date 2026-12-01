@@ -11,6 +11,10 @@ import { getPersistentDataDir, getPersistentFilePath, readPersistentJson, savePe
 import { buildFlagshipTenantUrl } from "../services/tenantAppRenderer";
 import { readBookings } from "../services/microservicesGateway";
 import { areBrandIdsEquivalent, toCanonicalSlug } from "../services/brandIdentityNormalizer";
+import { classifyBrandArchetype, getArchetypeLabels } from "../services/appArchetypeClassifier";
+import { requireAdminOrBrandOwner } from "../services/tenantAccessAuth";
+import { titoStudioApi } from "../services/titoStudioApiClient";
+import { getT2AgentPairingQr } from "../services/titoAgentBridgeService";
 
 const BUNDLED_HUB_CONFIG_FILE = path.join(process.cwd(), "data", "brand_hub_configs.json");
 const PROJECT_ID = process.env.TITO_STUDIO_PROJECT_ID || "t2-content-studio";
@@ -173,7 +177,7 @@ export function resolveBrandRealAppUrl(brand: any, tenant: any): string {
   if (slug === "al_genedy" || slug === "al-genedy" || slug.includes("genedy")) {
     return String(process.env.AL_GENEDY_STANDALONE_URL || "https://elgenedy.com").replace(/\/+$/, "");
   }
-  const appTpl = String(brand?.appTemplate || "products_erp");
+  const appTpl = classifyBrandArchetype(brand || tenant);
   return buildFlagshipTenantUrl(brand?.slug || brand?.id || slug, appTpl);
 }
 
@@ -409,12 +413,10 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
 
       const canonicalName = savedHub.name || brand?.name || storefront.companyName || tenant?.businessName || slug;
       const canonicalPhone = savedHub.phone || brand?.phone || storefront.contactPhone || tenant?.whatsappBot || "";
-      const isBookingBiz =
-        brand?.appTemplate === "services_booking" ||
-        /تنظيف|نظاف|عياد|دكتور|صيان|سيار|ليموزين|سباك|كهرب|clinic|clean|car|service/i.test(`${brand?.businessType || ""} ${canonicalName}`);
-      const defaultPolicy = isBookingBiz
-        ? "تنفيذ الحجوزات داخل القاهرة والجيزة في الموعد المحدد مع إمكانية الدفع عند الانتهاء أو إلكترونياً بخصم 10%."
-        : "التوصيل داخل القاهرة والجيزة خلال 24 ساعة، وباقي المحافظات خلال 48-72 ساعة.";
+      const resolvedArchetype = classifyBrandArchetype(brand || tenant);
+      const archetypeLabels = getArchetypeLabels(resolvedArchetype);
+      const isBookingBiz = resolvedArchetype === "services_booking";
+      const defaultPolicy = archetypeLabels.defaultAgentPolicy;
 
       const payload = {
         id: agentBrandId,
@@ -422,7 +424,8 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         name: canonicalName,
         slogan: savedHub.slogan || brand?.slogan || "",
         businessType: brand?.businessType || tenant?.templateName || "نشاط تجاري",
-        appTemplate: brand?.appTemplate || (isBookingBiz ? "services_booking" : "products_erp"),
+        appTemplate: resolvedArchetype,
+        archetypeLabels,
         logoUrl: savedHub.logoUrl || brand?.logoUrl || "",
         primaryColor: savedHub.primaryColor || storefront.primaryColor || brand?.primaryColor || "#0284c7",
         phone: canonicalPhone,
@@ -1268,6 +1271,139 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       return res.json({ ok: true, deletedId: brand?.id || normSlug, deletedSlug: normSlug });
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "تعذر حذف البراند" });
+    }
+  });
+
+  // Real Social OAuth Connect URL (delegates to Tito Studio OAuth apps with returnUrl back to t2os.app)
+  app.post("/api/brand-hub/:idOrSlug/social/connect-url", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const idOrSlug = String(req.params.idOrSlug || "").trim();
+      const platform = String(req.body?.platform || "meta").trim().toLowerCase();
+      if (!["meta", "youtube", "tiktok", "x", "snapchat"].includes(platform)) {
+        return res.status(400).json({ ok: false, error: "Unsupported social platform" });
+      }
+      const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+      let clinicId = String(brand?.titoStudioClinicId || brand?.id || tenant?.id || idOrSlug).trim();
+      const brandName = String(brand?.name || tenant?.businessName || clinicId).trim();
+
+      // Ensure brand exists in Tito Studio before requesting OAuth URL
+      try {
+        await titoStudioApi.getBrand(clinicId);
+      } catch {
+        try {
+          const created: any = await titoStudioApi.createBrand({
+            id: clinicId,
+            name: brandName,
+            industry: brand?.businessType || "تجارة وخدمات",
+            phone: brand?.phone || "",
+            primaryColor: brand?.primaryColor || "#06b6d4",
+          });
+          if (created?.id) clinicId = String(created.id);
+        } catch {}
+      }
+
+      const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+      const returnUrl = String(req.body?.returnUrl || `${publicBase}/client/${encodeURIComponent(brand?.slug || idOrSlug)}`).trim();
+      const oauthRes = await titoStudioApi.getOAuthConnectUrl(
+        platform as "meta" | "youtube" | "tiktok" | "x" | "snapchat",
+        clinicId,
+        brandName,
+        returnUrl
+      );
+      return res.json({
+        ok: true,
+        platform,
+        clinicId,
+        url: oauthRes?.url,
+        redirectUri: oauthRes?.redirectUri,
+        hasClientKey: Boolean(oauthRes?.hasClientKey),
+      });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر توليد رابط الربط من تيتو ستوديو" });
+    }
+  });
+
+  // Real WhatsApp Agent Pairing (Phone Pairing Code or QR Code)
+  app.post("/api/brand-hub/:idOrSlug/whatsapp/pair", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const idOrSlug = String(req.params.idOrSlug || "").trim();
+      const phoneNumber = String(req.body?.phoneNumber || "").replace(/[^\d+]/g, "").trim();
+      const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+      const agentBrandId = String(brand?.agentBrandId || brand?.id || tenant?.templateId || idOrSlug).trim();
+
+      // Ensure brand record exists in T2 Agent before pairing
+      await t2AgentApi.executeExternalAction(agentBrandId, "brands", "create", {
+        brandId: agentBrandId,
+        name: brand?.name || agentBrandId,
+        businessType: brand?.businessType || "نشاط تجاري",
+        phone: phoneNumber || brand?.phone || "",
+        notificationWhatsApp: phoneNumber || brand?.whatsapp || brand?.phone || "",
+      }).catch(() => {});
+
+      if (phoneNumber) {
+        const pairRes: any = await t2AgentApi.requestPairingCode(agentBrandId, phoneNumber);
+        return res.json({
+          ok: true,
+          mode: "pairing_code",
+          agentBrandId,
+          pairingCode: pairRes?.pairingCode || pairRes?.code || "",
+          status: pairRes?.status || "PAIRING_PENDING",
+          message: pairRes?.pairingCode
+            ? `أدخل كود الربط (${pairRes.pairingCode}) في تطبيق واتساب > الأجهزة المرتبطة`
+            : pairRes?.message || "تم إرسال طلب الربط للواتساب",
+          raw: pairRes,
+        });
+      }
+
+      const qrRes: any = await getT2AgentPairingQr(agentBrandId);
+      return res.json({
+        ok: Boolean(qrRes?.success),
+        mode: "qr",
+        agentBrandId,
+        qrCode: qrRes?.qrCode || null,
+        message: qrRes?.message || qrRes?.error || "امسح كود QR لربط واتساب",
+      });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر طلب كود ربط واتساب من تيتو أجنت" });
+    }
+  });
+
+  // Live Multi-Platform Channels Status (Studio Socials + T2 Agent WhatsApp/Messenger/Comments)
+  app.get("/api/brand-hub/:idOrSlug/channels-status", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const idOrSlug = String(req.params.idOrSlug || "").trim();
+      const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+      const clinicId = String(brand?.titoStudioClinicId || brand?.id || tenant?.id || idOrSlug).trim();
+      const agentBrandId = String(brand?.agentBrandId || brand?.id || tenant?.templateId || idOrSlug).trim();
+
+      const [studioStatus, agentStatus] = await Promise.all([
+        titoStudioApi.getBrandConnectionsStatus(clinicId).catch(() => null),
+        t2AgentApi.getBrandStatus(agentBrandId).catch(() => null),
+      ]);
+
+      return res.json({
+        ok: true,
+        clinicId,
+        agentBrandId,
+        studioConnected: Boolean(studioStatus),
+        whatsapp: {
+          connected: Boolean(agentStatus?.connected || agentStatus?.connectionStatus === "CONNECTED"),
+          status: agentStatus?.connectionStatus || (agentStatus?.connected ? "CONNECTED" : "DISCONNECTED"),
+          phone: agentStatus?.phone || brand?.phone || "",
+          qrAvailable: Boolean(agentStatus?.qrCode || agentStatus?.qr),
+        },
+        social: studioStatus || {
+          facebook: Boolean(brand?.metaToken || brand?.metaPageId),
+          instagram: Boolean(brand?.instagramAccountId || brand?.metaToken),
+          youtube: false,
+          tiktok: false,
+          x: false,
+          snapchat: false,
+          accounts: {},
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed reading channels status" });
     }
   });
 }

@@ -20,6 +20,7 @@ import { Resend } from 'resend';
 import { fal } from '@fal-ai/client';
 import { shadowDB } from './services/dbService';
 import { WhatsAppClient } from "@kapso/whatsapp-cloud-api";
+import { STUDIO_DELEGATION_QUEUE_NAME, processStudioDelegationJob } from './services/studioDelegationQueue';
 
 dotenv.config();
 
@@ -822,6 +823,15 @@ if (process.env.REDIS_URL && process.env.REDIS_URL.startsWith('redis')) {
 
         worker.on('failed', (job, err) => {
           console.error(`[WORKER] Job ${job?.id} failed with ${err.message}`);
+        });
+
+        const studioDelegationWorker = new Worker(
+          STUDIO_DELEGATION_QUEUE_NAME,
+          async (job) => processStudioDelegationJob(job.name, job.data || {}),
+          { connection }
+        );
+        studioDelegationWorker.on('error', (err) => {
+          console.error('[WORKER] Studio Delegation Queue Error:', err.message);
         });
 
         console.log("[WORKER] Worker Service is active and securely listening for queue jobs.");

@@ -1,11 +1,19 @@
-import { BRAND_VAULT } from './brandVault';
 import { broadcastGatewayEvent } from './microservicesGateway';
 import { t2AgentApi } from './t2AgentApiClient';
+import { areBrandIdsEquivalent } from './brandIdentityNormalizer';
 
 /**
- * Unified Live-First Bridge for T2 AI Agent Enterprise (Render Cloud + Local Vault Fallback)
- * Replaces legacy localhost-only file reads and removes all mock/simulated CRM data.
+ * Unified Live-First Bridge for T2 AI Agent Enterprise (Live API + Unified Brand Registry Fallback)
  */
+
+async function getUnifiedFallbackBrands(): Promise<any[]> {
+    try {
+        const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
+        return getUnifiedGrowthBrands();
+    } catch {
+        return [];
+    }
+}
 
 export async function getT2AgentBrands() {
     try {
@@ -30,13 +38,14 @@ export async function getT2AgentBrands() {
             };
         }
     } catch (err: any) {
-        console.warn('[T2 Agent Bridge] Live getAllBrandsHealth fallback to BRAND_VAULT:', err?.message);
+        console.warn('[T2 Agent Bridge] Live getAllBrandsHealth fallback to Unified Registry:', err?.message);
     }
 
-    const brandsList = Object.values(BRAND_VAULT).map((b: any) => ({
+    const unified = await getUnifiedFallbackBrands();
+    const brandsList = unified.map((b: any) => ({
         id: b.id,
-        name: b.name || b.brandName || 'براند',
-        category: b.category || 'خدمات وأعمال',
+        name: b.name || b.brandName || b.id,
+        category: b.businessType || b.category || 'خدمات وأعمال',
         phone: b.phone || b.whatsapp || '',
         status: b.status || 'احتياطي',
         isAiActive: b.isAiActive !== false,
@@ -47,7 +56,7 @@ export async function getT2AgentBrands() {
 
     return {
         success: true,
-        source: 'vault_fallback',
+        source: 'unified_fallback',
         totalBrands: brandsList.length,
         brands: brandsList,
     };
@@ -75,14 +84,15 @@ export async function getT2AgentBrandStatus(brandId: string) {
         console.warn(`[T2 Agent Bridge] Live status fallback for ${brandId}:`, err?.message);
     }
 
-    const brand = (BRAND_VAULT as Record<string, any>)[brandId];
+    const unified = await getUnifiedFallbackBrands();
+    const brand = unified.find((b: any) => areBrandIdsEquivalent(b?.id || '', brandId) || areBrandIdsEquivalent(b?.slug || '', brandId));
     if (!brand) {
         return { success: false, error: 'تعذر الوصول لحالة البراند في تيتو أجنت حالياً' };
     }
 
     return {
         success: true,
-        source: 'vault_fallback',
+        source: 'unified_fallback',
         brandId: brand.id,
         brandName: brand.name,
         phone: brand.phone || '',
@@ -125,11 +135,12 @@ export async function updateT2AgentInstructions(brandId: string, systemInstructi
         liveSynced = true;
     } catch {
         try {
-            const b = (BRAND_VAULT as Record<string, any>)[brandId];
+            const unified = await getUnifiedFallbackBrands();
+            const b = unified.find((x: any) => areBrandIdsEquivalent(x?.id || '', brandId));
             await t2AgentApi.executeExternalAction(brandId, 'brands', 'create', {
                 brandId,
                 name: b?.name || brandId,
-                businessType: b?.category || 'خدمات وأعمال',
+                businessType: b?.businessType || b?.category || 'خدمات وأعمال',
                 systemPrompt: systemInstruction,
                 knowledgeText: systemInstruction,
             });

@@ -1,46 +1,13 @@
-export type TenantAppTemplate = 'products_erp' | 'services_booking';
 import { resolveBrandAppAccessMode } from './saasPlansService';
+import { classifyBrandArchetype, getCanonicalAppUrl, type CanonicalAppTemplate } from './appArchetypeClassifier';
+export type TenantAppTemplate = CanonicalAppTemplate;
 
-export function resolveBrandTemplate(brand: any): TenantAppTemplate {
-  const slugLower = String(brand?.slug || brand?.id || '').toLowerCase();
-  if (slugLower === 'auto-house' || slugLower.includes('auto_house')) {
-    return 'products_erp';
-  }
-  if (brand?.appTemplate === 'products_erp' || brand?.appTemplate === 'services_booking') {
-    return brand.appTemplate;
-  }
-  const text = `${brand?.businessType || ''} ${brand?.industry || ''} ${brand?.name || ''}`.toLowerCase();
-  const productKeywords = [
-    'متجر', 'تجارة', 'أزياء', 'ملابس', 'منتج', 'مبيعات', 'بيع', 'إلكترونيات', 'قطع غيار',
-    'سوبرماركت', 'مطعم', 'كافيه', 'أثاث', 'مفروشات', 'إكسسوار', 'عطور', 'عطر', 'بخور', 'عود', 'مسك',
-    'تجميل', 'مستحضرات', 'مكياج', 'ساعات', 'مجوهرات', 'هدايا', 'موبايلات', 'أحذية', 'شنط',
-    'store', 'shop', 'ecommerce', 'pos', 'retail', 'parts', 'perfume', 'fragrance', 'cosmetics', 'watch', 'jewelry', 'gift'
-  ];
-  return productKeywords.some((kw) => text.includes(kw)) ? 'products_erp' : 'services_booking';
+export function resolveBrandTemplate(brand: any): CanonicalAppTemplate {
+  return classifyBrandArchetype(brand);
 }
 
-export function buildFlagshipTenantUrl(slug: string, appTemplate: TenantAppTemplate | string): string {
-  const cleanSlug = String(slug || 'app')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'app';
-
-  const isProducts = appTemplate === 'products_erp';
-  const wildcardDomain = isProducts
-    ? (process.env.BATTAH_WILDCARD_DOMAIN || '').trim()
-    : (process.env.CLEAN_MASTER_WILDCARD_DOMAIN || '').trim();
-
-  if (wildcardDomain) {
-    const cleanDomain = wildcardDomain.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    return `https://${cleanSlug}.${cleanDomain}`;
-  }
-
-  const baseUrl = (isProducts
-    ? (process.env.BATTAH_MULTI_TENANT_URL || 'https://store.t2os.app')
-    : (process.env.CLEAN_MASTER_MULTI_TENANT_URL || 'https://book.t2os.app')
-  ).replace(/\/$/, '');
-  const routePrefix = isProducts ? 's' : 'b';
-  return `${baseUrl}/${routePrefix}/${encodeURIComponent(cleanSlug)}`;
+export function buildFlagshipTenantUrl(slug: string, appTemplate: CanonicalAppTemplate | string): string {
+  return getCanonicalAppUrl(slug, appTemplate);
 }
 
 function escapeHtml(value: any): string {

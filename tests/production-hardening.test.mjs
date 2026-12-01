@@ -794,24 +794,61 @@ test("21) tenantErpRoutes online store order creates admin notification and reco
   assert.ok(pulse.totalRevenueEgp >= 1450);
 });
 
-test("22) Post-subscription market research produces full strategy + 8-item mixed plan and worker invokes generateVideo for reels", async () => {
+test("22) Post-subscription market research delegates to Tito Studio + 8-item mixed plan and worker invokes generateVideo for reels", async () => {
   const { conductAIMarketResearchAndStrategy } = await tsImport(
     pathToFileURL(path.join(process.cwd(), "routes", "ecosystemOrchestrationRoutes.ts")).href,
     import.meta.url
   );
-  const pack = await conductAIMarketResearchAndStrategy({
-    brandName: "أوتو هاوس",
-    industry: "قطع غيار سيارات",
-    city: "القاهرة",
-    productsSample: ["تيل فرامل سيراميك", "فلتر زيت أصلي"],
-  });
 
-  assert.ok(pack.marketResearch.length > 40);
-  assert.ok(pack.painPoints.length >= 5);
-  assert.ok(pack.strategicPillars.length >= 4);
-  assert.equal(pack.contentPlan.length, 8);
-  assert.ok(pack.contentPlan.some((i) => i.type === "reel" || i.type === "video"));
-  assert.ok(pack.contentPlan.some((i) => i.type === "image"));
+  const origFetch = globalThis.fetch;
+  let delegatedPayload = null;
+  globalThis.fetch = async (url, init) => {
+    const urlStr = String(url || "");
+    if (urlStr.includes("/api/strategy/generate")) {
+      delegatedPayload = JSON.parse(String(init?.body || "{}"));
+      const planItems = Array.from({ length: 8 }, (_, idx) => ({
+        title: `خطة أوتو هاوس #${idx + 1}`,
+        type: idx % 3 === 0 ? "reel" : "image",
+        caption: `محتوى احترافي من تيتو ستوديو رقم ${idx + 1}`,
+        visualPrompt: `تصميم إبداعي رقم ${idx + 1}`,
+        pillarLabel: "إثبات الجودة",
+        painPoint: "قطع الغيار الأصلية",
+        scheduledPlatforms: ["facebook", "instagram"],
+      }));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          source: "tito_studio_ai",
+          studioEnqueued: true,
+          marketResearch: "تحليل سوق قطع غيار السيارات في القاهرة واستهداف مالكي السيارات الباحثين عن الجودة الأصلية.",
+          painPoints: ["تلف سريع", "ارتفاع الأسعار", "انعدام الضمان", "صعوبة التركيب", "تأخير الشحن"],
+          strategicPillars: ["الجودة الأصلية", "ضمان ممتد", "شحن سريع", "مقارنات فيديو"],
+          contentPlan: planItems,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return origFetch(url, init);
+  };
+
+  try {
+    const pack = await conductAIMarketResearchAndStrategy({
+      brandName: "أوتو هاوس",
+      industry: "قطع غيار سيارات",
+      city: "القاهرة",
+      productsSample: ["تيل فرامل سيراميك", "فلتر زيت أصلي"],
+    });
+
+    assert.equal(delegatedPayload?.brandName, "أوتو هاوس");
+    assert.ok(pack.marketResearch.length > 40);
+    assert.ok(pack.painPoints.length >= 5);
+    assert.ok(pack.strategicPillars.length >= 4);
+    assert.equal(pack.contentPlan.length, 8);
+    assert.ok(pack.contentPlan.some((i) => i.type === "reel" || i.type === "video"));
+    assert.ok(pack.contentPlan.some((i) => i.type === "image"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 
   const studioWorker = await tsImport(
     pathToFileURL("D:/t2-studio/src/server/contentExecutionWorker.ts").href,
@@ -1031,10 +1068,38 @@ test("27) brandIdentityNormalizer unifies slug/underscore variants & postgresSer
 });
 
 test("28) Trial planMode='trial_3' generates strictly 2 image posts + 1 reel while paid default returns 8 items", async () => {
-  const prevGeminiKey = process.env.GEMINI_API_KEY;
-  process.env.GEMINI_API_KEY = "";
+  const { conductAIMarketResearchAndStrategy } = await importTs(path.join("routes", "ecosystemOrchestrationRoutes.ts"));
+  const origFetch = globalThis.fetch;
+
+  globalThis.fetch = async (url, init) => {
+    const urlStr = String(url || "");
+    if (urlStr.includes("/api/strategy/generate")) {
+      const payload = JSON.parse(String(init?.body || "{}"));
+      const isTrial = payload?.planMode === "trial_3";
+      const count = isTrial ? 3 : 8;
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          source: "tito_studio_ai",
+          painPoints: ["السعر", "الجودة", "الشحن"],
+          strategicPillars: ["توعية", "عرض", "تجربة", "ريلز"],
+          contentPlan: Array.from({ length: count }, (_, idx) => ({
+            title: `بوست ${idx + 1}`,
+            type: idx === 2 || idx === 5 ? "reel" : "image",
+            caption: "كابشن احترافي",
+            visualPrompt: "تصميم احترافي",
+            pillarLabel: "توعية",
+            painPoint: "الجودة",
+            scheduledPlatforms: ["facebook", "instagram"],
+          })),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return origFetch(url, init);
+  };
+
   try {
-    const { conductAIMarketResearchAndStrategy } = await importTs(path.join("routes", "ecosystemOrchestrationRoutes.ts"));
     const trialPack = await conductAIMarketResearchAndStrategy({
       brandName: "متجر التجربة السريع",
       industry: "أحذية وإكسسوارات",
@@ -1050,11 +1115,11 @@ test("28) Trial planMode='trial_3' generates strictly 2 image posts + 1 reel whi
     });
     assert.equal(paidPack.contentPlan.length, 8);
   } finally {
-    process.env.GEMINI_API_KEY = prevGeminiKey || "";
+    globalThis.fetch = origFetch;
   }
 });
 
-test("29) Multi-Tenant URL builder, ClientPortal SSO, 1-revision trial limit & 5,000 EGP min upgrade policy", async () => {
+test("29) Multi-Tenant URL builder, ClientPortal SSO, 1-revision trial limit & 1,750 EGP Starter upgrade policy", async () => {
   const { buildFlagshipTenantUrl } = await importTs(path.join("services", "tenantAppRenderer.ts"));
   const storeUrl = buildFlagshipTenantUrl("demo_brand", "products_erp");
   const bookUrl = buildFlagshipTenantUrl("demo_clinic", "services_booking");
@@ -1068,6 +1133,7 @@ test("29) Multi-Tenant URL builder, ClientPortal SSO, 1-revision trial limit & 5
   assert.ok(portalSrc.includes("maxRevisions = isTrial ? 1 :"), "clientPortalRoutes must limit trial revisions to 1 per post");
   const { SAAS_PLANS } = await importTs(path.join("services", "saasPlansService.ts"));
   assert.equal(SAAS_PLANS.trial_7d.maxRevisionsPerPost, 1);
+  assert.equal(SAAS_PLANS.starter_1750.priceEgp, 1750);
   assert.equal(SAAS_PLANS.growth_5000.maxRevisionsPerPost, 2);
   assert.equal(SAAS_PLANS.pro_10000.maxRevisionsPerPost, 3);
   assert.equal(SAAS_PLANS.enterprise_20000.maxRevisionsPerPost, 5);
@@ -1075,9 +1141,12 @@ test("29) Multi-Tenant URL builder, ClientPortal SSO, 1-revision trial limit & 5
   assert.ok(typeof registerClientPortalRoutes === "function" && typeof signClientPortalToken("demo-brand") === "string");
 
   const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
-  assert.equal(pricingSrc.includes("'tier_2500'"), false, "Pricing.tsx must set 5,000 EGP (tier_5000) as minimum tier");
+  assert.ok(pricingSrc.includes("'starter_1750'"), "Pricing.tsx must expose starter_1750 system-only tier");
   const paymobSrc = fs.readFileSync(path.join(process.cwd(), "routes", "paymobRoutes.ts"), "utf8");
-  assert.ok(paymobSrc.includes("minUpgradeEgp: 5000"), "Paymob checkout route must enforce 5,000 EGP minimum upgrade");
+  assert.ok(
+    paymobSrc.includes("starter_1750") && paymobSrc.includes("1750") && paymobSrc.includes("minUpgradeEgp: minAllowed"),
+    "Paymob checkout route must enforce 1,750 EGP starter minimum upgrade"
+  );
 });
 
 test("30) Status report exposes ecosystem components, Redis/Postgres checks, disk stats & backup cadence", async () => {
@@ -1546,8 +1615,8 @@ test("44) Frictionless 7-day trial (no Google gate), smart brand naming + dropsh
 
   const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
   assert.ok(
-    vaultSrc.includes("verifiedInStore") && vaultSrc.includes("https://store.t2os.app/s/"),
-    "UPDATE_STORE_CATALOG must write and read-verify against live tenant ERP store DB"
+    vaultSrc.includes("verifiedInStore") && vaultSrc.includes("getCanonicalAppUrl"),
+    "UPDATE_STORE_CATALOG must write and read-verify against live tenant ERP store DB or service catalog and use canonical URL resolver"
   );
 
   const hydSrc = fs.readFileSync(path.join(process.cwd(), "services", "industryHydrationService.ts"), "utf8");
@@ -1765,6 +1834,85 @@ test("48) Wave-4 Full P0/P1/P2 Closure: non-blocking Wizard + 7d free trial + em
     "brandHubRoutes must expose protected DELETE /api/brand-hub/:idOrSlug and cache durable bookingsCount"
   );
 });
+
+test("49) Wave 1-5 Classifier, Quarantine, Auth & MCP Business-Core Registry", async () => {
+  const { classifyBrandArchetype, getCanonicalAppUrl } = await importTs(
+    path.join("services", "appArchetypeClassifier.ts")
+  );
+  assert.equal(
+    classifyBrandArchetype({ slug: "atwr-fkhama-alshrq", name: "عطور فخامة الشرق", businessType: "عطور ومستحضرات تجميل" }),
+    "products_erp"
+  );
+  assert.equal(
+    classifyBrandArchetype({ slug: "auto-parts-pro", name: "قطع غيار النور", businessType: "قطع غيار سيارات" }),
+    "products_erp"
+  );
+  assert.equal(
+    getCanonicalAppUrl("atwr-fkhama-alshrq", "products_erp"),
+    "https://store.t2os.app/s/atwr-fkhama-alshrq"
+  );
+  assert.equal(
+    classifyBrandArchetype({ slug: "clean_master", name: "كلين ماستر", businessType: "شركة تنظيف وتعقيم" }),
+    "services_booking"
+  );
+  assert.equal(
+    classifyBrandArchetype({ slug: "makkah_dental", name: "عيادة مكة للأسنان", businessType: "عيادة طبية" }),
+    "services_booking"
+  );
+  assert.equal(
+    getCanonicalAppUrl("clean_master", "services_booking"),
+    "https://book.t2os.app/b/clean-master"
+  );
+
+  const { getActiveActionTools } = await importTs(path.join("services", "toolsConfig.ts"));
+  const businessTools = getActiveActionTools();
+  const names = new Set(businessTools.map((t) => t.name));
+  assert.equal(names.has("crypto_trader"), false, "crypto_trader must be quarantined by default");
+  assert.equal(names.has("iot_ghost_protocol"), false, "iot_ghost_protocol must be quarantined by default");
+  assert.equal(names.has("economic_swarm_mode"), false, "economic_swarm_mode must be quarantined by default");
+  assert.equal(names.has("play_quran"), false, "play_quran must be quarantined by default");
+  assert.ok(names.has("tito_studio_workflow"), "tito_studio_workflow must remain active");
+  assert.ok(names.has("agent_manage_brand"), "agent_manage_brand must remain active");
+  assert.ok(names.has("deploy_client_web_app"), "deploy_client_web_app must remain active");
+
+  const { T2OS_BUSINESS_TOOLS } = await importTs(path.join("services", "t2osToolRegistry.ts"));
+  assert.ok(T2OS_BUSINESS_TOOLS.length >= 8, "T2OS_BUSINESS_TOOLS must expose all Business-Core MCP tools");
+  for (const t of T2OS_BUSINESS_TOOLS) {
+    assert.ok(t.name && t.underCoreTarget && typeof t.execute === "function");
+  }
+
+  const { requireAdminOrBrandOwner } = await importTs(path.join("services", "tenantAccessAuth.ts"));
+  let deniedStatus = 200;
+  let passedNext = false;
+  await requireAdminOrBrandOwner(
+    { headers: {}, params: {}, query: {}, body: {} },
+    { status(c) { deniedStatus = c; return this; }, json() { return this; } },
+    () => { passedNext = true; }
+  );
+  assert.equal(passedNext, false);
+  assert.equal(deniedStatus, 401);
+});
+
+test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Delegation & CLI", () => {
+  const jarvisSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.equal(jarvisSrc.includes("window.prompt"), false, "JarvisBattleStationModal must have zero window.prompt");
+  assert.equal(/\balert\(/.test(jarvisSrc), false, "JarvisBattleStationModal must have zero browser alert()");
+  assert.equal(jarvisSrc.includes("z-[120]"), false, "JarvisBattleStationModal must not render z-[120] full-screen overlays over Core");
+  assert.ok(jarvisSrc.includes("UNDER-CORE WORKSPACE BAR"), "JarvisBattleStationModal must render Under-Core Workspace Bar");
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.equal(portalSrc.includes("window.prompt"), false, "ClientPortalView must have zero window.prompt");
+  assert.ok(portalSrc.includes("BrandChannelsConnectPanel"), "ClientPortalView must render BrandChannelsConnectPanel");
+
+  const plansSrc = fs.readFileSync(path.join(process.cwd(), "services", "saasPlansService.ts"), "utf8");
+  assert.ok(plansSrc.includes("starter_1750") && plansSrc.includes("1750"), "saasPlansService must include starter_1750");
+
+  const cliPath = path.join(process.cwd(), "scripts", "t2os-cli.mjs");
+  assert.ok(fs.existsSync(cliPath), "scripts/t2os-cli.mjs must exist");
+  const mcpPath = path.join(process.cwd(), "routes", "mcpGatewayRoutes.ts");
+  assert.ok(fs.existsSync(mcpPath), "routes/mcpGatewayRoutes.ts must exist");
+});
+
 
 
 

@@ -2,6 +2,7 @@ import { readPersistentJson, savePersistentJson } from './persistentStorage';
 
 export type SaasPlanId =
   | 'trial_7d'
+  | 'starter_1750'
   | 'growth_5000'
   | 'pro_10000'
   | 'enterprise_20000'
@@ -32,9 +33,26 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     maxRevisionsPerPost: 1,
     appAccessMode: 'full_app',
     featuresAr: [
-      'تطبيق ويب مستنسخ فوري على نفس الريبو ببيانات براندك طوال فترة التجربة — ويتحول لتطبيق كامل بنفس البيانات فور تفعيل باقة 5,000 ج.م',
-      'خطة محتوى أسبوع التجربة (2 تصميم + 1 فيديو ريلز — إجمالي 3 منشورات)',
+      'تطبيق ويب (متجر ERP أو تطبيق حجوزات CRM) جاهز للنشر طوال أسبوع التجربة بدون بطاقة بنكية',
+      'خطة محتوى أسبوع التجربة (2 تصميم + 1 فيديو ريلز — إجمالي 3 منشورات من تيتو ستوديو)',
       'تجربة وكيل المبيعات والواتساب 24/7',
+    ],
+  },
+  starter_1750: {
+    id: 'starter_1750',
+    nameAr: 'باقة البداية — سيستم فقط بدون إعلانات (1,750 ج.م / شهر)',
+    priceEgp: 1750,
+    adsBudgetEgp: 0,
+    systemFeeEgp: 1750,
+    monthlyDesignsQuota: 8,
+    monthlyVideosQuota: 2,
+    maxRevisionsPerPost: 2,
+    appAccessMode: 'full_app',
+    featuresAr: [
+      'تطبيق ويب كامل (متجر إلكتروني ERP/POS أو تطبيق حجوزات CRM) بدون إلزام بميزانية إعلانات',
+      'وكيل مبيعات ذكي 24/7 على واتساب وماسنجر والتعليقات (حتى 1,500 محادثة/شهر)',
+      '8 تصميمات احترافية + 2 فيديو ريلز شهرياً من تيتو ستوديو',
+      'نصف الباقة غير مخصوم للإعلانات — تشغيل كامل للمنصة والأدوات',
     ],
   },
   growth_5000: {
@@ -91,7 +109,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
   },
   sovereign_50000: {
     id: 'sovereign_50000',
-    nameAr: 'الباقة السيادية (50,000 ج.م / شهر)',
+    nameAr: 'الشركات والوكالات — Corporate (حسب الطلب / 50,000 ج.م)',
     priceEgp: 50000,
     adsBudgetEgp: 25000,
     systemFeeEgp: 25000,
@@ -150,8 +168,14 @@ export function resolveBrandPlanSpec(brand: any): SaasPlanSpec {
   if (rawPlan.includes('pro') || rawPlan.includes('10000') || (amount >= (plans.pro_10000?.priceEgp || 10000) && amount < (plans.enterprise_20000?.priceEgp || 25000))) {
     return plans.pro_10000 || SAAS_PLANS.pro_10000;
   }
-  if (rawPlan.includes('growth') || rawPlan.includes('5000') || rawPlan.includes('starter') || rawPlan.includes('2500') || amount > 0) {
+  if (rawPlan.includes('growth') || rawPlan.includes('5000') || amount >= 5000) {
     return plans.growth_5000 || SAAS_PLANS.growth_5000;
+  }
+  if (rawPlan.includes('starter') || rawPlan.includes('1750') || (amount >= 1500 && amount < 5000)) {
+    return plans.starter_1750 || SAAS_PLANS.starter_1750;
+  }
+  if (amount > 0) {
+    return plans.starter_1750 || SAAS_PLANS.starter_1750;
   }
   return plans.trial_7d || SAAS_PLANS.trial_7d;
 }

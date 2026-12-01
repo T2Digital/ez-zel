@@ -1243,18 +1243,34 @@ export async function syncWeekPlanToTitoStudioFirestore(brand: any, weekPlan?: O
  * Approves and schedules all posts in a brand's 7-day plan (`status = 'scheduled'`, `autopilotApproved = true`)
  * both in `t2-content-studio` Firestore and in local cache.
  */
-export async function approveBrandScheduleInTitoStudio(brandId: string): Promise<{ approvedCount: number; posts: any[] }> {
+export async function approveBrandScheduleInTitoStudio(
+    brandId: string,
+    canonicalBrandId?: string,
+    brandSlug?: string
+): Promise<{ approvedCount: number; posts: any[] }> {
     const cache = readTitoStudioCacheSync();
     const headers = await buildFirestoreHeaders();
     const updatedPosts: any[] = [];
+    const candidateKeys = new Set(
+        [brandId, canonicalBrandId, brandSlug]
+            .map((v) => String(v || '').trim().toLowerCase())
+            .filter(Boolean)
+    );
 
     for (let i = 0; i < cache.content.length; i++) {
         const item = cache.content[i];
-        if (item.clinicId === brandId || String(item.id || '').includes(brandId)) {
-            if (item.status !== 'published') {
+        const itemClinic = String(item.clinicId || '').trim().toLowerCase();
+        const itemId = String(item.id || '').trim().toLowerCase();
+        const matchesClinic =
+            candidateKeys.has(itemClinic) ||
+            Array.from(candidateKeys).some((k) => k && itemId.includes(k));
+        if (matchesClinic) {
+            if (item.status !== 'published' && item.status !== 'PUBLISHED') {
                 item.status = 'scheduled';
                 item.autopilotApproved = true;
-                item.approvedAt = new Date().toISOString();
+                item.clientApproval = 'approved';
+                item.approved = true;
+                item.approvedAt = item.approvedAt || new Date().toISOString();
             }
             updatedPosts.push(item);
             try {

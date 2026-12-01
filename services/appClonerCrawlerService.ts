@@ -104,10 +104,10 @@ function getGeminiClient(): GoogleGenAI {
     });
 }
 
+import { classifyBrandArchetype } from './appArchetypeClassifier';
+
 function isEcommerceProductDomain(industry: string, name: string, appTemplate?: string): boolean {
-    if (appTemplate === 'products_erp') return true;
-    if (appTemplate === 'services_booking') return false;
-    return /عطر|عطور|بيرفيوم|عود|مسك|بخور|ملابس|أزياء|شوز|أحذية|متجر|موبايل|إلكترونيات|ساعات|مجوهرات|أثاث|تجميل|مكياج|مطعم|كافيه|قطع غيار|سوبرماركت|perfume|fashion|clothes|store|shop|ecommerce|retail/i.test(`${industry} ${name}`);
+    return classifyBrandArchetype({ appTemplate, industry, businessType: industry, name }) === 'products_erp';
 }
 
 function generateSyntheticEgyptianBlueprint(name: string, industry: string, phone: string, appTemplate?: string): any {

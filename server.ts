@@ -27,6 +27,7 @@ async function loadOptionalPuppeteer(): Promise<any | null> {
 import { synthesizeTrack } from "./services/musicSynthesizer";
 import { synthesizeEdgeSpeech, synthesizeSpeechAudio, pcmToWavBuffer } from "./services/edgeSpeechSynthesizer";
 import { BRAND_VAULT } from "./services/brandVault";
+import { classifyBrandArchetype, getCanonicalAppUrl } from "./services/appArchetypeClassifier";
 import { getGeneratedMediaDir } from "./services/mediaStorageService";
 import {
     applyStoredEcosystemConfigOnBoot,
@@ -671,6 +672,20 @@ async function startServer() {
 
   let cachedObsidianGraph: { ts: number; data: any } | null = null;
 
+  function normalizeSwitcherBrandsList(list: any[]): any[] {
+      return (Array.isArray(list) ? list : [])
+          .filter((b: any) => Boolean(b && (b.id || b.slug)))
+          .map((b: any) => {
+              const fallbackName =
+                  String(b.name || "").trim() ||
+                  String(b.businessName || "").trim() ||
+                  String(b.englishName || "").trim() ||
+                  String(b.slug || b.id || "").replace(/[-_]+/g, " ").trim() ||
+                  "براند بدون اسم";
+              return { ...b, name: fallbackName };
+          });
+  }
+
   app.get("/api/cloner/brands", async (req, res) => {
       try {
           const requestedBrandId = String(req.query.brandId || "").trim();
@@ -690,7 +705,7 @@ async function startServer() {
               if (!single) {
                   return res.status(404).json({ success: false, error: "Brand not found" });
               }
-              const singleArr = [single];
+              const singleArr = normalizeSwitcherBrandsList([single]);
               const payload = wantFull ? singleArr : stripLargeInlineStrings(singleArr);
               const body = { success: true, count: singleArr.length, brands: payload };
               await setCachedJson(cacheKey, body, 20);
@@ -701,7 +716,7 @@ async function startServer() {
               const cachedAll = await getCachedJson<any>(adminCacheKey);
               if (cachedAll) return res.json(cachedAll);
           }
-          const brands = getUnifiedGrowthBrands();
+          const brands = normalizeSwitcherBrandsList(getUnifiedGrowthBrands());
           const payload = wantFull ? brands : stripLargeInlineStrings(brands);
           const body = { success: true, count: brands.length, brands: payload };
           await setCachedJson(adminCacheKey, body, 15);
@@ -964,7 +979,7 @@ async function startServer() {
                       phone: b.phone || "",
                       lifecycleStage: b.lifecycleStage || "paused_archive",
                       accountOrigin: b.accountOrigin || "public_signup",
-                      appTemplate: b.appTemplate || "services_booking",
+                      appTemplate: classifyBrandArchetype(b),
                       titoStudioClinicId: b.titoStudioClinicId || b.id,
                       agentBrandId: b.agentBrandId || b.id,
                       planId: b.planId || (b.lifecycleStage === "active_client" ? "growth_5000" : ""),
@@ -2553,6 +2568,16 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       const slug = String(req.params.slug || "").trim();
       const slugLower = slug.toLowerCase();
       const slugNorm = slugLower.replace(/[-_]+/g, "-");
+      const slugCompact = slugLower.replace(/[-_]+/g, "");
+      if (slugCompact !== "atwrfkhamaalshrq" && slugNorm !== "atwr-fkhama-alshrq") {
+          try {
+              const { readDeletedBrandsTombstones } = await import("./services/obsidianVaultService");
+              const deletedSet = readDeletedBrandsTombstones();
+              if (deletedSet.has(slugCompact) || deletedSet.has(slugNorm) || deletedSet.has(slugLower)) {
+                  return res.status(404).json({ ok: false, error: "Brand not found (deleted)" });
+              }
+          } catch {}
+      }
       const unified = getUnifiedGrowthBrands();
       let brand: any = unified.find(b =>
         b.id === slug ||
@@ -2713,6 +2738,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
 
   const { registerEcosystemOrchestrationRoutes } = await import("./routes/ecosystemOrchestrationRoutes");
   registerEcosystemOrchestrationRoutes(app);
+
+  const { registerMcpGatewayRoutes } = await import("./routes/mcpGatewayRoutes");
+  registerMcpGatewayRoutes(app, { getUnifiedGrowthBrands });
 
   // --- MULTI-TEMPLATE TENANT APPS (PRODUCTS ERP/POS + SERVICES BOOKING/FINANCE) & META OAUTH --- //
   app.get(["/store/:slug", "/app/:slug"], async (req, res) => {
@@ -3599,7 +3627,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                   clientName: b.name || b.id,
                   businessName: b.name || b.id,
                   templateName: b.businessType || "تطبيق موحد",
-                  templateId: b.appTemplate || "services_booking",
+                  templateId: classifyBrandArchetype(b),
                   liveUrl: b.vercelUrl || b.deployedUrl || b.liveUrl || `/app/${b.slug || b.id}`,
                   githubUrl: b.githubUrl || "",
                   whatsappBot: b.whatsapp || b.phone || "",
@@ -4262,7 +4290,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           }
 
           const { transliterateArabicToSlug } = await import("./services/brandIdentityNormalizer");
-          const { generateIndustryCatalogWithAI, mapCatalogItemsToErpProducts } = await import("./services/industryHydrationService");
+          const { generateIndustryCatalogWithAI, mapCatalogItemsToErpProducts, mapCatalogItemsToServiceDefinitions } = await import("./services/industryHydrationService");
           const { saveTenantErpState } = await import("./services/tenantErpStoreService");
           const { saveCustomBrandOverride } = await import("./services/obsidianVaultService");
 
@@ -4277,14 +4305,16 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const brandId = slug.replace(/-/g, "_");
 
           const resolvedCategory = String(category || templateId || "ecommerce_store").trim();
-          const isBookingBiz =
-              ["clean_master", "car_rental", "medical_clinic", "real_estate", "shipping_logistics"].includes(resolvedCategory) ||
-              /تنظيف|نظاف|عياد|دكتور|سيار|عقار|شحن|حجز|خدم|صيان/i.test(`${resolvedCategory} ${rawBrandName}`);
-          const appTemplate: "services_booking" | "products_erp" = isBookingBiz ? "services_booking" : "products_erp";
-          const liveUrl =
-              appTemplate === "services_booking"
-                  ? `https://book.t2os.app/b/${encodeURIComponent(slug)}`
-                  : `https://store.t2os.app/s/${encodeURIComponent(slug)}`;
+          const appTemplate = classifyBrandArchetype({
+              appTemplate: req.body?.appTemplate,
+              templateId: templateId ? String(templateId) : undefined,
+              category: resolvedCategory,
+              businessType: resolvedCategory,
+              name: rawBrandName,
+              slug,
+          });
+          const isBookingBiz = appTemplate === "services_booking";
+          const liveUrl = getCanonicalAppUrl(slug, appTemplate);
 
           const cleanPhone = String(whatsapp || phone || "").replace(/[^\d+]/g, "");
           const totalAmount = Number(planType) || 5000;
@@ -4312,16 +4342,37 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                         appTemplate,
                     });
 
-          const erpProducts = mapCatalogItemsToErpProducts(fallbackCatalog, resolvedCategory, rawBrandName);
-          await saveTenantErpState(slug, {
-              products: erpProducts,
-              storefrontSettings: {
-                  companyName: rawBrandName,
-                  contactPhone: cleanPhone,
-                  primaryColor: primaryColor || "#06b6d4",
-                  slogan: slogan || `أفضل ${isBookingBiz ? "خدمات" : "منتجات"} ${rawBrandName}`,
-              },
-          }).catch(() => {});
+          if (isBookingBiz) {
+              const serviceDefs = mapCatalogItemsToServiceDefinitions(fallbackCatalog, resolvedCategory, rawBrandName);
+              await saveTenantErpState(slug, {
+                  services: serviceDefs,
+                  products: [],
+                  appTemplate: "services_booking",
+                  servicesBookingSettings: {
+                      bookingEnabled: true,
+                      defaultDurationMinutes: 60,
+                      requireDeposit: false,
+                  },
+                  storefrontSettings: {
+                      companyName: rawBrandName,
+                      contactPhone: cleanPhone,
+                      primaryColor: primaryColor || "#10b981",
+                      slogan: slogan || `أفضل خدمات ${rawBrandName}`,
+                  },
+              }).catch(() => {});
+          } else {
+              const erpProducts = mapCatalogItemsToErpProducts(fallbackCatalog, resolvedCategory, rawBrandName);
+              await saveTenantErpState(slug, {
+                  products: erpProducts,
+                  appTemplate: "products_erp",
+                  storefrontSettings: {
+                      companyName: rawBrandName,
+                      contactPhone: cleanPhone,
+                      primaryColor: primaryColor || "#06b6d4",
+                      slogan: slogan || `أفضل منتجات ${rawBrandName}`,
+                  },
+              }).catch(() => {});
+          }
 
           const syncResult = await Promise.race([
               syncBrandToAllEcosystems({
@@ -4389,7 +4440,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString(),
           });
 
-          console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}) -> ${liveUrl} [${erpProducts.length} items].`);
+          console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}) -> ${liveUrl} [${fallbackCatalog.length} items].`);
 
           res.json({
               success: true,

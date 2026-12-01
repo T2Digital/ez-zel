@@ -4,9 +4,11 @@ import { generateContentWithRouter } from "../services/aiModelRouter";
 import { loadGeminiKeysFromEnv } from "../services/geminiKeyPool";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
 import { getLiveTelemetrySummary, recordLiveEvent, type LiveEventType } from "../services/liveTelemetryService";
-import { getTitoStudioBaseUrl } from "../services/titoStudioApiClient";
+import { getTitoStudioBaseUrl, titoStudioApi } from "../services/titoStudioApiClient";
 import { t2AgentApi } from "../services/t2AgentApiClient";
 import { getUnifiedGrowthBrands, persistBrandUpdateAcrossEcosystem } from "../services/obsidianVaultService";
+import { classifyBrandArchetype } from "../services/appArchetypeClassifier";
+import { enqueueStudioDelegationJob } from "../services/studioDelegationQueue";
 
 function safeKeyEqual(a: string, b: string): boolean {
   const ha = crypto.createHash("sha256").update(a).digest();
@@ -104,158 +106,109 @@ function enforceContentPlanMode(
 }
 
 export async function conductAIMarketResearchAndStrategy(params: {
+  clinicId?: string;
   brandName: string;
   industry: string;
+  appTemplate?: "products_erp" | "services_booking";
   city?: string;
   productsSample?: string[];
   dialect?: string;
   planMode?: "trial_3" | "paid_8";
-}): Promise<MarketResearchStrategyOutput> {
+  planPriceEgp?: number;
+  autoEnqueueExecution?: boolean;
+}): Promise<
+  MarketResearchStrategyOutput & {
+    studioEnqueued?: boolean;
+    studioJobId?: string;
+    adBudgetPlan?: any;
+    studioStatus?: "synced" | "queued_retry" | "degraded";
+  }
+> {
   const {
+    clinicId,
     brandName,
     industry,
+    appTemplate = "products_erp",
     city = "مصر",
     productsSample = [],
     dialect = "اللهجة المصرية الاحترافية",
     planMode = "paid_8",
+    planPriceEgp = 5000,
+    autoEnqueueExecution = true,
   } = params;
-  const isTrial3 = planMode === "trial_3";
-  const apiKeys = loadGeminiKeysFromEnv();
 
-  if (apiKeys.length > 0) {
-    try {
-      const productsText = productsSample.length ? productsSample.slice(0, 8).join("، ") : "خدمات ومنتجات البراند الرئيسية";
-      const planCountInstruction = isTrial3
-        ? "المطلوب إجراء بحث سوق عملي وبناء استراتيجية تسويق وخطة محتوى للأسبوع التجريبي من 3 قطع بالضبط (2 بوست صورة image + 1 فيديو ريل reel) للبراند التالي:"
-        : "المطلوب إجراء بحث سوق عملي وبناء استراتيجية تسويق وخطة محتوى من 8 قطع (تشمل صور + ريلز فيديو + كاروسيل) للبراند التالي:";
-      const planTailInstruction = isTrial3
-        ? "اجعل contentPlan يحتوي على 3 عناصر بالضبط فقط: 2 نوع image و 1 نوع reel."
-        : "اجعل contentPlan يحتوي على 8 عناصر متنوعة (منها على الأقل 2 نوع reel و 1 نوع video و 5 صور/كاروسيل).";
-      const prompt = `أنت خبير أبحاث سوق واستراتيجيات نمو رقمي في السوق المصري والعربي.
-${planCountInstruction}
-- اسم البراند: ${brandName}
-- المجال: ${industry}
-- الموقع/السوق: ${city}
-- أبرز المنتجات/الخدمات: ${productsText}
-- اللهجة: ${dialect}
+  const targetClinicId = String(clinicId || brandName || "brand_default").trim();
+  const studioPlanMode = planMode === "trial_3" ? "trial_3" : "paid_monthly";
 
-أخرج JSON فقط بدون أي نص إضافي بالبنية التالية بالضبط:
-{
-  "marketResearch": "ملخص بحث السوق والمنافسين والفجوات المتاحة للتميز في مجال ${industry} (4-6 جمل عملية)",
-  "marketingStrategy": {
-    "targetAudience": "وصف دقيق للعميل المثالي ودوافعه الشرائية",
-    "positioning": "التموضع التنافسي الفريد للبراند",
-    "coreOffer": "العرض الرئيسي الجاذب لأول تحويل",
-    "conversionFunnel": "رحلة تحويل العميل من الإعلان للمتجر أو واتساب"
-  },
-  "painPoints": ["ألم عميل حقيقي 1", "ألم 2", "ألم 3", "ألم 4", "ألم 5"],
-  "strategicPillars": ["محور التوعية والثقة", "محور إثبات الجودة والمقارنة", "محور العروض والتحويل المباشر", "محور الريلز والانتشار"],
-  "contentPlan": [
-    {
-      "title": "عنوان جذاب يحتوي على ${brandName}",
-      "type": "image | reel | video | carousel | story",
-      "caption": "كابشن احترافي (100-220 حرف) يذكر ${brandName} ويعالج ألم محدد وينتهي بـ CTA واضح بدون وعود 100%",
-      "visualPrompt": "وصف بصري دقيق لتصميم أو مشهد فيديو إعلاني فاخر",
-      "pillarLabel": "اسم المحور",
-      "painPoint": "الألم المستهدف من القائمة",
-      "scheduledPlatforms": ["facebook", "instagram"]
-    }
-  ]
-}
-${planTailInstruction}`;
+  try {
+    const res: any = await titoStudioApi.generateFullStrategyAndPlan({
+      clinicId: targetClinicId,
+      brandName,
+      industry,
+      appTemplate,
+      city,
+      dialect,
+      productsSample,
+      planMode: studioPlanMode,
+      planPriceEgp,
+      autoEnqueueExecution,
+    });
 
-      const routed = await generateContentWithRouter({
-        apiKeys,
-        role: "text",
-        contents: prompt,
-        config: { responseMimeType: "application/json" },
-        serviceTag: "t2os-ez-zel:market-research",
-        brandId: brandName,
-      });
-      const parsed: any = routed.text ? JSON.parse(routed.text) : null;
-      if (
-        parsed?.marketResearch &&
-        Array.isArray(parsed?.painPoints) &&
-        parsed.painPoints.length >= 3 &&
-        Array.isArray(parsed?.contentPlan) &&
-        parsed.contentPlan.length >= (isTrial3 ? 2 : 4)
-      ) {
-        const mappedPain = parsed.painPoints.map(String).slice(0, 6);
-        const mappedPillars = Array.isArray(parsed.strategicPillars)
-          ? parsed.strategicPillars.map(String).slice(0, 5)
-          : ["التوعية والثقة", "إثبات الجودة", "العروض والتحويل", "الريلز والانتشار"];
-        const mappedItems: ContentPlanItem[] = parsed.contentPlan.slice(0, 8).map((item: any, idx: number) => ({
-          title: String(item.title || `${brandName} — محتوى استراتيجي #${idx + 1}`),
-          type: (["image", "reel", "video", "carousel", "story"].includes(item.type) ? item.type : idx % 3 === 1 ? "reel" : "image") as any,
-          caption: String(item.caption || `مع ${brandName} بنقدملك أفضل تجربة في ${industry}. تواصل معنا الآن عبر واتساب أو اطلب من المتجر!`),
-          visualPrompt: String(item.visualPrompt || `تصميم إعلاني عصري لبراند ${brandName} في مجال ${industry}`),
-          pillarLabel: String(item.pillarLabel || "استراتيجية علاج آلام البيزنس"),
-          painPoint: String(item.painPoint || parsed.painPoints[idx % parsed.painPoints.length]),
-          scheduledPlatforms: Array.isArray(item.scheduledPlatforms) && item.scheduledPlatforms.length
-            ? item.scheduledPlatforms.map(String)
-            : ["facebook", "instagram"],
-        }));
-        return {
-          marketResearch: String(parsed.marketResearch),
-          marketingStrategy: {
-            targetAudience: String(parsed.marketingStrategy?.targetAudience || `عملاء ${industry} الباحثين عن جودة وسرعة في ${city}`),
-            positioning: String(parsed.marketingStrategy?.positioning || `${brandName} — الخيار الأسرع والأكثر موثوقية في ${industry}`),
-            coreOffer: String(parsed.marketingStrategy?.coreOffer || `استشارة/طلب مباشر مع متابعة فورية عبر واتساب`),
-            conversionFunnel: String(parsed.marketingStrategy?.conversionFunnel || `إعلان وعي وريلز → تفاعل ورسائل واتساب/متجر → إتمام الطلب والمتابعة`),
-          },
-          painPoints: mappedPain,
-          strategicPillars: mappedPillars,
-          contentPlan: enforceContentPlanMode(mappedItems, planMode, brandName, industry, mappedPain, mappedPillars),
-          source: "gemini_ai",
-        };
-      }
-    } catch {}
-  }
+    const mappedPain = Array.isArray(res?.painPoints) ? res.painPoints.map(String) : [];
+    const mappedPillars = Array.isArray(res?.strategicPillars)
+      ? res.strategicPillars.map(String)
+      : ["التوعية والثقة", "إثبات الجودة", "العروض والتحويل", "الريلز والانتشار"];
+    const mappedItems: ContentPlanItem[] = Array.isArray(res?.contentPlan) ? res.contentPlan : [];
 
-  // Domain-tailored deterministic fallback when AI key is unavailable
-  const painPoints = [
-    `صعوبة التأكد من الجودة الأصلية قبل الشراء في مجال ${industry}`,
-    `بطء الرد على استفسارات الأسعار والتفاصيل وضياع وقت العميل`,
-    `غياب الشفافية في السعر النهائي وتكلفة الشحن أو الخدمة`,
-    `تخوّف العميل من خدمة ما بعد البيع والاستبدال أو المتابعة`,
-    `تشتت العميل بين منافسين بدون عرض واضح ومباشر`,
-  ];
-  const strategicPillars = [
-    "التوعية وبناء الثقة",
-    "إثبات الجودة والنتائج",
-    "العروض والتحويل المباشر",
-    "ريلز قصيرة سريعة الانتشار",
-  ];
-  const types: Array<"image" | "reel" | "video" | "carousel" | "story"> = isTrial3
-    ? ["image", "image", "reel"]
-    : ["image", "reel", "carousel", "image", "reel", "video", "image", "story"];
-  const rawFallback = types.map((type, idx) => {
-    const pain = painPoints[idx % painPoints.length];
-    const pillar = strategicPillars[idx % strategicPillars.length];
     return {
-      title: `${brandName} — حل عملي لـ ${pain.slice(0, 42)}`,
-      type,
-      caption: `في ${brandName} عارفين إن "${pain}" أكبر تحدي في مجال ${industry}. علشان كده جهزنا لك تجربة واضحة وسريعة بجودة معتمدة. تواصل معنا الآن عبر واتساب أو اطلب مباشرة من المتجر!`,
-      visualPrompt: `تصميم ${type === "reel" || type === "video" ? "فيديو إعلاني سينمائي" : "جرافيك سوشيال ميديا احترافي"} لبراند ${brandName} في مجال ${industry} يعرض حل "${pain}" بإضاءة استوديو فاخرة`,
-      pillarLabel: pillar,
-      painPoint: pain,
-      scheduledPlatforms: type === "reel" ? ["instagram", "facebook", "tiktok"] : ["facebook", "instagram"],
+      marketResearch: String(res?.marketResearch || ""),
+      marketingStrategy: {
+        targetAudience: String(res?.marketingStrategy?.targetAudience || `عملاء ${industry} في ${city}`),
+        positioning: String(res?.marketingStrategy?.positioning || `${brandName} — ${industry}`),
+        coreOffer: String(res?.marketingStrategy?.coreOffer || "طلب/حجز مباشر مع متابعة فورية"),
+        conversionFunnel: String(res?.marketingStrategy?.conversionFunnel || "إعلان وريلز ← واتساب/تطبيق ← تحويل مؤكد"),
+      },
+      painPoints: mappedPain,
+      strategicPillars: mappedPillars,
+      contentPlan: enforceContentPlanMode(mappedItems, planMode, brandName, industry, mappedPain, mappedPillars),
+      source: res?.source === "tito_studio_ai" ? "gemini_ai" : "domain_fallback",
+      studioEnqueued: Boolean(res?.studioEnqueued),
+      studioJobId: res?.studioJobId,
+      adBudgetPlan: res?.adBudgetPlan || null,
+      studioStatus: "synced",
     };
-  });
-
-  return {
-    marketResearch: `تحليل سوق ${industry} في ${city} يُظهر فجوة واضحة في سرعة الاستجابة وشفافية الأسعار وإثبات الجودة البصري؛ مما يمنح ${brandName} فرصة قوية للاستحواذ عبر محتوى يعالج آلام العميل وربط مباشر مع المتجر وواتساب.`,
-    marketingStrategy: {
-      targetAudience: `العملاء الباحثون عن جودة موثوقة وسرعة تنفيذ في مجال ${industry} داخل ${city}`,
-      positioning: `${brandName} — الحل الأوضح والأسرع في ${industry} بتجربة طلب فورية ومتابعة ذكية`,
-      coreOffer: `طلب مباشر عبر المتجر أو واتساب مع تأكيد فوري ومتابعة حتى الاستلام`,
-      conversionFunnel: `ريلز وتوعية (Awareness) ← عروض وتحويل مباشر للمتجر وواتساب (Sales) ← إعادة استهداف`,
-    },
-    painPoints,
-    strategicPillars,
-    contentPlan: enforceContentPlanMode(rawFallback, planMode, brandName, industry, painPoints, strategicPillars),
-    source: "domain_fallback",
-  };
+  } catch (err: any) {
+    console.warn(`[Orchestration] Studio strategy delegation queued retry for ${targetClinicId}:`, err?.message);
+    const queued = await enqueueStudioDelegationJob("generate_strategy", {
+      clinicId: targetClinicId,
+      brandName,
+      industry,
+      appTemplate,
+      city,
+      dialect,
+      productsSample,
+      planMode: studioPlanMode,
+      planPriceEgp,
+      autoEnqueueExecution,
+    });
+    const fallbackItems = enforceContentPlanMode([], planMode, brandName, industry, [], ["التوعية والثقة"]);
+    return {
+      marketResearch: "",
+      marketingStrategy: {
+        targetAudience: "",
+        positioning: "",
+        coreOffer: "",
+        conversionFunnel: "",
+      },
+      painPoints: [],
+      strategicPillars: ["التوعية والثقة"],
+      contentPlan: fallbackItems,
+      source: "domain_fallback",
+      studioEnqueued: queued.queued,
+      studioJobId: queued.jobId,
+      studioStatus: queued.queued ? "queued_retry" : "degraded",
+    };
+  }
 }
 
 /**
@@ -291,84 +244,25 @@ export async function triggerPostSubscriptionGrowthCycle(input: {
     : [];
   const adBudgetEgp = Math.round(Math.max(0, Number(input.planPriceEgp) || 0) * 0.5);
 
+  const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
+  const appTemplate = classifyBrandArchetype(brand);
+
   const strategyPack = await conductAIMarketResearchAndStrategy({
+    clinicId,
     brandName,
     industry,
+    appTemplate,
     city,
     productsSample,
+    planMode: "paid_8",
+    planPriceEgp: input.planPriceEgp,
+    autoEnqueueExecution: true,
   });
 
-  const studioBase = getTitoStudioBaseUrl().replace(/\/+$/, "");
-  const studioKey = String(process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || "").trim();
-  const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
-
-  let adPlan: any = null;
-  let strategySavedToStudio = false;
-  let studioEnqueued = false;
-  let studioJobId: string | undefined;
-
-  if (studioKey) {
-    // 1) Smart 50% Ad Budget Allocation Plan
-    try {
-      const budgetRes = await fetch(`${studioBase}/api/meta/ads/budget-plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": studioKey },
-        body: JSON.stringify({
-          monthlyPlanPriceEgp: input.planPriceEgp,
-          adBudgetRatio: 0.5,
-          brandStage: brand?.onboardingMode === "connect_existing" ? "established" : "new",
-          businessModel: brand?.appTemplate === "products_erp" ? "ecommerce_store" : "hybrid",
-          hasWhatsappBusiness: Boolean(brand?.whatsapp || brand?.phone),
-          hasPixel: Boolean(brand?.metaPixelId),
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (budgetRes.ok) {
-        const bJson: any = await budgetRes.json();
-        adPlan = bJson?.plan || null;
-      }
-    } catch {}
-
-    // 2) Persist Market Research + Marketing Strategy + Idea Bank into Studio's Strategic Lab
-    try {
-      const stratRes = await fetch(`${studioBase}/api/strategy/save`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": studioKey },
-        body: JSON.stringify({
-          clinicId,
-          brandName,
-          marketResearch: strategyPack.marketResearch,
-          marketingStrategy: strategyPack.marketingStrategy,
-          painPoints: strategyPack.painPoints,
-          strategicPillars: strategyPack.strategicPillars,
-          contentPlan: strategyPack.contentPlan,
-          adBudgetPlan: adPlan,
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-      strategySavedToStudio = stratRes.ok;
-    } catch {}
-
-    // 3) Enqueue full 8-item plan (images + Veo reels/videos) into Background Execution + QA Gate
-    try {
-      const execRes = await fetch(`${studioBase}/api/execution/enqueue`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": studioKey },
-        body: JSON.stringify({
-          clinicId,
-          brandName,
-          items: strategyPack.contentPlan,
-          triggerSource: "post_subscription_growth_cycle",
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (execRes.ok) {
-        const eJson: any = await execRes.json();
-        studioEnqueued = Boolean(eJson?.success);
-        studioJobId = eJson?.jobId;
-      }
-    } catch {}
-  }
+  const strategySavedToStudio = strategyPack.studioStatus === "synced";
+  const studioEnqueued = Boolean(strategyPack.studioEnqueued);
+  const studioJobId = strategyPack.studioJobId;
+  const adPlan = strategyPack.adBudgetPlan || null;
 
   if (brand?.id) {
     persistBrandUpdateAcrossEcosystem(brand.id, {
@@ -426,60 +320,25 @@ export async function triggerTrialOnboardingCycle(input: {
   const trialStartedAt = new Date().toISOString();
   const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Strictly 2 image posts + 1 reel video for 7-day free trial
+  const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
+  const appTemplate = classifyBrandArchetype(brand);
+
+  // Strictly 2 image posts + 1 reel video for 7-day free trial delegated 100% to Tito Studio
   const strategyPack = await conductAIMarketResearchAndStrategy({
+    clinicId,
     brandName,
     industry,
+    appTemplate,
     city,
     productsSample,
     dialect: input.dialect || brand?.dialect || "اللهجة المصرية الاحترافية",
     planMode: "trial_3",
+    planPriceEgp: 0,
+    autoEnqueueExecution: true,
   });
 
-  const studioBase = getTitoStudioBaseUrl().replace(/\/+$/, "");
-  const studioKey = String(process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || "").trim();
-  const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
-
-  let studioEnqueued = false;
-  let studioJobId: string | undefined;
-
-  if (studioKey) {
-    try {
-      await fetch(`${studioBase}/api/strategy/save`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": studioKey },
-        body: JSON.stringify({
-          clinicId,
-          brandName,
-          marketResearch: strategyPack.marketResearch,
-          marketingStrategy: strategyPack.marketingStrategy,
-          painPoints: strategyPack.painPoints,
-          strategicPillars: strategyPack.strategicPillars,
-          contentPlan: strategyPack.contentPlan,
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-    } catch {}
-
-    try {
-      const execRes = await fetch(`${studioBase}/api/execution/enqueue`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": studioKey },
-        body: JSON.stringify({
-          clinicId,
-          brandName,
-          items: strategyPack.contentPlan.slice(0, 3),
-          triggerSource: "trial_7d_auto_provision",
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (execRes.ok) {
-        const eJson: any = await execRes.json().catch(() => ({}));
-        studioEnqueued = Boolean(eJson?.success);
-        studioJobId = eJson?.jobId;
-      }
-    } catch {}
-  }
+  const studioEnqueued = Boolean(strategyPack.studioEnqueued);
+  const studioJobId = strategyPack.studioJobId;
 
   // Ensure T2 Agent channels (WhatsApp + Messenger + Comments) & 7-day trial limits are flagged
   try {
