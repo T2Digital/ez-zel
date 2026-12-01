@@ -2528,9 +2528,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             </h1>
           </div>
 
-          {/* Right: Role-Separated Action Buttons (Scrollable Strip + Pinned Close Controls) */}
-          <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-            <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5">
+          {/* Right: Role-Separated Action Buttons (1-Row Scrollable Strip + Pinned Controls, Zero Overlap) */}
+          <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+            <div className="flex items-center gap-1.5 flex-1 flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5">
               {isMasterAdmin && !adminPreviewVisitor ? (
               <>
                 <button

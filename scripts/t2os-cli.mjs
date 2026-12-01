@@ -202,7 +202,7 @@ program
     const platforms = ["meta", "tiktok", "youtube", "snapchat", "x"];
     const checks = {};
 
-    const catalogRes = await fetchJson(`${opts.studioUrl}/api/remote/catalog`, {
+    const catalogRes = await fetchJson(`${opts.studioUrl}/api/v1/actions`, {
       headers: buildAuthHeaders(),
     }).catch((e) => ({ ok: false, status: 0, error: e.message }));
     const catalogStr = JSON.stringify(catalogRes.data || {});
@@ -211,10 +211,7 @@ program
     checks.oauth = {};
     let hasOnrender = false;
     for (const pf of platforms) {
-      const endpoint =
-        pf === "x"
-          ? `${opts.studioUrl}/api/x/auth/url?clinicId=${encodeURIComponent(cmdOpts.clinic)}`
-          : `${opts.studioUrl}/api/${pf}/url?clinicId=${encodeURIComponent(cmdOpts.clinic)}`;
+      const endpoint = `${opts.studioUrl}/api/${pf}/url?clinicId=${encodeURIComponent(cmdOpts.clinic)}`;
       const r = await fetchJson(endpoint, { headers: buildAuthHeaders() }).catch((e) => ({
         ok: false,
         status: 0,
