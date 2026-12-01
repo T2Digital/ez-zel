@@ -1960,6 +1960,38 @@ test("51) Real YouTube Resumable Upload & Auto-Refresh (TikTok/X/Snapchat) + Com
   assert.ok(paymobSrc.includes("starter_1750"), "paymobService must define starter_1750 plan");
 });
 
+test("52) Hybrid Pricing & Unified Payment Revival: /pricing, /payment, /checkout, Paymob Card + InstaPay/Wallets + Manual Receipt API", () => {
+  const paymentSrc = fs.readFileSync(path.join(process.cwd(), "components", "Payment.tsx"), "utf8");
+  assert.equal(/\balert\(/.test(paymentSrc), false, "Payment.tsx must have zero browser alert()");
+  for (const needle of [
+    "1750",
+    "5000",
+    "10000",
+    "25000",
+    "instapay",
+    "vodafone",
+    "orange",
+    "etisalat",
+    "we",
+    "/api/payments/paymob/create-checkout",
+    "/api/payments/manual-receipt",
+  ]) {
+    assert.ok(paymentSrc.includes(needle), `Payment.tsx must include ${needle}`);
+  }
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  assert.ok(pricingSrc.includes("onBackToJarvis"), "Pricing.tsx must support onBackToJarvis navigation");
+  assert.ok(pricingSrc.includes("سياسة الإلغاء والاسترداد"), "Pricing.tsx must include Refund & Cancellation policy for Paymob compliance");
+
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  assert.ok(routesSrc.includes('path="/pricing"') && routesSrc.includes('path="/payment"') && routesSrc.includes('path="/checkout"'), "AppRoutes.tsx must register /pricing, /payment, and /checkout");
+  assert.equal(routesSrc.includes('user && new URLSearchParams(location.search).get("upgrade") !== "1"'), false, "/pricing must open unconditionally without forced redirect");
+
+  const paymobRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "paymobRoutes.ts"), "utf8");
+  assert.ok(paymobRoutesSrc.includes("/api/payments/paymob/status"), "paymobRoutes must expose /api/payments/paymob/status");
+  assert.ok(paymobRoutesSrc.includes("/api/payments/manual-receipt"), "paymobRoutes must expose /api/payments/manual-receipt");
+});
+
 
 
 

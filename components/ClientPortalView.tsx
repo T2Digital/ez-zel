@@ -160,14 +160,14 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.paymentUrl) {
+      if (res.ok && data?.mode === 'live_paymob' && String(data?.paymentUrl || '').startsWith('https://accept.paymob.com/')) {
         const target = new URL(data.paymentUrl, window.location.origin).toString();
         window.open(target, '_blank', 'noopener,noreferrer');
       } else {
-        window.location.href = upgradeUrl;
+        window.location.href = `/payment?plan=tier_5000&brandId=${encodeURIComponent(brand?.id || slug)}&brandName=${encodeURIComponent(brand?.name || slug)}`;
       }
     } catch {
-      window.location.href = upgradeUrl;
+      window.location.href = `/payment?plan=tier_5000&brandId=${encodeURIComponent(brand?.id || slug)}&brandName=${encodeURIComponent(brand?.name || slug)}`;
     } finally {
       setUpgradeBusy(false);
     }

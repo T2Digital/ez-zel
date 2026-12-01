@@ -301,16 +301,12 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/pricing"
         element={
-          user && new URLSearchParams(location.search).get("upgrade") !== "1" ? (
-            <Navigate to={isAdminUser && !adminInUserMode ? "/admin" : "/"} replace />
-          ) : (
-            <Pricing
+          <Pricing
             onSelectPlan={(plan, cycle) => {
               setSelectedPlan(plan);
               if (cycle) setBillingCycle(cycle);
               setIsAffiliateRegistration(false);
-              setAuthDefaultTab("register");
-              navigateToView("auth");
+              navigate(`/payment?plan=${encodeURIComponent(plan)}&cycle=${encodeURIComponent(cycle || 'monthly')}`);
             }}
             onTrialStart={() => {
               navigate("/?persona=visitor&startTrial=1");
@@ -325,8 +321,8 @@ export const AppRoutes: React.FC = () => {
               setAuthDefaultTab("login");
               navigateToView("auth");
             }}
-            />
-          )
+            onBackToJarvis={() => navigate("/")}
+          />
         }
       />
 
@@ -364,6 +360,8 @@ export const AppRoutes: React.FC = () => {
           <Payment
             planId={selectedPlan}
             billingCycle={billingCycle}
+            brandId={(user as any)?.linkedBrandId || (user as any)?.id || user?.email}
+            brandName={user?.name}
             onSuccess={async (proof, finalCycle) => {
               if (user && user.email !== "GUEST") {
                 const updatedUser = {
@@ -375,13 +373,25 @@ export const AppRoutes: React.FC = () => {
                 try {
                   await shadowDB.saveProfile(updatedUser);
                   setUser(updatedUser);
-                  navigateToView("pending_review");
                 } catch (e) {
                   console.error(e);
                 }
               }
             }}
-            onBack={() => navigateToView("auth")}
+            onBack={() => navigate("/pricing")}
+          />
+        }
+      />
+
+      <Route
+        path="/checkout"
+        element={
+          <Payment
+            planId={selectedPlan}
+            billingCycle={billingCycle}
+            brandId={(user as any)?.linkedBrandId || (user as any)?.id || user?.email}
+            brandName={user?.name}
+            onBack={() => navigate("/pricing")}
           />
         }
       />

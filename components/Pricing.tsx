@@ -33,9 +33,10 @@ interface Props {
   onTrialStart: () => void;
   onAffiliateStart: () => void;
   onLoginClick?: () => void;
+  onBackToJarvis?: () => void;
 }
 
-const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart, onLoginClick }) => {
+const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart, onLoginClick, onBackToJarvis }) => {
   const [showCapabilities, setShowCapabilities] = useState(false);
   const [showWhitePaper, setShowWhitePaper] = useState(false);
   const [showBattleStation, setShowBattleStation] = useState(() => {
@@ -155,6 +156,22 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
       </Suspense>
 
       <div className="w-full max-w-6xl mx-auto px-4 pt-6 sm:pt-10 space-y-6">
+        {/* Top Back to Jarvis Bar */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (onBackToJarvis) onBackToJarvis();
+              else window.location.href = '/';
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white/80 hover:text-white cursor-pointer transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
+            <span>العودة إلى جارفس</span>
+          </button>
+          <span className="text-[11px] font-bold text-cyan-300/80">تيتو ديجيتال — T2OS</span>
+        </div>
+
         {/* Clean Header & Top Navigation Actions */}
         <div className="flex flex-col items-center text-center gap-3">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-black">
@@ -349,6 +366,23 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
               </div>
             );
           })}
+        </div>
+
+        {/* Refund, Cancellation & Compliance Policy */}
+        <div className="rounded-2xl bg-[#060b18] border border-white/10 p-5 space-y-2 text-xs text-white/75 leading-relaxed">
+          <h3 className="text-sm font-black text-emerald-300">سياسة الإلغاء والاسترداد ووسائل الدفع (T2OS Compliance)</h3>
+          <p>
+            • <b className="text-white">التجربة المجانية:</b> تبدأ بـ 7 أيام مجانية بالكامل قبل أي خصم مالي أو مطالبة ببطاقة بنكية.
+          </p>
+          <p>
+            • <b className="text-white">الاسترداد والإلغاء:</b> يمكنك إلغاء الاشتراك في أي وقت. يحق للعميل استرداد قيمة الاشتراك بالكامل خلال 7 أيام من الدفع في حال عدم استخدام الخدمة أو عدم تفعيل الحصة التشغيلية (تُستثنى مبالغ الإعلانات المنصرفة فعلياً لدى Meta/TikTok).
+          </p>
+          <p>
+            • <b className="text-white">وسائل الدفع المعتمدة:</b> البطاقات البنكية (Visa / MasterCard / Meeza عبر Paymob) + التحويل اللحظي عبر إنستاباي (InstaPay) والمحافظ الإلكترونية المصرية (فودافون / أورانج / إي آند / وي كاش).
+          </p>
+          <p className="text-white/60 pt-1">
+            الدعم والفوترة: <span dir="ltr">ahm.atya@gmail.com</span> • واتساب وهاتف: <span dir="ltr">01030956097</span> — تيتو ديجيتال (T2 Digital OS).
+          </p>
         </div>
       </div>
     </div>

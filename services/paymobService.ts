@@ -188,7 +188,7 @@ export async function createPaymobCheckoutSession(req: PaymobCheckoutRequest): P
     const secretKey = process.env.PAYMOB_SECRET_KEY || '';
     const publicKey = process.env.PAYMOB_PUBLIC_KEY || '';
     const integrationId = Number(process.env.PAYMOB_INTEGRATION_ID || 0);
-    const iframeId = process.env.PAYMOB_IFRAME_ID || '';
+    const iframeId = process.env.PAYMOB_IFRAME_ID || process.env.PAYMOB_CARD_IFRAME_ID || '';
 
     const nameParts = (req.customerName || req.brandName || 'عميل تيتو').trim().split(/\s+/);
     const firstName = nameParts[0] || 'Client';
@@ -272,7 +272,7 @@ export async function createPaymobCheckoutSession(req: PaymobCheckoutRequest): P
     }
 
     // 2. Classic Paymob API (Auth -> Order -> Payment Key -> Iframe)
-    if (apiKey && integrationId && iframeId) {
+    if (apiKey && integrationId) {
         try {
             const authRes = await fetch('https://accept.paymob.com/api/auth/tokens', {
                 method: 'POST',
@@ -327,27 +327,31 @@ export async function createPaymobCheckoutSession(req: PaymobCheckoutRequest): P
                     });
                     const keyData: any = keyRes.ok ? await keyRes.json() : {};
                     if (keyData.token) {
-                        const paymentUrl = `https://accept.paymob.com/api/acceptance/iframes/${iframeId}?payment_token=${keyData.token}`;
-                        savePaymobSubscriptionRecord({
-                            orderId: String(orderData.id),
-                            merchantOrderId,
-                            brandId: req.brandId,
-                            brandName: req.brandName,
-                            planId: req.planId,
-                            planName: plan.name,
-                            amountEgp,
-                            status: 'pending',
-                            paymentUrl,
-                            createdAt: new Date().toISOString()
-                        });
-                        return {
-                            ok: true,
-                            paymentUrl,
-                            orderId: String(orderData.id),
-                            planName: plan.name,
-                            amountEgp,
-                            mode: 'live_paymob'
-                        };
+                        if (!iframeId) {
+                            console.warn(`[Paymob] Classic payment_key generated (orderId=${orderData.id}), set PAYMOB_IFRAME_ID to enable hosted card iframe`);
+                        } else {
+                            const paymentUrl = `https://accept.paymob.com/api/acceptance/iframes/${iframeId}?payment_token=${keyData.token}`;
+                            savePaymobSubscriptionRecord({
+                                orderId: String(orderData.id),
+                                merchantOrderId,
+                                brandId: req.brandId,
+                                brandName: req.brandName,
+                                planId: req.planId,
+                                planName: plan.name,
+                                amountEgp,
+                                status: 'pending',
+                                paymentUrl,
+                                createdAt: new Date().toISOString()
+                            });
+                            return {
+                                ok: true,
+                                paymentUrl,
+                                orderId: String(orderData.id),
+                                planName: plan.name,
+                                amountEgp,
+                                mode: 'live_paymob'
+                            };
+                        }
                     }
                 }
             }
@@ -377,6 +381,33 @@ export async function createPaymobCheckoutSession(req: PaymobCheckoutRequest): P
         planName: plan.name,
         amountEgp,
         mode: 'pending_gateway_verification'
+    };
+}
+
+export function getPaymobGatewayStatus(): {
+    intentionConfigured: boolean;
+    classicConfigured: boolean;
+    hasIframeId: boolean;
+    modeHint: 'live' | 'test' | 'unconfigured';
+    manualTransferReady: boolean;
+} {
+    const apiKey = process.env.PAYMOB_API_KEY || '';
+    const secretKey = process.env.PAYMOB_SECRET_KEY || '';
+    const publicKey = process.env.PAYMOB_PUBLIC_KEY || '';
+    const integrationId = Number(process.env.PAYMOB_INTEGRATION_ID || 0);
+    const iframeId = process.env.PAYMOB_IFRAME_ID || process.env.PAYMOB_CARD_IFRAME_ID || '';
+    const modeHint: 'live' | 'test' | 'unconfigured' = secretKey.startsWith('egy_sk_live_')
+        ? 'live'
+        : secretKey.startsWith('egy_sk_test_')
+        ? 'test'
+        : 'unconfigured';
+
+    return {
+        intentionConfigured: Boolean(secretKey && publicKey && integrationId),
+        classicConfigured: Boolean(apiKey && integrationId),
+        hasIframeId: Boolean(iframeId),
+        modeHint,
+        manualTransferReady: true,
     };
 }
 

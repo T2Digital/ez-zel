@@ -3,6 +3,7 @@ import {
   PAYMOB_PLANS,
   PAYMOB_TIERS,
   createPaymobCheckoutSession,
+  getPaymobGatewayStatus,
   verifyPaymobWebhookHmac,
   readPaymobSubscriptions,
   savePaymobSubscriptionRecord,
@@ -28,6 +29,85 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
       ok: true,
       plans: PAYMOB_TIERS,
     });
+  });
+
+  app.get("/api/payments/paymob/status", (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      ...getPaymobGatewayStatus(),
+    });
+  });
+
+  app.post("/api/payments/manual-receipt", (req: Request, res: Response) => {
+    try {
+      const {
+        brandId,
+        brandName,
+        planId,
+        billingCycle,
+        amountEgp,
+        method,
+        proofImageUrl,
+        customerName,
+        customerPhone,
+        couponCode,
+      } = req.body || {};
+
+      const cleanProof = String(proofImageUrl || "").trim();
+      const validProof =
+        cleanProof.startsWith("https://") ||
+        cleanProof.startsWith("http://") ||
+        cleanProof.startsWith("data:image/");
+      if (!validProof) {
+        return res.status(400).json({
+          ok: false,
+          error: "يرجى إرفاق صورة إيصال التحويل البنكي أو المحفظة أولاً.",
+        });
+      }
+
+      const numAmount = Number(amountEgp || 0);
+      const hasCoupon = Boolean(String(couponCode || "").trim());
+      const minRequired = hasCoupon ? 1 : 1000;
+      if (!Number.isFinite(numAmount) || numAmount < minRequired) {
+        return res.status(400).json({
+          ok: false,
+          error: "قيمة الاشتراك غير صالحة.",
+        });
+      }
+
+      const cleanPlanId = String(planId || "tier_5000").trim();
+      const matchedPlan = (PAYMOB_PLANS as any)[cleanPlanId] || PAYMOB_PLANS.tier_5000;
+      const cleanBrandId = String(brandId || `manual_${Date.now()}`).trim();
+      const cleanBrandName = String(brandName || customerName || cleanBrandId).trim();
+      const orderId = `MAN_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+      savePaymobSubscriptionRecord({
+        orderId,
+        brandId: cleanBrandId,
+        brandName: cleanBrandName,
+        planId: matchedPlan?.id || cleanPlanId,
+        planName: matchedPlan?.name || cleanPlanId,
+        billingCycle: billingCycle === "yearly" ? "yearly" : "monthly",
+        amountEgp: numAmount,
+        method: String(method || "instapay").trim(),
+        proofImageUrl: cleanProof,
+        customerName: String(customerName || cleanBrandName).trim(),
+        customerPhone: String(customerPhone || "").trim(),
+        couponCode: String(couponCode || "").trim(),
+        status: "pending_manual_review",
+        activationSource: "manual_receipt",
+        createdAt: new Date().toISOString(),
+      });
+
+      return res.status(201).json({
+        ok: true,
+        orderId,
+        status: "pending_manual_review",
+        message: "تم استلام إيصال التحويل بنجاح وجاري المراجعة والتفعيل الفوري!",
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "تعذر تسجيل الإيصال" });
+    }
   });
 
   app.get("/api/payments/paymob/subscriptions", async (req: Request, res: Response) => {
