@@ -1918,6 +1918,48 @@ test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Dele
   assert.ok(fs.existsSync(mcpPath), "routes/mcpGatewayRoutes.ts must exist");
 });
 
+test("51) Real YouTube Resumable Upload & Auto-Refresh (TikTok/X/Snapchat) + Complete Postgres KV Durability", () => {
+  const studioServerPath = "D:/t2-studio/server.ts";
+  if (fs.existsSync(studioServerPath)) {
+    const studioSrc = fs.readFileSync(studioServerPath, "utf8");
+    const ytIdx = studioSrc.indexOf('app.post("/api/youtube/publish"');
+    const snapIdx = studioSrc.indexOf('app.post("/api/snapchat/publish"');
+    assert.ok(ytIdx > 0 && snapIdx > ytIdx, "YouTube publish handler must exist before Snapchat publish handler");
+    const ytBlock = studioSrc.slice(ytIdx, snapIdx);
+    assert.ok(
+      ytBlock.includes("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable"),
+      "POST /api/youtube/publish must perform real YouTube Data API v3 Resumable Upload"
+    );
+    assert.ok(ytBlock.includes("refreshYouTubeAccessToken"), "POST /api/youtube/publish must auto-refresh expired YouTube tokens on 401");
+    assert.equal(ytBlock.includes("setTimeout"), false, "POST /api/youtube/publish must NOT contain simulated setTimeout delays");
+
+    assert.ok(studioSrc.includes("async function refreshTikTokAccessToken"), "refreshTikTokAccessToken helper must exist");
+    assert.ok(studioSrc.includes("async function refreshXAccessToken"), "refreshXAccessToken helper must exist");
+    assert.ok(studioSrc.includes("async function refreshSnapchatAccessToken"), "refreshSnapchatAccessToken helper must exist");
+    assert.ok(studioSrc.includes("snapchatRefreshToken"), "Snapchat OAuth callback & refresh must persist snapchatRefreshToken");
+    assert.ok(studioSrc.includes("xRefreshToken"), "X OAuth callback & refresh must persist xRefreshToken");
+  }
+
+  const persistSrc = fs.readFileSync(path.join(process.cwd(), "services", "persistentStorage.ts"), "utf8");
+  for (const requiredFile of [
+    "brands.json",
+    "paymob_subscriptions.json",
+    "t2_unified_brand_registry.json",
+    "bookings.json",
+    "dropshipping_funnels.json",
+    "live_events.json",
+    "tito_studio_cache.json",
+    "turbo_flow_queue.json",
+    "t2_affiliate_commissions.json",
+  ]) {
+    assert.ok(persistSrc.includes(`"${requiredFile}"`), `persistentStorage must mirror ${requiredFile} to PostgreSQL t2_kv_store`);
+  }
+
+  const paymobSrc = fs.readFileSync(path.join(process.cwd(), "services", "paymobService.ts"), "utf8");
+  assert.ok(paymobSrc.includes("readPersistentJson"), "paymobService must read subscriptions from persistent storage helper");
+  assert.ok(paymobSrc.includes("starter_1750"), "paymobService must define starter_1750 plan");
+});
+
 
 
 

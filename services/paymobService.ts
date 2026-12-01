@@ -1,7 +1,5 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { writeJsonAtomic, savePersistentJson } from './persistentStorage';
+import { readPersistentJson, savePersistentJson } from './persistentStorage';
 
 export interface PaymobCheckoutRequest {
     brandId: string;
@@ -25,8 +23,6 @@ export interface PaymobCheckoutResponse {
     mode: 'live_paymob' | 'pending_gateway_verification';
 }
 
-const SUBSCRIPTIONS_LOG_PATH = path.join(process.cwd(), 'data', 'paymob_subscriptions.json');
-
 export const PAYMOB_PLANS: Record<string, {
     id: string;
     name: string;
@@ -41,6 +37,24 @@ export const PAYMOB_PLANS: Record<string, {
     platforms: string[];
     features: string[];
 }> = {
+    starter_1750: {
+        id: 'starter_1750',
+        name: 'باقة البداية — سيستم فقط بدون إعلانات (1,750 ج.م / شهر)',
+        amountEgp: 1750,
+        originalAmountEgp: 3500,
+        discountPercentage: 50,
+        adBudgetEgp: 0,
+        offerCondition: 'خصم 50% لإطلاق المتجر أو نظام الحجوزات ووكيل الواتساب الآلي',
+        yearlyDiscountedTotal: 21000,
+        videosPerMonth: 2,
+        designsPerMonth: 8,
+        platforms: ['whatsapp', 'facebook', 'instagram'],
+        features: [
+            '📱 تطبيق ويب كامل (متجر ERP/POS أو تطبيق حجوزات CRM) بدون إلزام بميزانية إعلانات',
+            '🤖 وكيل مبيعات ذكي 24/7 على واتساب وماسنجر والتعليقات',
+            '🎬 2 فيديو ريلز + 8 تصميمات جرافيك شهرياً من تيتو ستوديو'
+        ]
+    },
     tier_5000: {
         id: 'tier_5000',
         name: 'باقة النمو الذهبي (5,000 ج.م / شهر)',
@@ -131,17 +145,17 @@ export const PAYMOB_TIERS = [
     PAYMOB_PLANS.tier_50000
 ];
 
-// Aliases for legacy plan ids (all minimum plans start at 5,000 EGP)
+// Aliases for legacy and UI plan ids
+(PAYMOB_PLANS as any).starter = PAYMOB_PLANS.starter_1750;
+(PAYMOB_PLANS as any).growth_5000 = PAYMOB_PLANS.tier_5000;
 (PAYMOB_PLANS as any).starter_monthly = PAYMOB_PLANS.tier_5000;
 (PAYMOB_PLANS as any).growth_pro = PAYMOB_PLANS.tier_5000;
 (PAYMOB_PLANS as any).agency_unlimited = PAYMOB_PLANS.tier_10000;
 
 export function readPaymobSubscriptions(): any[] {
     try {
-        if (fs.existsSync(SUBSCRIPTIONS_LOG_PATH)) {
-            const parsed = JSON.parse(fs.readFileSync(SUBSCRIPTIONS_LOG_PATH, 'utf8'));
-            if (Array.isArray(parsed)) return parsed;
-        }
+        const parsed = readPersistentJson<any[]>('paymob_subscriptions.json', []);
+        if (Array.isArray(parsed)) return parsed;
     } catch {}
     return [];
 }

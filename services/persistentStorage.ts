@@ -211,6 +211,18 @@ export const CRITICAL_PERSISTENT_STATE_KEYS = [
   { docKey: "t2_brands_vault", filename: "brands.json" },
   { docKey: "t2_brand_hub_configs", filename: "brand_hub_configs.json" },
   { docKey: "t2_ai_cost_ledger_local", filename: "ai_cost_ledger_local.json" },
+  { docKey: "al_genedy_erp_state", filename: "al_genedy_erp_state.json" },
+  { docKey: "backup_history", filename: "backup_history.json" },
+  { docKey: "bookings", filename: "bookings.json" },
+  { docKey: "campaigns", filename: "campaigns.json" },
+  { docKey: "dropshipping_funnels", filename: "dropshipping_funnels.json" },
+  { docKey: "dropshipping_orders", filename: "dropshipping_orders.json" },
+  { docKey: "live_events", filename: "live_events.json" },
+  { docKey: "messages", filename: "messages.json" },
+  { docKey: "published_logs", filename: "published_logs.json" },
+  { docKey: "tito_studio_cache", filename: "tito_studio_cache.json" },
+  { docKey: "turbo_flow_queue", filename: "turbo_flow_queue.json" },
+  { docKey: "t2_affiliate_commissions", filename: "t2_affiliate_commissions.json" },
 ] as const;
 
 /**
