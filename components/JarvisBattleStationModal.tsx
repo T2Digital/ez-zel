@@ -506,11 +506,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   });
 
   useEffect(() => {
-    if (!isOpen || !selectedBrandId) return;
+    if (!isOpen || !selectedBrandId || persona === 'visitor' || adminPreviewVisitor) return;
     let cancelled = false;
     (async () => {
       try {
         const headers = await getAdminAuthHeaders();
+        let portalTok = '';
+        try {
+          const slugKey = currentSelectedBrand?.slug || selectedBrandId;
+          portalTok = sessionStorage.getItem(`t2_portal_token_${slugKey}`) || sessionStorage.getItem(`t2_portal_token_${selectedBrandId}`) || '';
+        } catch {}
+        if (portalTok) headers['x-portal-token'] = portalTok;
+        if (!headers['Authorization'] && !portalTok && !isMasterAdmin) return;
         const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels-status`, {
           credentials: 'include',
           headers,
@@ -522,7 +529,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, [isOpen, selectedBrandId]);
+  }, [isOpen, selectedBrandId, persona, adminPreviewVisitor, isMasterAdmin]);
 
   useEffect(() => {
     if (!isOpen || !selectedBrandId) return;
@@ -2693,7 +2700,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         />
 
         {/* TOP STATUS BAR: Responsive Second Brain OS & Multi-Window Header */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cyan-500/30 bg-[#010410]/95">
+        <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cyan-500/30 bg-[#010410]/95">
           {/* Left: Real Ecosystem Telemetry & Clock */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <div className="flex items-center gap-2">
