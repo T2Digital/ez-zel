@@ -1278,8 +1278,9 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
   app.post("/api/brand-hub/:idOrSlug/social/connect-url", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "").trim();
-      const platform = String(req.body?.platform || "meta").trim().toLowerCase();
-      if (!["meta", "youtube", "tiktok", "x", "snapchat"].includes(platform)) {
+      const rawPlatform = String(req.body?.platform || "meta").trim().toLowerCase();
+      const platform = rawPlatform === "google-business" ? "google_business" : rawPlatform;
+      if (!["meta", "youtube", "tiktok", "x", "snapchat", "google_business"].includes(platform)) {
         return res.status(400).json({ ok: false, error: "Unsupported social platform" });
       }
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -1305,7 +1306,7 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
       const returnUrl = String(req.body?.returnUrl || `${publicBase}/client/${encodeURIComponent(brand?.slug || idOrSlug)}`).trim();
       const oauthRes = await titoStudioApi.getOAuthConnectUrl(
-        platform as "meta" | "youtube" | "tiktok" | "x" | "snapchat",
+        platform as "meta" | "youtube" | "tiktok" | "x" | "snapchat" | "google_business",
         clinicId,
         brandName,
         returnUrl
@@ -1399,6 +1400,7 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
           tiktok: false,
           x: false,
           snapchat: false,
+          google_business: Boolean(brand?.googleBusinessToken || brand?.googleBusinessTitle),
           accounts: {},
         },
       });

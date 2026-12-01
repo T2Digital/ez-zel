@@ -348,16 +348,18 @@ export const titoStudioApi = {
   }) => studioRequest("POST", "/api/strategy/generate", payload, undefined, 25000),
 
   getOAuthConnectUrl: (
-    platform: "meta" | "youtube" | "tiktok" | "x" | "snapchat",
+    platform: "meta" | "youtube" | "tiktok" | "x" | "snapchat" | "google_business",
     clinicId: string,
     clinicName?: string,
     returnUrl?: string
-  ) =>
-    studioRequest("GET", `/api/${platform}/url`, undefined, {
+  ) => {
+    const routeSegment = platform === "google_business" ? "google-business" : platform;
+    return studioRequest("GET", `/api/${routeSegment}/url`, undefined, {
       clinicId,
       clinicName,
       returnUrl,
-    }),
+    });
+  },
 
   getBrandConnectionsStatus: async (clinicId: string) => {
     const res: any = await studioRequest("GET", `/api/brands/${encodeURIComponent(clinicId)}`);
@@ -371,6 +373,7 @@ export const titoStudioApi = {
       tiktok: Boolean(b.tiktokToken || b.tiktokAccountName),
       x: Boolean(b.xToken || b.xAccountName),
       snapchat: Boolean(b.snapchatToken || b.snapchatDisplayName),
+      google_business: Boolean(b.googleBusinessToken || b.googleBusinessTitle),
       accounts: {
         metaPageName: b.metaPageName || b.selectedMetaPage?.name || "",
         instagramUsername: b.instagramUsername || "",
@@ -378,6 +381,7 @@ export const titoStudioApi = {
         tiktokAccountName: b.tiktokAccountName || "",
         xAccountName: b.xAccountName || "",
         snapchatDisplayName: b.snapchatDisplayName || "",
+        googleBusinessTitle: b.googleBusinessTitle || "",
       },
     };
   },

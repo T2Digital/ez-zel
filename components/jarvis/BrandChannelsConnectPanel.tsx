@@ -20,8 +20,8 @@ interface BrandChannelsConnectPanelProps {
 }
 
 const SOCIAL_PLATFORMS: Array<{
-  key: 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'x' | 'snapchat';
-  oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat';
+  key: 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business';
+  oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business';
   label: string;
   roleLabel: string;
 }> = [
@@ -31,6 +31,7 @@ const SOCIAL_PLATFORMS: Array<{
   { key: 'tiktok', oauthPlatform: 'tiktok', label: 'تيك توك (Creator & Ads)', roleLabel: 'نشر المقاطع العمودية والإعلانات' },
   { key: 'x', oauthPlatform: 'x', label: 'منصة X (Twitter)', roleLabel: 'النشر والتغريدات المجدولة' },
   { key: 'snapchat', oauthPlatform: 'snapchat', label: 'سناب شات (Spotlight)', roleLabel: 'مشاركة الستوري والسبوت لايت' },
+  { key: 'google_business', oauthPlatform: 'google_business', label: 'جوجل بزنس وخرائط جوجل (Google Business)', roleLabel: 'منشورات خرائط جوجل + الرد الذكي على التقييمات' },
 ];
 
 export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps> = ({
@@ -99,7 +100,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
     return () => window.removeEventListener('message', onMessage);
   }, [loadChannelsStatus]);
 
-  const handleConnectPlatform = async (oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat') => {
+  const handleConnectPlatform = async (oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business') => {
     setConnectingPlatform(oauthPlatform);
     setFeedback('');
     try {
@@ -287,7 +288,9 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
                       ? accountsMap.tiktokAccountName
                       : p.key === 'x'
                         ? accountsMap.xAccountName
-                        : accountsMap.snapchatDisplayName;
+                        : p.key === 'google_business'
+                          ? accountsMap.googleBusinessTitle
+                          : accountsMap.snapchatDisplayName;
             return (
               <div
                 key={p.key}

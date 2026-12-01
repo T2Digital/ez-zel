@@ -233,7 +233,7 @@ export const T2OS_BUSINESS_TOOLS: T2OSBusinessToolDef[] = [
     underCoreTarget: "brand_hub",
     inputShape: {
       brandId: z.string().min(1).describe("Brand id or slug"),
-      platform: z.enum(["meta", "tiktok", "youtube", "snapchat", "x"]).describe("Social platform"),
+      platform: z.enum(["meta", "tiktok", "youtube", "snapchat", "x", "google_business"]).describe("Social platform"),
       returnUrl: z.string().optional().describe("Allowed return URL on t2os.app"),
     },
     async execute(args, ctx) {

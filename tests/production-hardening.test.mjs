@@ -1907,7 +1907,7 @@ test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Dele
   assert.ok(portalSrc.includes("BrandChannelsConnectPanel") && portalSrc.includes("loadPortal(true)"), "ClientPortalView must render BrandChannelsConnectPanel with silent refresh");
 
   const channelsSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
-  assert.ok(channelsSrc.includes("onStatusUpdatedRef"), "BrandChannelsConnectPanel must stabilize onStatusUpdated via ref to avoid parent remount loops");
+  assert.ok(channelsSrc.includes("onStatusUpdatedRef") && channelsSrc.includes("google_business"), "BrandChannelsConnectPanel must stabilize onStatusUpdated via ref and expose google_business");
 
   const plansSrc = fs.readFileSync(path.join(process.cwd(), "services", "saasPlansService.ts"), "utf8");
   assert.ok(plansSrc.includes("starter_1750") && plansSrc.includes("1750"), "saasPlansService must include starter_1750");
