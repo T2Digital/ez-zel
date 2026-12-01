@@ -1,6 +1,12 @@
 import type { Express, Request, Response } from "express";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
-import { signClientPortalToken, verifyClientPortalToken, issueOwnerSsoToken } from "./tenantErpRoutes";
+import {
+  signClientPortalToken,
+  verifyClientPortalToken,
+  issueOwnerSsoToken,
+  resolveTenantOwnerCredentials,
+} from "./tenantErpRoutes";
+import { getTenantPasswordRecord } from "../services/tenantErpStoreService";
 import { findMatchingBrandRecord } from "../services/brandIdentityNormalizer";
 import {
   getUnifiedGrowthBrands,
@@ -172,18 +178,25 @@ export function registerClientPortalRoutes(
               buildFlagshipTenantUrl(brandKey, brand.appTemplate || (await import("../services/appArchetypeClassifier")).classifyBrandArchetype(brand));
 
       let ssoStoreAdminUrl: string | null = null;
-      let ownerCredentials: { email: string; password: string | null; pin: string | null } | null = null;
+      let ownerCredentials: {
+        email: string;
+        password: string | null;
+        pin: string | null;
+        customPasswordSet?: boolean;
+      } | null = null;
       if (accessCheck.ok && appAccessMode !== "landing_page") {
         const ownerToken = issueOwnerSsoToken(brand, brandKey);
         const sep = storefrontUrl.includes("?") ? "&" : "?";
         ssoStoreAdminUrl = `${storefrontUrl}${sep}ssoToken=${encodeURIComponent(ownerToken)}#dashboard`;
       }
       if (accessCheck.ok) {
-        const pin = brand.adminPin ? String(brand.adminPin).trim() : null;
+        const creds = resolveTenantOwnerCredentials(brand, brandKey);
+        const customRec = await getTenantPasswordRecord(creds.asciiSlug).catch(() => null);
         ownerCredentials = {
-          email: String(brand.adminEmail || `owner@${brandKey}.t2.app`),
-          password: pin ? `T2@${pin}` : null,
-          pin,
+          email: creds.email,
+          password: customRec ? null : creds.password,
+          pin: customRec ? null : creds.pin,
+          customPasswordSet: Boolean(customRec),
         };
       }
 

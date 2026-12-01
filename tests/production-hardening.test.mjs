@@ -1992,6 +1992,38 @@ test("52) Hybrid Pricing & Unified Payment Revival: /pricing, /payment, /checkou
   assert.ok(paymobRoutesSrc.includes("/api/payments/manual-receipt"), "paymobRoutes must expose /api/payments/manual-receipt");
 });
 
+test("53) Tenant Owner Credentials Single Source of Truth, Client Portal Sync & Cross-Subdomain SSO Cookie/CORS", async () => {
+  const { resolveTenantOwnerCredentials } = await importTs(path.join("routes", "tenantErpRoutes.ts"));
+  const emptyPhoneCreds = resolveTenantOwnerCredentials({ id: "auto_house", slug: "auto-house", phone: "" }, "auto-house");
+  assert.equal(emptyPhoneCreds.email, "owner@auto-house.t2.app");
+  assert.match(emptyPhoneCreds.pin, /^\d{6}$/, "Deterministic PIN must always be 6 digits even when phone is empty");
+  assert.equal(emptyPhoneCreds.password, `T2@${emptyPhoneCreds.pin}`);
+  assert.equal(emptyPhoneCreds.source, "deterministic");
+
+  // Re-calling returns identical credentials (deterministic & idempotent)
+  const repeatCreds = resolveTenantOwnerCredentials({ id: "auto_house", slug: "auto-house" }, "auto-house");
+  assert.equal(repeatCreds.password, emptyPhoneCreds.password);
+
+  // Explicit adminPin takes highest priority, then phone last-6
+  const pinCreds = resolveTenantOwnerCredentials({ slug: "demo", adminPin: "998877", phone: "01012345678" }, "demo");
+  assert.equal(pinCreds.password, "T2@998877");
+  assert.equal(pinCreds.source, "adminPin");
+
+  const phoneCreds = resolveTenantOwnerCredentials({ slug: "demo", phone: "01012345678" }, "demo");
+  assert.equal(phoneCreds.password, "T2@345678");
+  assert.equal(phoneCreds.source, "phone");
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "routes", "clientPortalRoutes.ts"), "utf8");
+  assert.ok(portalSrc.includes("resolveTenantOwnerCredentials"), "clientPortalRoutes must resolve ownerCredentials via resolveTenantOwnerCredentials");
+
+  const erpRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "tenantErpRoutes.ts"), "utf8");
+  assert.ok(erpRoutesSrc.includes("applyTenantCors"), "tenantErpRoutes must apply credential-aware CORS");
+  assert.ok(erpRoutesSrc.includes("Access-Control-Allow-Credentials"), "tenantErpRoutes must set Access-Control-Allow-Credentials for trusted origins");
+
+  const adminAuthSrc = fs.readFileSync(path.join(process.cwd(), "services", "serverAdminAuth.ts"), "utf8");
+  assert.ok(adminAuthSrc.includes("Domain=.t2os.app") && adminAuthSrc.includes("SameSite=None"), "serverAdminAuth must scope HTTPS cookie to Domain=.t2os.app with SameSite=None");
+});
+
 
 
 

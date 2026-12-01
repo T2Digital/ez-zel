@@ -523,8 +523,8 @@ async function startServer() {
       }
   });
 
-  app.post("/api/auth/admin-logout", (_req, res) => {
-      clearAdminSessionCookie(res);
+  app.post("/api/auth/admin-logout", (req, res) => {
+      clearAdminSessionCookie(res, req);
       return res.json({ ok: true });
   });
 

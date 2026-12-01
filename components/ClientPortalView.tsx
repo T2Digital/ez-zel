@@ -55,7 +55,12 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
   const [waPairBusy, setWaPairBusy] = useState(false);
   const [waPairResult, setWaPairResult] = useState<{ pairingCode?: string; qrDataUrl?: string; message?: string; ok?: boolean } | null>(null);
   const [upgradeBusy, setUpgradeBusy] = useState(false);
-  const [ownerCredentials, setOwnerCredentials] = useState<{ email?: string; password?: string | null; pin?: string | null } | null>(null);
+  const [ownerCredentials, setOwnerCredentials] = useState<{
+    email?: string;
+    password?: string | null;
+    pin?: string | null;
+    customPasswordSet?: boolean;
+  } | null>(null);
   const [copiedCred, setCopiedCred] = useState(false);
 
   const loadPortal = async (silent = false) => {
@@ -464,9 +469,11 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                       </button>
                     </div>
                     <div className="font-mono text-[10px] text-slate-200 truncate" dir="ltr">{ownerCredentials.email}</div>
-                    {(ownerCredentials.password || ownerCredentials.pin) && (
+                    {(ownerCredentials.password || ownerCredentials.pin) ? (
                       <div className="font-mono text-[10px] text-amber-300" dir="ltr">Pass: {ownerCredentials.password || ownerCredentials.pin}</div>
-                    )}
+                    ) : ownerCredentials.customPasswordSet ? (
+                      <div className="text-[10px] text-emerald-300">تم تغيير كلمة المرور بواسطة المدير (يمكنك الدخول بـ SSO أعلاه)</div>
+                    ) : null}
                   </div>
                 )}
                 <a

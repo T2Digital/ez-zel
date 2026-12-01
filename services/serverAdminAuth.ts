@@ -104,22 +104,40 @@ export function verifyAdminSessionToken(token?: string | null): { ok: boolean; e
   }
 }
 
+function isT2osDomainHost(req?: Request): boolean {
+  if (!req) return false;
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(":")[0]
+    .trim()
+    .toLowerCase();
+  return host === "t2os.app" || host.endsWith(".t2os.app");
+}
+
 export function setAdminSessionCookie(req: Request, res: Response, token: string): void {
   const isHttps =
     req.secure ||
     String(req.headers["x-forwarded-proto"] || "").toLowerCase().includes("https");
+  const isT2osHost = isT2osDomainHost(req);
   const parts = [
     `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    isHttps && isT2osHost ? "SameSite=None" : "SameSite=Lax",
     `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
   ];
+  if (isHttps && isT2osHost) parts.push("Domain=.t2os.app");
   if (isHttps) parts.push("Secure");
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
-export function clearAdminSessionCookie(res: Response): void {
+export function clearAdminSessionCookie(res: Response, req?: Request): void {
+  if (req && isT2osDomainHost(req)) {
+    res.setHeader("Set-Cookie", [
+      `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; Domain=.t2os.app; SameSite=None; Secure; Max-Age=0`,
+      `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+    ]);
+    return;
+  }
   res.setHeader(
     "Set-Cookie",
     `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`

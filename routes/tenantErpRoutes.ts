@@ -113,13 +113,65 @@ export function verifyClientPortalToken(token: string, expectedSlug: string): bo
   return normalizeSlugKey(String(data.slug)) === normalizeSlugKey(String(expectedSlug || ""));
 }
 
-export function issueOwnerSsoToken(brand: any, fallbackSlug: string): string {
+export function resolveTenantOwnerCredentials(
+  brand: any,
+  fallbackSlug: string
+): {
+  asciiSlug: string;
+  email: string;
+  pin: string;
+  password: string;
+  source: "adminPin" | "phone" | "deterministic";
+} {
   const asciiSlug =
     String(brand?.slug || brand?.englishName || brand?.id || fallbackSlug || "brand")
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/^-+|-+$/g, "") || fallbackSlug;
-  const expectedEmail = String(brand?.adminEmail || `owner@${asciiSlug}.t2.app`).trim().toLowerCase();
+      .replace(/^-+|-+$/g, "") || normalizeSlugKey(fallbackSlug || "brand");
+  const email = String(brand?.adminEmail || `owner@${asciiSlug}.t2.app`).trim().toLowerCase();
+
+  const explicitPin = String(brand?.adminPin || "").trim();
+  if (explicitPin.length > 0) {
+    return { asciiSlug, email, pin: explicitPin, password: `T2@${explicitPin}`, source: "adminPin" };
+  }
+
+  const phoneDigits = String(brand?.phone || brand?.whatsapp || "").replace(/\D/g, "");
+  if (phoneDigits.length >= 6) {
+    const phonePin = phoneDigits.slice(-6);
+    return { asciiSlug, email, pin: phonePin, password: `T2@${phonePin}`, source: "phone" };
+  }
+
+  const digest = crypto
+    .createHmac("sha256", getTenantAuthSecret())
+    .update(`tenant-owner-pin:${asciiSlug}`)
+    .digest();
+  const num = digest.readUInt32BE(0);
+  const detPin = String(100000 + (num % 900000));
+  return { asciiSlug, email, pin: detPin, password: `T2@${detPin}`, source: "deterministic" };
+}
+
+export function applyTenantCors(req: Request, res: Response): void {
+  const origin = String(req.headers.origin || "").trim();
+  const isTrusted =
+    /^https:\/\/([a-z0-9-]+\.)?t2os\.app$/i.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  if (origin && isTrusted) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Vary", "Origin");
+  } else {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type,Authorization,x-admin-secret,x-api-key,x-portal-token"
+  );
+}
+
+export function issueOwnerSsoToken(brand: any, fallbackSlug: string): string {
+  const { asciiSlug, email: expectedEmail } = resolveTenantOwnerCredentials(brand, fallbackSlug);
   return signTenantToken({
     id: `admin_${asciiSlug}`,
     username: expectedEmail,
@@ -156,10 +208,8 @@ export function registerTenantErpRoutes(
       "/api/tenant-erp/:slug/orders",
       "/api/tenant-shipping",
     ],
-    (_req: Request, res: Response) => {
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,x-admin-secret,x-api-key");
+    (req: Request, res: Response) => {
+      applyTenantCors(req, res);
       res.status(204).end();
     }
   );
@@ -262,9 +312,8 @@ export function registerTenantErpRoutes(
 
       // Path A: Primary Brand Owner Admin
       if (safeEqual(emailInput, expectedEmail)) {
-        const phoneDigits = String(brand.phone || brand.whatsapp || "").replace(/\D/g, "");
-        const adminPin = String(brand.adminPin || phoneDigits.slice(-6) || "");
-        const expectedPass = adminPin ? `T2@${adminPin}` : "";
+        const ownerCreds = resolveTenantOwnerCredentials(brand, slugNorm);
+        const expectedPass = ownerCreds.password;
 
         const customPassRec = await getTenantPasswordRecord(asciiSlug);
         const passMatch = customPassRec
@@ -403,12 +452,7 @@ export function registerTenantErpRoutes(
           return res.status(403).json({ ok: false, error: "كلمة المرور الحالية غير صحيحة" });
         }
       } else {
-        const phoneDigits = String(brand?.phone || "").replace(/\D/g, "");
-        const expectedDefault = brand?.adminPin
-          ? `T2@${brand.adminPin}`
-          : phoneDigits.length >= 6
-            ? `T2@${phoneDigits.slice(-6)}`
-            : "";
+        const expectedDefault = resolveTenantOwnerCredentials(brand || {}, slugNorm).password;
         if (expectedDefault && oldPass !== expectedDefault) {
           return res.status(403).json({ ok: false, error: "كلمة المرور الحالية غير صحيحة" });
         }
@@ -422,28 +466,28 @@ export function registerTenantErpRoutes(
   }
 
   app.post("/api/tenant-auth/login", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantLogin(req, res);
   });
 
   app.get("/api/tenant-auth/verify", (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantVerify(req, res);
   });
 
   app.post("/api/tenant-auth/change-password", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantChangePassword(req, res);
   });
 
   // Vercel-style query-param compatibility bridge for Battah frontend
   app.get("/api/tenant-auth", (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantVerify(req, res);
   });
 
   app.post("/api/tenant-auth", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     const action = String(req.query.action || req.body?.action || "login").trim();
     if (action === "change-password") {
       return handleTenantChangePassword(req, res);
@@ -734,22 +778,22 @@ export function registerTenantErpRoutes(
   }
 
   app.get("/api/tenant-erp/:slug/state", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantStateGet(String(req.params.slug || "").trim(), req, res);
   });
 
   app.post("/api/tenant-erp/:slug/sync", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantStateSync(String(req.params.slug || "").trim(), req, res);
   });
 
   app.post("/api/tenant-erp/:slug/orders", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     return handleTenantPublicOrder(String(req.params.slug || "").trim(), req, res);
   });
 
   app.get("/api/tenant-erp", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     const slug = String(req.query.slug || "default").trim();
     const action = String(req.query.action || "").trim();
     if (action === "my-orders") {
@@ -768,7 +812,7 @@ export function registerTenantErpRoutes(
   });
 
   app.post("/api/tenant-erp", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     const slug = String(req.query.slug || req.body?.slug || "default").trim();
     const action = String(req.query.action || req.body?.action || "").trim();
     if (action === "create-order") {
@@ -778,7 +822,7 @@ export function registerTenantErpRoutes(
   });
 
   app.post("/api/tenant-shipping", async (req: Request, res: Response) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    applyTenantCors(req, res);
     try {
       const slugNorm = normalizeSlugKey(String(req.query.slug || req.body?.slug || "default"));
       const authHeader = String(req.headers.authorization || "");
