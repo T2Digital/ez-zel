@@ -476,32 +476,6 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
                 });
             })}
 
-            {/* Top-Right Glowing Jarvis Second Brain, Virtual World & Human Voice Tone Launcher Buttons */}
-            <div className="absolute top-6 right-6 pointer-events-auto z-[80] flex flex-col sm:flex-row items-end sm:items-center gap-2">
-                <button 
-                    onClick={() => {
-                        sessionStorage.setItem('jarvis_battlestation_open', 'true');
-                        sessionStorage.setItem('jarvis_battlestation_persona', 'tito');
-                        if (onOpenJarvis) {
-                          onOpenJarvis();
-                        } else {
-                          onOpenChat();
-                        }
-                    }}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#020617] via-cyan-950 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-400 text-cyan-200 text-xs md:text-sm font-black shadow-[0_0_30px_rgba(0,240,255,0.65)] transition-all cursor-pointer hover:scale-105 active:scale-95"
-                >
-                    <Cpu className="w-5 h-5 text-cyan-300 animate-pulse" />
-                    <span>⚡ كابينة جارفيس (العقل التاني الشامل)</span>
-                </button>
-                <button 
-                    onClick={() => setShowHumanVoiceModal(true)}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-emerald-600/40 via-teal-600/40 to-cyan-600/40 hover:from-emerald-500/60 hover:to-cyan-500/60 border-2 border-emerald-400 text-emerald-200 text-xs md:text-sm font-black shadow-[0_0_25px_rgba(16,185,129,0.45)] transition-all cursor-pointer hover:scale-105 active:scale-95"
-                >
-                    <Mic className="w-5 h-5 text-emerald-300" />
-                    <span>🎙️ نبرة صوت الظل البشري</span>
-                </button>
-            </div>
-
             {/* --- OFFLINE BANNER --- */}
             {isOffline && (
                 <div className="absolute top-10 left-1/2 -translate-x-1/2 bg-cyan-900/40 border border-cyan-500/50 backdrop-blur-md px-8 py-3 rounded-full flex items-center gap-3 z-[100] animate-in slide-in-from-top-10 shadow-[0_0_30px_rgba(6,182,212,0.3)]">
@@ -527,6 +501,34 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
                 )}
             </div>
 
+        </div>
+
+        {/* Viewport-Pinned Glowing Jarvis & Human Voice Tone Launcher Buttons (never clipped by orbital scale) */}
+        <div className="fixed top-4 right-4 pointer-events-auto z-[90] flex flex-wrap items-center justify-end gap-2">
+            <button
+                type="button"
+                onClick={() => {
+                    sessionStorage.setItem('jarvis_battlestation_open', 'true');
+                    sessionStorage.setItem('jarvis_battlestation_persona', 'tito');
+                    if (onOpenJarvis) {
+                      onOpenJarvis();
+                    } else {
+                      onOpenChat();
+                    }
+                }}
+                className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-[#020617] via-cyan-950 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-400 text-cyan-200 text-xs md:text-sm font-black shadow-[0_0_30px_rgba(0,240,255,0.65)] transition-all cursor-pointer hover:scale-105 active:scale-95"
+            >
+                <Cpu className="w-4 h-4 md:w-5 md:h-5 text-cyan-300 animate-pulse" />
+                <span>⚡ كابينة جارفيس (العقل التاني الشامل)</span>
+            </button>
+            <button
+                type="button"
+                onClick={() => setShowHumanVoiceModal(true)}
+                className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600/40 via-teal-600/40 to-cyan-600/40 hover:from-emerald-500/60 hover:to-cyan-500/60 border-2 border-emerald-400 text-emerald-200 text-xs md:text-sm font-black shadow-[0_0_25px_rgba(16,185,129,0.45)] transition-all cursor-pointer hover:scale-105 active:scale-95"
+            >
+                <Mic className="w-4 h-4 md:w-5 md:h-5 text-emerald-300" />
+                <span>🎙️ نبرة صوت الظل البشري</span>
+            </button>
         </div>
 
         {/* --- MODALS REUSED EXACTLY AS BEFORE --- */}

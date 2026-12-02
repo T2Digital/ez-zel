@@ -2230,8 +2230,10 @@ test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-c
 
   const dashSrc = fs.readFileSync(path.join(process.cwd(), "components", "Dashboard.tsx"), "utf8");
   assert.ok(
-    dashSrc.includes("onOpenJarvis") && dashSrc.includes("ORBIT_RADII"),
-    "Orbital Dashboard must preserve ORBIT_RADII rotating satellites and support onOpenJarvis back link"
+    dashSrc.includes("onOpenJarvis") &&
+      dashSrc.includes("ORBIT_RADII") &&
+      dashSrc.includes("fixed top-4 right-4 pointer-events-auto z-[90]"),
+    "Orbital Dashboard must preserve ORBIT_RADII rotating satellites and pin Jarvis launcher cleanly inside viewport"
   );
 
   const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
