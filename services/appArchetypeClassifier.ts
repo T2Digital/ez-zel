@@ -121,7 +121,7 @@ export function getCanonicalAppUrl(slug: string, template: CanonicalAppTemplate 
   }
 
   if (tpl === 'car_rental' || tpl === 'master_key_car_rental') {
-    const base = (process.env.CAR_RENTAL_MULTI_TENANT_URL || 'https://master-key-mu.vercel.app').replace(/\/$/, '');
+    const base = (process.env.CAR_RENTAL_MULTI_TENANT_URL || 'https://t2os-car-rental.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
   if (tpl === 'real_estate' || tpl === 'nile_real_estate') {
@@ -129,11 +129,11 @@ export function getCanonicalAppUrl(slug: string, template: CanonicalAppTemplate 
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
   if (tpl === 'restaurant' || tpl === 'harb_restaurant') {
-    const base = (process.env.RESTAURANT_MULTI_TENANT_URL || 'https://harb-rosy.vercel.app').replace(/\/$/, '');
+    const base = (process.env.RESTAURANT_MULTI_TENANT_URL || 'https://t2os-restaurant.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
   if (tpl === 'cafe' || tpl === 'sehraya_cafe') {
-    const base = (process.env.CAFE_MULTI_TENANT_URL || 'https://sahraya-cafe.vercel.app').replace(/\/$/, '');
+    const base = (process.env.CAFE_MULTI_TENANT_URL || 'https://t2os-cafe.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
 

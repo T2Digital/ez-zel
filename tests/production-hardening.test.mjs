@@ -2343,9 +2343,9 @@ test("Test 60: Unified Brand Forge Wizard, 6-Engine Classifier & Specialized Liv
   assert.ok(getCanonicalAppUrl("brew-lab", "cafe").includes("?tenant=brew-lab"));
 
   assert.ok(buildSpecializedAdminSsoUrl("https://nile-real-estate-demo.vercel.app/?tenant=t1", "real_estate", "tok").endsWith("#/admin"));
-  assert.ok(buildSpecializedAdminSsoUrl("https://harb-rosy.vercel.app/?tenant=t2", "restaurant", "tok").includes("&admin=1"));
-  assert.ok(buildSpecializedAdminSsoUrl("https://sahraya-cafe.vercel.app/?tenant=t3", "cafe", "tok").includes("&admin=1"));
-  assert.ok(buildSpecializedAdminSsoUrl("https://master-key-mu.vercel.app/?tenant=t4", "car_rental", "tok").includes("&tab=dashboard"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://t2os-restaurant.vercel.app/?tenant=t2", "restaurant", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://t2os-cafe.vercel.app/?tenant=t3", "cafe", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://t2os-car-rental.vercel.app/?tenant=t4", "car_rental", "tok").includes("&tab=dashboard"));
   assert.ok(buildSpecializedAdminSsoUrl("https://book.t2os.app/b/t5", "services_booking", "tok").endsWith("#admin"));
   assert.ok(buildSpecializedAdminSsoUrl("https://store.t2os.app/s/t6", "products_erp", "tok").endsWith("#dashboard"));
 
