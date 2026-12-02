@@ -116,12 +116,25 @@ export async function getT2AgentPairingQr(brandId: string) {
                 message: 'امسح رمز الاستجابة السريعة (QR) من تطبيق واتساب لربط الوكيل الذكي فوراً',
             };
         }
+        // Lazy-initialize a fresh WhatsApp session on T2 Agent then re-poll once for QR readiness
+        await t2AgentApi.executeExternalAction(brandId, 'whatsapp', 'connect', {}).catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        const polled = await t2AgentApi.getBrandStatus(brandId).catch(() => null);
+        if (polled?.qrCode || polled?.qr) {
+            return {
+                success: true,
+                source: 'live',
+                brandId,
+                qrCode: polled.qrCode || polled.qr,
+                message: 'امسح رمز الاستجابة السريعة (QR) من تطبيق واتساب لربط الوكيل الذكي فوراً',
+            };
+        }
     } catch {}
 
     return {
         success: false,
         brandId,
-        error: 'لا يوجد QR Code نشط حالياً — تحقق من حالة الاتصال في T2 Agent',
+        error: 'جاري تهيئة جلسة واتساب الآن — أعد المحاولة خلال 3 ثوانٍ للـ QR أو استخدم الربط السريع برقم الهاتف أسفله.',
     };
 }
 

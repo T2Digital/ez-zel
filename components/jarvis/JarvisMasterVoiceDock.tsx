@@ -10,7 +10,7 @@ export const FormattedJarvisReply: React.FC<{ text: string }> = ({ text }) => {
   const visibleText = isLong && !expanded ? `${raw.slice(0, 300)}...` : raw;
 
   const renderInline = (line: string) => {
-    const tokenRe = /(\*\*[^*]+\*\*|https?:\/\/[^\s)<>\]"']+)/g;
+    const tokenRe = /(\*\*[^*]+\*\*|\*[^*\n]+\*|https?:\/\/[^\s)<>\]"']+)/g;
     const parts = line.split(tokenRe);
     return parts.map((part, idx) => {
       if (!part) return null;
@@ -19,6 +19,13 @@ export const FormattedJarvisReply: React.FC<{ text: string }> = ({ text }) => {
           <strong key={idx} className="font-black text-cyan-200">
             {part.slice(2, -2)}
           </strong>
+        );
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return (
+          <em key={idx} className="not-italic font-bold text-amber-200/95">
+            {part.slice(1, -1)}
+          </em>
         );
       }
       if (/^https?:\/\//i.test(part)) {
@@ -45,7 +52,7 @@ export const FormattedJarvisReply: React.FC<{ text: string }> = ({ text }) => {
   return (
     <div className="space-y-1 text-xs text-white/95 leading-relaxed select-text">
       {lines.map((line, i) => {
-        const trimmed = line.trim();
+        const trimmed = line.trim().replace(/^>+\s*/, '');
         if (!trimmed) return <div key={i} className="h-1" />;
         if (/^([-*•]|\d+[.)])\s+/.test(trimmed)) {
           const content = trimmed.replace(/^([-*•]|\d+[.)])\s+/, '');

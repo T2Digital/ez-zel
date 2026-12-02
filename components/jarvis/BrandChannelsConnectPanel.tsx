@@ -25,13 +25,13 @@ const SOCIAL_PLATFORMS: Array<{
   label: string;
   roleLabel: string;
 }> = [
-  { key: 'facebook', oauthPlatform: 'meta', label: 'فيسبوك (Pages & Messenger)', roleLabel: 'نشر الاستوديو + رسائل وتعليقات الأجنت' },
-  { key: 'instagram', oauthPlatform: 'meta', label: 'إنستجرام (Business & DM)', roleLabel: 'نشر الريلز والبوستات + الرد التلقائي' },
-  { key: 'youtube', oauthPlatform: 'youtube', label: 'يوتيوب (Shorts & Video)', roleLabel: 'رفع الفيديوهات وإدارة القناة' },
-  { key: 'tiktok', oauthPlatform: 'tiktok', label: 'تيك توك (Creator & Ads)', roleLabel: 'نشر المقاطع العمودية والإعلانات' },
-  { key: 'x', oauthPlatform: 'x', label: 'منصة X (Twitter)', roleLabel: 'النشر والتغريدات المجدولة' },
-  { key: 'snapchat', oauthPlatform: 'snapchat', label: 'سناب شات (Spotlight)', roleLabel: 'مشاركة الستوري والسبوت لايت' },
-  { key: 'google_business', oauthPlatform: 'google_business', label: 'جوجل بزنس وخرائط جوجل (Google Business)', roleLabel: 'منشورات خرائط جوجل + الرد الذكي على التقييمات' },
+  { key: 'facebook', oauthPlatform: 'meta', label: 'فيسبوك وماسنجر', roleLabel: 'النشر الآلي + رسائل وتعليقات الصفحات' },
+  { key: 'instagram', oauthPlatform: 'meta', label: 'إنستجرام ورسائل DM', roleLabel: 'نشر الريلز والبوستات + الرد التلقائي' },
+  { key: 'youtube', oauthPlatform: 'youtube', label: 'يوتيوب وشورتس', roleLabel: 'رفع الفيديوهات وإدارة القناة' },
+  { key: 'tiktok', oauthPlatform: 'tiktok', label: 'تيك توك', roleLabel: 'نشر المقاطع العمودية والإعلانات' },
+  { key: 'x', oauthPlatform: 'x', label: 'منصة X', roleLabel: 'النشر والتغريدات المجدولة' },
+  { key: 'snapchat', oauthPlatform: 'snapchat', label: 'سناب شات', roleLabel: 'مشاركة الستوري والسبوت لايت' },
+  { key: 'google_business', oauthPlatform: 'google_business', label: 'جوجل بزنس وخرائط جوجل', roleLabel: 'منشورات خرائط جوجل + الرد الذكي على التقييمات' },
 ];
 
 export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps> = ({
@@ -268,8 +268,8 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-cyan-400" />
             <div>
-              <h4 className="text-xs font-black text-cyan-200">ربط منصات السوشيال ميديا (تيتو ستوديو + إنبوكس وتعليقات الأجنت)</h4>
-              <p className="text-[10.5px] text-white/55">كل منصة تُربط مباشرة عبر التفويض الرسمي OAuth على studio.t2os.app</p>
+              <h4 className="text-xs font-black text-cyan-200">ربط منصات السوشيال ميديا (النشر التلقائي على القنوات + الرد على الرسائل والتعليقات)</h4>
+              <p className="text-[10.5px] text-white/55">كل منصة تُربط مباشرة عبر التفويض الرسمي OAuth على منصتك</p>
             </div>
           </div>
         </div>

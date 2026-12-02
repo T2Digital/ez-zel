@@ -219,18 +219,18 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
           </div>
 
           {/* Billing Cycle Toggle */}
-          <div className="bg-white/5 p-1 rounded-full border border-white/15 flex w-56 h-10 items-center mt-2">
+          <div className="bg-[#020817]/90 backdrop-blur-xl p-1 rounded-full border border-cyan-400/35 flex w-72 h-11 items-center mt-2 shadow-lg">
             <button
               type="button"
               onClick={() => setBillingCycle('monthly')}
-              className={`flex-1 h-full rounded-full text-xs font-black transition cursor-pointer ${billingCycle === 'monthly' ? 'bg-white text-slate-950' : 'text-white/65 hover:text-white'}`}
+              className={`flex-1 h-full rounded-full text-xs font-black whitespace-nowrap px-3 transition cursor-pointer ${billingCycle === 'monthly' ? 'bg-white text-slate-950' : 'text-white/85 hover:text-white'}`}
             >
               شهري
             </button>
             <button
               type="button"
               onClick={() => setBillingCycle('yearly')}
-              className={`flex-1 h-full rounded-full text-xs font-black transition cursor-pointer ${billingCycle === 'yearly' ? 'bg-white text-slate-950' : 'text-white/65 hover:text-white'}`}
+              className={`flex-1 h-full rounded-full text-xs font-black whitespace-nowrap px-3 transition cursor-pointer ${billingCycle === 'yearly' ? 'bg-white text-slate-950' : 'text-white/85 hover:text-white'}`}
             >
               سنوي (شهرين مجاناً)
             </button>

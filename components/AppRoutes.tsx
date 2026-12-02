@@ -22,6 +22,7 @@ const buildGuestFallbackProfile = (): UserProfile => {
   const cleanEmailSlug = (brandSlug || "visitor").replace(/[^a-z0-9_-]/gi, "") || "visitor";
   return {
     email: `${cleanEmailSlug}@trial.t2os.app`,
+    phone: "GUEST",
     name: brandName,
     tier: "lite",
     status: "active",
@@ -36,6 +37,9 @@ const buildGuestFallbackProfile = (): UserProfile => {
   };
 };
 
+const isGuestOrTrialProfile = (u: UserProfile | null): boolean =>
+  Boolean(!u || u.phone === "GUEST" || String(u.email || "").endsWith("@trial.t2os.app"));
+
 const GuestSafeRoute: React.FC<{
   user: UserProfile | null;
   syncToStore?: boolean;
@@ -48,10 +52,15 @@ const GuestSafeRoute: React.FC<{
   const effectiveUser = user || fallbackRef.current;
 
   useEffect(() => {
-    if (syncToStore && !useAppStore.getState().user) {
-      useAppStore.setState({ user: effectiveUser });
+    if (!user) {
+      useAppStore.setState({
+        isAppLocked: false,
+        ...(syncToStore ? { user: effectiveUser } : {}),
+      });
+    } else if (isGuestOrTrialProfile(user) && useAppStore.getState().isAppLocked) {
+      useAppStore.setState({ isAppLocked: false });
     }
-  }, [syncToStore, effectiveUser]);
+  }, [user, syncToStore, effectiveUser]);
 
   if (syncToStore && !user) {
     return (
@@ -290,7 +299,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/"
         element={
-          user && isAppLocked ? (
+          user && isAppLocked && !isGuestOrTrialProfile(user) ? (
             <SecurityGate
               user={user}
               onUnlock={() => setIsAppLocked(false)}
@@ -313,7 +322,7 @@ export const AppRoutes: React.FC = () => {
         element={
           <GuestSafeRoute user={user}>
             {(effectiveUser) =>
-              isAppLocked ? (
+              isAppLocked && !isGuestOrTrialProfile(effectiveUser) ? (
                 <SecurityGate
                   user={effectiveUser}
                   onUnlock={() => setIsAppLocked(false)}
@@ -343,7 +352,7 @@ export const AppRoutes: React.FC = () => {
         element={
           <GuestSafeRoute user={user}>
             {(effectiveUser) =>
-              isAppLocked ? (
+              isAppLocked && !isGuestOrTrialProfile(effectiveUser) ? (
                 <SecurityGate
                   user={effectiveUser}
                   onUnlock={() => setIsAppLocked(false)}
@@ -378,7 +387,7 @@ export const AppRoutes: React.FC = () => {
           ) : (
             <GuestSafeRoute user={user} syncToStore={true}>
               {(effectiveUser) =>
-                isAppLocked ? (
+                isAppLocked && !isGuestOrTrialProfile(effectiveUser) ? (
                   <SecurityGate
                     user={effectiveUser}
                     onUnlock={() => setIsAppLocked(false)}

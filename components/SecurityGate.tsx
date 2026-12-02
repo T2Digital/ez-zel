@@ -14,10 +14,15 @@ const SecurityGate: React.FC<Props> = ({ user, onUnlock, onLogout }) => {
   const [showPin, setShowPin] = useState(false);
   const [isSettingPin, setIsSettingPin] = useState(!user.pin && user.email !== 'GUEST');
 
+  const isGuestOrTrial =
+    user.phone === 'GUEST' ||
+    user.email === 'admin@shadow.com' ||
+    String(user.email || '').endsWith('@trial.t2os.app');
+
   // Attempt Auto-Scan on mount
   useEffect(() => {
-     // GUEST BYPASS: Never block guest with biometrics
-     if (user.phone === 'GUEST' || user.email === 'admin@shadow.com') {
+     // GUEST BYPASS: Never block guest or trial visitor with biometrics/PIN
+     if (isGuestOrTrial) {
          onUnlock();
          return;
      }
@@ -31,10 +36,10 @@ const SecurityGate: React.FC<Props> = ({ user, onUnlock, onLogout }) => {
          handleBiometricScan();
      }, 300);
      return () => clearTimeout(timer);
-  }, [isSettingPin]);
+  }, [isSettingPin, isGuestOrTrial]);
 
   const handleBiometricScan = async () => {
-    if (user.phone === 'GUEST' || user.email === 'admin@shadow.com') { onUnlock(); return; }
+    if (isGuestOrTrial) { onUnlock(); return; }
 
     setStatus('scanning');
     
@@ -175,9 +180,14 @@ const SecurityGate: React.FC<Props> = ({ user, onUnlock, onLogout }) => {
             </form>
         )}
 
-        <button onClick={onLogout} className="mt-12 text-[10px] text-red-400/50 hover:text-red-400 font-bold flex items-center gap-1 transition-colors">
-             تسجيل الخروج
-        </button>
+        <div className="mt-10 flex items-center gap-4">
+          <a href="/" className="text-xs text-cyan-300 hover:text-cyan-200 font-bold transition-colors">
+            🪐 العودة إلى جارفس
+          </a>
+          <button onClick={onLogout} className="text-[11px] text-red-400/70 hover:text-red-400 font-bold flex items-center gap-1 transition-colors cursor-pointer">
+               تسجيل الخروج
+          </button>
+        </div>
 
       </div>
     </div>

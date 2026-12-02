@@ -90,17 +90,33 @@ const DOMAIN_FALLBACK_CATALOGS: Array<{ match: RegExp; defaultImage: string; her
     ]
   },
   {
-    match: /مطعم|كافيه|قهوة|بن|أكل|مأكولات|حلويات|مخبز|food|restaurant|cafe|coffee|bakery/i,
+    match: /كوفي|كافيه|كافيهات|قهوة|بن|اسبريسو|إسبريسو|لاتيه|مشروبات|عصائر|coffee|cafe|espresso|roast/i,
+    defaultImage: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80',
+    heroImage: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1200&auto=format&fit=crop&q=80',
+    items: [
+      { name: 'إسبريسو دبل أرابيكا مختص', price: 75, category: 'القهوة الساخنة', description: 'استخلاص غني بكريمة كثيفة من حبوب أرابيكا محمصة طازجاً.', image: 'https://images.unsplash.com/photo-1510707577719-ae7c14805e3a?w=600&auto=format&fit=crop&q=80' },
+      { name: 'آيس سبانيش لاتيه مميز', price: 115, category: 'المشروبات الباردة', description: 'مزيج الإسبريسو البارد مع الحليب المحلى والثلج بطعم متوازن.', image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=600&auto=format&fit=crop&q=80' },
+      { name: 'قهوة تركي محوج فاخر (250 جم)', price: 240, category: 'عبوات البن', description: 'طحن طازج وتحميص وسط بنكهة الهيل الأصلي للمنزل والمكتب.', image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' },
+      { name: 'حبوب قهوة مختصة إثيوبي (500 جم)', price: 590, category: 'حبوب مختصة', description: 'إيحاءات فاكهية وزهرية مناسبة للفلتر والإسبريسو.', image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=600&auto=format&fit=crop&q=80' },
+      { name: 'موكا شوكولاتة بلجيكية وكراميل', price: 125, category: 'مشروبات خاصة', description: 'شوكولاتة بلجيكية دافئة ممزوجة بالإسبريسو والحليب المبخر.', image: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=600&auto=format&fit=crop&q=80' },
+      { name: 'بوكس الكوكيز والبراونيز للضيافة', price: 320, category: 'الحلويات والمخبوزات', description: 'تشكيلة طازجة يومياً بجانب القهوة للجلسات والتوصيل السريع.', image: 'https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=600&auto=format&fit=crop&q=80' }
+    ]
+  },
+  {
+    match: /أغذية|مطاعم|مطعم|أكل|مأكولات|وجبات|مشويات|بيتزا|برجر|حلويات|مخبز|مخابز|food|restaurant|bakery|sweets/i,
     defaultImage: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80',
     heroImage: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200&auto=format&fit=crop&q=80',
     items: [
       { name: 'وجبة الشيف المميزة المتكاملة', price: 320, category: 'الأطباق الرئيسية', description: 'تحضير طازج يومياً بأجود المكونات وتغليف حراري يحفظ الطعم.', image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80' },
-      { name: 'قهوة مختصة محمصة طازجة 500 جم', price: 490, category: 'القهوة والمشروبات', description: 'حبوب أرابيكا 100% بتحميص متوسط ومتوازن الرائحة.', image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' },
-      { name: 'بوكس المشاركة العائلي', price: 850, category: 'العروض العائلية', description: 'وجبة تكفي 4 أفراد مع المقبلات والصوصات الخاصة.', image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=600&auto=format&fit=crop&q=80' }
+      { name: 'بوكس المشاركة العائلي الفاخر', price: 850, category: 'العروض العائلية', description: 'وجبة متكاملة تكفي 4 أفراد مع المقبلات والصوصات الخاصة.', image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200&auto=format&fit=crop&q=80' },
+      { name: 'برجر لحم أنجوس مشوي بالجبن الشيدر', price: 245, category: 'البرجر والسندويتشات', description: 'لحم طازج 100% في خبز بريوش طري مع البطاطس المقرمشة.', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80' },
+      { name: 'بيتزا إيطالية أصلية بالفرن الحجري', price: 290, category: 'البيتزا والمخبوزات', description: 'عجينة مخمرة 24 ساعة مع جبنة موزاريلا طازجة وصلصة خاصة.', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80' },
+      { name: 'طاجن مشويات مشكلة على الفحم', price: 460, category: 'المشويات', description: 'تتبيلة شرقية أصلية مع أرز بسمتي وسلطات وطحينة.', image: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80' },
+      { name: 'بوكس حلويات شرقية وغربية طازجة', price: 390, category: 'الحلويات', description: 'تحلية مثالية للعزومات والطلبات اليومية بتغليف فاخر.', image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600&auto=format&fit=crop&q=80' }
     ]
   },
   {
-    match: /إلكترونيات|موبايل|هاتف|لابتوب|كمبيوتر|سماعات|أجهزة|electronics|mobile|phone|laptop|tech|gadget/i,
+    match: /إلكترونيات|موبايل|هاتف|لابتوب|كمبيوتر|كمبيوترات|سماعات|أجهزة|أجهزة منزلية|electronics|mobile|phone|laptop|tech|gadget/i,
     defaultImage: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=600&auto=format&fit=crop&q=80',
     heroImage: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=1200&auto=format&fit=crop&q=80',
     items: [
@@ -138,7 +154,20 @@ const DOMAIN_FALLBACK_CATALOGS: Array<{ match: RegExp; defaultImage: string; her
     ]
   },
   {
-    match: /أزياء|ملابس|موض|شوز|أحذية|تيشيرت|بنطلون|فستان|fashion|clothes|apparel|sneakers/i,
+    match: /صانع محتوى|منشئ محتوى|براند شخصي|تسويق|ميديا|إنتاج|تصوير|مونتاج|بودكاست|تدريب|كوتش|استشار|creator|media|marketing|agency|coaching|personal/i,
+    defaultImage: 'https://images.unsplash.com/photo-1492724441997-5dc865305da7?w=600&auto=format&fit=crop&q=80',
+    heroImage: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&auto=format&fit=crop&q=80',
+    items: [
+      { name: 'جلسة استشارة استراتيجية 1-to-1', price: 950, category: 'الاستشارات الفردية', description: 'خارطة طريق عملية لنمو المحتوى والبراند الشخصي وزيادة التحويلات.', image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&auto=format&fit=crop&q=80' },
+      { name: 'باقة إنتاج ريلز ومحتوى فيروسي (8 مقاطع)', price: 4500, category: 'إنتاج المحتوى', description: 'كتابة سكريبت + تصوير + مونتاج احترافي بترندات المنصات.', image: 'https://images.unsplash.com/photo-1492724441997-5dc865305da7?w=600&auto=format&fit=crop&q=80' },
+      { name: 'إدارة حسابات السوشيال ميديا والحملات', price: 6500, category: 'إدارة الحملات', description: 'نشر يومي مجدول وتقارير أداء أسبوعية واستهداف إعلاني دقيق.', image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600&auto=format&fit=crop&q=80' },
+      { name: 'استضافة حلقة بودكاست أو تعاون إعلاني', price: 3200, category: 'الشراكات والإعلانات', description: 'ظهور احترافي ومتكامل أمام جمهور مستهدف عالي التفاعل.', image: 'https://images.unsplash.com/photo-1478737270239-2f02b77fc618?w=600&auto=format&fit=crop&q=80' },
+      { name: 'كورس وبرنامج تدريبي مكثف (أونلاين)', price: 1800, category: 'البرامج التدريبية', description: 'تدريب عملي تطبيقي خطوة بخطوة مع ملفات عمل جاهزة.', image: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80' },
+      { name: 'بناء الهوية البصرية والمحتوى التعريفي للبراند', price: 2900, category: 'الهوية والانطلاق', description: 'ملف هوية متكامل + خطة محتوى 30 يوم للانطلاق السريع.', image: 'https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=600&auto=format&fit=crop&q=80' }
+    ]
+  },
+  {
+    match: /أزياء|ملابس|موض|شوز|أحذية|تيشيرت|بنطلون|فستان|رياض|سبورت|شنط|إكسسوارات|fashion|clothes|apparel|sneakers/i,
     defaultImage: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&auto=format&fit=crop&q=80',
     heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&auto=format&fit=crop&q=80',
     items: [

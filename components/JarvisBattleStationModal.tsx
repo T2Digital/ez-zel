@@ -602,7 +602,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           portalTok = sessionStorage.getItem(`t2_portal_token_${slugKey}`) || sessionStorage.getItem(`t2_portal_token_${selectedBrandId}`) || '';
         } catch {}
         if (portalTok) headers['x-portal-token'] = portalTok;
-        if (!headers['Authorization'] && !portalTok && !isMasterAdmin) return;
+        if (!headers['Authorization'] && !headers['x-admin-token'] && !portalTok) return;
         const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels-status`, {
           credentials: 'include',
           headers,
@@ -2805,7 +2805,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   تجربة مجانية 7 أيام
                 </span>
               )}
-              {allBrandsList.length > 0 && !adminPreviewVisitor && (
+              {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
                 <select
                   aria-label="اختيار البراند النشط"
                   value={currentSelectedBrand?.id || selectedBrandId || ''}
@@ -3116,7 +3116,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
             {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
             {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (
-              <div className={`w-full ${activeDeckTab !== 'obsidian_graph' && persona !== 'visitor' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
+              <div className={`w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
                 <ObsidianHolographicConstellation
                   compact={true}
                   showSectorFilters={false}
@@ -3757,7 +3757,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           : 'bg-purple-500/20 text-purple-200 border-purple-400/40 hover:bg-purple-500/35'
                       }`}
                     >
-                      🎬 تيتو ستوديو الحقيقي
+                      {(isMasterAdmin && !adminPreviewVisitor) ? '🎬 تيتو ستوديو الحقيقي' : '🎬 استوديو المحتوى'}
                     </button>
                     <button
                       type="button"
@@ -3774,7 +3774,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/35'
                       }`}
                     >
-                      🤖 تيتو أجنت الحقيقي
+                      {(isMasterAdmin && !adminPreviewVisitor) ? '🤖 تيتو أجنت الحقيقي' : '🤖 وكيل المبيعات والواتساب'}
                     </button>
                     <button
                       type="button"

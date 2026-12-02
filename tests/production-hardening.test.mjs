@@ -2269,6 +2269,63 @@ test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-c
   );
 });
 
+test("Test 59: Privacy isolation, guest PIN bypass, authentic Coffee/Food/Creator catalogs, 2-pass auto-house resolution, WA QR auto-init & UX polish", async () => {
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0") &&
+      modalSrc.includes("!headers['Authorization'] && !headers['x-admin-token'] && !portalTok") &&
+      modalSrc.includes("persona === 'visitor' ? 'h-[145px] sm:h-[165px]'") &&
+      modalSrc.includes("استوديو المحتوى") &&
+      modalSrc.includes("وكيل المبيعات والواتساب"),
+    "JarvisBattleStationModal must isolate header brands dropdown, guard 401 channels-status, lift onboarding above fold, and use white-label client buttons"
+  );
+
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  const gateSrc = fs.readFileSync(path.join(process.cwd(), "components", "SecurityGate.tsx"), "utf8");
+  assert.ok(
+    routesSrc.includes("isGuestOrTrialProfile") &&
+      routesSrc.includes('phone: "GUEST"') &&
+      gateSrc.includes("@trial.t2os.app") &&
+      gateSrc.includes('href="/"'),
+    "AppRoutes and SecurityGate must never block guest/trial users behind Vault PIN and must provide Return to Jarvis link"
+  );
+
+  const hydrationSrc = fs.readFileSync(path.join(process.cwd(), "services", "industryHydrationService.ts"), "utf8");
+  assert.ok(
+    hydrationSrc.includes("إسبريسو دبل أرابيكا مختص") &&
+      hydrationSrc.includes("أغذية|مطاعم") &&
+      hydrationSrc.includes("صانع محتوى|منشئ محتوى|براند شخصي"),
+    "industryHydrationService must include Specialty Coffee, plural Restaurants/Food, and Personal Brand / Creator catalogs"
+  );
+
+  const normMod = await importTs(path.join("services", "brandIdentityNormalizer.ts"));
+  const sampleList = [
+    { id: "studio_auto_house", slug: "studio-auto-house", name: "Studio Auto House" },
+    { id: "auto-house", slug: "auto-house", name: "أوتو هاوس لقطع غيار السيارات" },
+  ];
+  const resolved = normMod.findMatchingBrandRecord(sampleList, "auto-house");
+  assert.equal(resolved?.id, "auto-house", "findMatchingBrandRecord must prioritize flagship auto-house over studio_auto_house");
+
+  const bridgeSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoAgentBridgeService.ts"), "utf8");
+  assert.ok(
+    bridgeSrc.includes("'whatsapp', 'connect'") && bridgeSrc.includes("أعد المحاولة خلال 3 ثوانٍ"),
+    "getT2AgentPairingQr must lazy-initialize WhatsApp session and return helpful guidance"
+  );
+
+  const wizSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
+  const dockSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMasterVoiceDock.tsx"), "utf8");
+  const panelSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  assert.ok(
+    wizSrc.includes("copiedCreds") &&
+      wizSrc.includes("done: false") &&
+      dockSrc.includes("replace(/^>+\\s*/, '')") &&
+      !panelSrc.includes("فيسبوك (Pages & Messenger)") &&
+      pricingSrc.includes("bg-[#020817]/90 backdrop-blur-xl"),
+    "Onboarding copy feedback, step 4 done flag, JarvisReply markdown rendering, clean RTL social labels, and Pricing toggle contrast must all be present"
+  );
+});
+
 
 
 

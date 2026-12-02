@@ -76,6 +76,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [seoKeywords, setSeoKeywords] = useState<string>('');
   const [appTemplate, setAppTemplate] = useState<'auto' | 'products_erp' | 'services_booking'>('products_erp');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const PILLAR_INDUSTRIES: Record<'products_erp' | 'services_booking' | 'personal_brand', string[]> = {
     products_erp: [
@@ -240,7 +241,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          brandName: chosenIndustry,
+          brandName: brandName.trim() || chosenIndustry,
           category: chosenIndustry,
           phone: phone.trim(),
           isNewBusiness: true
@@ -398,7 +399,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           { n: 1, label: '1. البداية', active: step === 1, done: step > 1 },
           { n: 2, label: '2. الهوية', active: step === 2 || step === 4, done: step === 3 },
           { n: 3, label: '3. التطبيق', active: step === 3, done: false },
-          { n: 4, label: '4. التجربة', active: false, done: Boolean(generatedBrand) }
+          { n: 4, label: '4. التجربة', active: false, done: false }
         ].map((st) => (
           <div
             key={st.n}
@@ -469,6 +470,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                     setBusinessPillar(pil.id as any);
                     setAppTemplate(pil.tpl);
                     setIndustry('');
+                    setSeoKeywords('');
+                    setSuggestedNames([]);
                   }}
                   className={`p-2 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
                     businessPillar === pil.id
@@ -927,10 +930,12 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                   try {
                     navigator.clipboard?.writeText(`Email: ${ownerCredentials.email}\nPassword: ${ownerCredentials.password}`);
                   } catch {}
+                  setCopiedCreds(true);
+                  setTimeout(() => setCopiedCreds(false), 2500);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold"
+                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold cursor-pointer"
               >
-                نسخ البيانات
+                {copiedCreds ? '✓ تم النسخ' : 'نسخ البيانات'}
               </button>
             </div>
           )}

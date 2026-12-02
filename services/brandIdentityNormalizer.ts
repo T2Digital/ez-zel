@@ -70,13 +70,15 @@ export function findMatchingBrandRecord<T extends Record<string, any>>(
   const needle = String(needleRaw).trim();
   const needleLower = needle.toLowerCase();
   const needleAlnum = toAlnumLookupKey(needle);
+  const needleWantsStudio = needleLower.startsWith("studio_") || needleLower.startsWith("studio-");
 
-  return list.find((item) => {
-    if (!item || typeof item !== "object") return false;
-    const candidates: string[] = [
-      item.canonicalId,
-      item.id,
-      item.slug,
+  const collectPrimary = (item: T): string[] =>
+    [item.canonicalId, item.id, item.slug]
+      .map((v) => String(v || "").trim())
+      .filter(Boolean);
+
+  const collectSecondary = (item: T): string[] =>
+    [
       item.englishName,
       item.titoStudioClinicId,
       item.studioBrandId,
@@ -86,12 +88,42 @@ export function findMatchingBrandRecord<T extends Record<string, any>>(
       .map((v) => String(v || "").trim())
       .filter(Boolean);
 
-    if (candidates.some((c) => c.toLowerCase() === needleLower)) return true;
-    if (needleAlnum && candidates.some((c) => toAlnumLookupKey(c) === needleAlnum)) return true;
+  const matchesList = (candidates: string[]) =>
+    candidates.some((c) => c.toLowerCase() === needleLower) ||
+    Boolean(needleAlnum && candidates.some((c) => toAlnumLookupKey(c) === needleAlnum));
 
-    if (item.name && String(item.name).trim().toLowerCase() === needleLower) return true;
-    return false;
+  const isStudioShadowRecord = (item: T) => {
+    const rawId = String(item?.id || item?.slug || "").trim().toLowerCase();
+    return rawId.startsWith("studio_") || rawId.startsWith("studio-");
+  };
+
+  // Pass 1: Primary canonical identity match (prefer flagship non-studio record unless caller explicitly requested studio_*)
+  const primaryMatches = list.filter(
+    (item) => item && typeof item === "object" && matchesList(collectPrimary(item))
+  );
+  if (primaryMatches.length > 0) {
+    if (!needleWantsStudio) {
+      const nonStudio = primaryMatches.find((item) => !isStudioShadowRecord(item));
+      if (nonStudio) return nonStudio;
+    }
+    return primaryMatches[0];
+  }
+
+  // Pass 2: Secondary alias & display name match (again preferring non-studio record unless needle requested studio_*)
+  const secondaryMatches = list.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+    if (matchesList(collectSecondary(item))) return true;
+    return Boolean(item.name && String(item.name).trim().toLowerCase() === needleLower);
   });
+  if (secondaryMatches.length > 0) {
+    if (!needleWantsStudio) {
+      const nonStudio = secondaryMatches.find((item) => !isStudioShadowRecord(item));
+      if (nonStudio) return nonStudio;
+    }
+    return secondaryMatches[0];
+  }
+
+  return undefined;
 }
 
 export function buildUnifiedBrandKeys(brand: {
