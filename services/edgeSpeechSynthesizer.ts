@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import { EdgeTTS } from 'node-edge-tts';
 import { EdgeTTS as UniversalEdgeTTS } from 'edge-tts-universal';
+import { loadGeminiKeysFromEnv } from './geminiKeyPool';
 
 export interface SynthesizeOptions {
     text: string;
@@ -73,7 +74,7 @@ function collectAllGeminiKeys(): string[] {
         } catch {}
     }
 
-    const keys: string[] = [];
+    const keys: string[] = [...loadGeminiKeysFromEnv()];
     for (const raw of rawSources) {
         if (!raw) continue;
         const parts = raw
@@ -138,11 +139,11 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
         const tts = new EdgeTTS({
             voice: edgeVoice,
             outputFormat: outputFormat || 'audio-24khz-48kbitrate-mono-mp3',
-            timeout: 6500
+            timeout: 1500
         });
         await Promise.race([
             tts.ttsPromise(cleanText, tmpMp3Path),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('EDGE_TTS_TIMEOUT')), 7000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('EDGE_TTS_TIMEOUT')), 1600))
         ]);
         if (fs.existsSync(tmpMp3Path)) {
             const buf = fs.readFileSync(tmpMp3Path);
@@ -161,7 +162,7 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
         const universalTts = new UniversalEdgeTTS(cleanText, edgeVoice);
         const result: any = await Promise.race([
             universalTts.synthesize(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('UNIVERSAL_EDGE_TTS_TIMEOUT')), 8000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('UNIVERSAL_EDGE_TTS_TIMEOUT')), 1600))
         ]);
         if (result?.audio) {
             const arrBuf = await result.audio.arrayBuffer();

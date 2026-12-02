@@ -37,7 +37,7 @@ class AudioStreamQueue {
         return this.currentSessionId;
     }
 
-    public stop() {
+    public stop(silent = false) {
         this.currentSessionId = 0;
         this.queue = [];
         this.nextPlayIndex = 0;
@@ -49,7 +49,9 @@ class AudioStreamQueue {
             currentSource = null;
         }
         window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0 } }));
-        window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
+        if (!silent) {
+            window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
+        }
     }
 
     public markCompleted(sessionId: number) {
@@ -61,13 +63,13 @@ class AudioStreamQueue {
         }
     }
 
-    public async enqueueSentence(text: string, voice: string, sessionId: number) {
-        if (this.currentSessionId !== sessionId || !text.trim()) return;
+    public async enqueueSentence(text: string, voice: string, sessionId: number): Promise<boolean> {
+        if (this.currentSessionId !== sessionId || !text.trim()) return false;
         const itemIndex = this.totalEnqueued++;
 
         // Fetch audio immediately in parallel
         const base64 = await getShadowVoice(text, voice);
-        if (this.currentSessionId !== sessionId) return;
+        if (this.currentSessionId !== sessionId) return false;
 
         if (base64) {
             this.queue.push({ index: itemIndex, base64 });
@@ -82,6 +84,7 @@ class AudioStreamQueue {
         if (!this.isPlaying) {
             this.playNext(voice, sessionId);
         }
+        return Boolean(base64);
     }
 
     private async playNext(voice: string, sessionId: number) {
@@ -157,12 +160,14 @@ class AudioStreamQueue {
 let currentHtmlAudio: HTMLAudioElement | null = null;
 let isSynthesizingShadowVoice = false;
 let activeVoiceSynthesisSeq = 0;
+let lastTtsHttpStatus = 0;
 
 export const audioStreamQueue = new AudioStreamQueue();
 
 export const isShadowVoicePlaying = (): boolean => {
     const htmlPlaying = Boolean(currentHtmlAudio && !currentHtmlAudio.paused && !currentHtmlAudio.ended);
-    return isSynthesizingShadowVoice || htmlPlaying || Boolean(currentSource) || audioStreamQueue.active;
+    const synthSpeaking = Boolean(typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis?.speaking);
+    return isSynthesizingShadowVoice || htmlPlaying || Boolean(currentSource) || audioStreamQueue.active || synthSpeaking;
 };
 
 export function resumeAudioContext() {
@@ -225,6 +230,72 @@ export const stopVoice = async () => {
 };
 
 // --- ROBUST NATIVE TTS ENGINE (Permanently Routed to Studio Neural Human Voice) ---
+
+export function speakEmergencyArabicFallback(text: string, voice: string = 'male', onEnded?: () => void): boolean {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    const clean = String(text || '')
+        .replace(/[*_#\-`~>]/g, ' ')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/\[.*?\]/g, '')
+        .replace(/\{.*?\}/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 380);
+    if (!clean) return false;
+
+    try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = 'ar-EG';
+        utter.rate = 1.02;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const isFemale = String(voice).toLowerCase() === 'female';
+        const arabicVoices = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith('ar'));
+        const preferred =
+            arabicVoices.find((v) => {
+                const n = v.name.toLowerCase();
+                const matchesGender = isFemale ? n.includes('salma') || n.includes('hoda') || n.includes('female') : n.includes('shakir') || n.includes('naayf') || n.includes('male');
+                return (n.includes('natural') || n.includes('online') || n.includes('google')) && matchesGender;
+            }) ||
+            arabicVoices.find((v) => /natural|online|google|shakir|salma/i.test(v.name)) ||
+            arabicVoices.find((v) => String(v.lang || '').toLowerCase() === 'ar-eg') ||
+            arabicVoices[0];
+        if (preferred) utter.voice = preferred;
+
+        let settled = false;
+        let safetyTimer: any = null;
+        let lvlInterval: any = null;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (safetyTimer) clearTimeout(safetyTimer);
+            if (lvlInterval) clearInterval(lvlInterval);
+            // @ts-ignore
+            if (window.shadowUtterance === utter) window.shadowUtterance = null;
+            window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0 } }));
+            window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
+            onEnded?.();
+        };
+
+        lvlInterval = setInterval(() => {
+            if (settled || !window.speechSynthesis.speaking) {
+                if (!window.speechSynthesis.speaking && !settled) finish();
+                return;
+            }
+            window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0.3 + Math.random() * 0.45 } }));
+        }, 120);
+
+        utter.onend = finish;
+        utter.onerror = finish;
+        safetyTimer = setTimeout(finish, Math.max(6000, clean.length * 140));
+        // @ts-ignore
+        window.shadowUtterance = utter;
+        window.speechSynthesis.speak(utter);
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 export const speakNative = async (text: string, voice: string = 'male', onEnd?: () => void) => {
     // Permanent ban on robotic browser speech synthesis!
@@ -377,7 +448,7 @@ export const playShadowVoice = async (
         if (!base64) {
             base64 = await getShadowVoice(text, voice);
             if (mySynthSeq !== activeVoiceSynthesisSeq) return;
-            if (!base64) {
+            if (!base64 && lastTtsHttpStatus !== 503 && lastTtsHttpStatus !== 429) {
                 base64 = await getShadowVoice(text, voice);
                 if (mySynthSeq !== activeVoiceSynthesisSeq) return;
             }
@@ -392,7 +463,10 @@ export const playShadowVoice = async (
 
         if (!base64) {
             if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
-            console.warn("[TTS] Neural server audio unavailable after retry; keeping robotic OS speech disabled.");
+            console.warn("[TTS] Neural server audio unavailable; triggering speakEmergencyArabicFallback.");
+            if (speakEmergencyArabicFallback(text, voice, onEnded)) {
+                return;
+            }
             window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0 } }));
             window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
             onEnded?.();
@@ -487,6 +561,7 @@ export const getShadowVoice = async (text: string, voice: string, preferredEngin
 
     // 1. PRIMARY & SOVEREIGN: Latest Gemini Human TTS Models (Puck / Kore 24kHz)
     try {
+        lastTtsHttpStatus = 0;
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 34000);
 
@@ -500,6 +575,7 @@ export const getShadowVoice = async (text: string, voice: string, preferredEngin
             signal: controller.signal
         });
         clearTimeout(timeoutId);
+        lastTtsHttpStatus = resp.status;
 
         if (resp.ok && resp.status === 200) {
             const arrayBuffer = await resp.arrayBuffer();
@@ -606,16 +682,30 @@ export const playShadowVoiceStreaming = async (
 
     // Sequentially enqueue chunks so Gemini 2.5 Human TTS is never burst-throttled into 429 Edge fallback
     (async () => {
+        let fellBackToEmergency = false;
+        let chunkIdx = 0;
         try {
             for (const sentence of rawSegments) {
+                const i = chunkIdx++;
                 if (!audioStreamQueue.active) break;
                 onSentenceStart?.(sentence);
-                await audioStreamQueue.enqueueSentence(sentence, voice, sessionId);
+                const enqueued = await audioStreamQueue.enqueueSentence(sentence, voice, sessionId);
+                if (i === 0 && !enqueued && (lastTtsHttpStatus === 503 || lastTtsHttpStatus === 429 || lastTtsHttpStatus === 0)) {
+                    audioStreamQueue.stop(true);
+                    fellBackToEmergency = true;
+                    if (!speakEmergencyArabicFallback(text, voice, onEnded)) {
+                        window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
+                        onEnded?.();
+                    }
+                    return;
+                }
             }
         } catch (err) {
             console.warn("[Streaming TTS Pipeline Error]", err);
         } finally {
-            audioStreamQueue.markCompleted(sessionId);
+            if (!fellBackToEmergency) {
+                audioStreamQueue.markCompleted(sessionId);
+            }
         }
     })();
 

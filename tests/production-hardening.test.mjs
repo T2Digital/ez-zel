@@ -1370,7 +1370,12 @@ test("36) Factory modal has unified 5000+ pricing, Ribbon excludes admin_managed
 
   const speechSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
   assert.ok(speechSrc.includes("playShadowVoiceStreaming"), "speechService must stream long replies with Gemini Human TTS");
-  assert.equal(speechSrc.includes("SpeechSynthesisUtterance"), false, "speechService must NOT fall back to robotic browser SpeechSynthesisUtterance");
+  assert.ok(
+    speechSrc.includes("getShadowVoice") &&
+      speechSrc.includes("speakEmergencyArabicFallback") &&
+      speechSrc.includes("if (!base64)"),
+    "speechService must use Gemini Human TTS primary and only trigger speakEmergencyArabicFallback when server neural audio is unavailable"
+  );
 });
 
 test("37) Modularized Paymob/Registry architecture, 8 canonical dogfooding brands, and Khedr dashboard split", () => {
@@ -2246,16 +2251,19 @@ test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-c
 
   const synthSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
   assert.ok(
-    synthSrc.includes("allowQuotaFailover") && synthSrc.includes("edge-tts-universal"),
-    "edgeSpeechSynthesizer must automatically failover on Gemini quota exhaustion"
+    synthSrc.includes("allowQuotaFailover") &&
+      synthSrc.includes("edge-tts-universal") &&
+      synthSrc.includes("loadGeminiKeysFromEnv"),
+    "edgeSpeechSynthesizer must merge geminiKeyPool keys and failover quickly on quota exhaustion"
   );
 
   const speechSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
   assert.ok(
     speechSrc.includes("startsWith('UklGR')") &&
       speechSrc.includes("startsWith('SUQz')") &&
-      speechSrc.includes("respType.includes('audio/')"),
-    "speechService must accept neural MP3 failover audio while keeping robotic OS speech disabled"
+      speechSrc.includes("respType.includes('audio/')") &&
+      speechSrc.includes("speakEmergencyArabicFallback"),
+    "speechService must accept neural MP3 failover audio and invoke speakEmergencyArabicFallback when server TTS is unavailable"
   );
 });
 
