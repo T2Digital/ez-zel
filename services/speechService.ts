@@ -381,7 +381,7 @@ export const playShadowVoice = async (
                 base64 = await getShadowVoice(text, voice);
                 if (mySynthSeq !== activeVoiceSynthesisSeq) return;
             }
-            if (base64) {
+            if (base64 && base64.startsWith('UklGR')) {
                 shadowDB.saveAudioSegment(cacheKey, base64).catch(() => {});
             }
         }
@@ -390,13 +390,13 @@ export const playShadowVoice = async (
             onVoiceLoaded?.(base64);
         }
 
-        if (!base64) { 
+        if (!base64) {
             if (mySynthSeq === activeVoiceSynthesisSeq) isSynthesizingShadowVoice = false;
-            console.warn("[TTS] Neural Gemini Human audio unavailable after retry; robotic browser speech remains disabled.");
+            console.warn("[TTS] Neural server audio unavailable after retry; keeping robotic OS speech disabled.");
             window.dispatchEvent(new CustomEvent('shadow_audio_level', { detail: { level: 0 } }));
             window.dispatchEvent(new CustomEvent('shadow_voice_ended'));
             onEnded?.();
-            return; 
+            return;
         }
 
         if (mySynthSeq !== activeVoiceSynthesisSeq) return;
@@ -513,7 +513,15 @@ export const getShadowVoice = async (text: string, voice: string, preferredEngin
                     binary += String.fromCharCode.apply(null, chunk as any);
                 }
                 const base64Audio = btoa(binary);
-                if (base64Audio && base64Audio.length > 100 && base64Audio.startsWith('UklGR')) {
+                const respType = (resp.headers.get('content-type') || '').toLowerCase();
+                if (
+                    base64Audio &&
+                    base64Audio.length > 100 &&
+                    (base64Audio.startsWith('UklGR') ||
+                        base64Audio.startsWith('SUQz') ||
+                        base64Audio.startsWith('//') ||
+                        respType.includes('audio/'))
+                ) {
                     return base64Audio;
                 }
             }

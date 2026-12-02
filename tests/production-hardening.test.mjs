@@ -2213,6 +2213,52 @@ test("Test 57: WakeWord chime engine, concise greeting, hidden client sector fil
   );
 });
 
+test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-center, opt-in WakeWord + __T2_JARVIS_SPEAKING__ lock, and automatic neural Arabic TTS failover", () => {
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  assert.ok(
+    routesSrc.includes('path="/planet"') &&
+      routesSrc.includes('path="/command-center"') &&
+      routesSrc.includes("<Dashboard") &&
+      routesSrc.includes("onOpenJarvis"),
+    "AppRoutes must mount original orbital Dashboard with onOpenJarvis on /planet and /command-center"
+  );
+
+  const dashSrc = fs.readFileSync(path.join(process.cwd(), "components", "Dashboard.tsx"), "utf8");
+  assert.ok(
+    dashSrc.includes("onOpenJarvis") && dashSrc.includes("ORBIT_RADII"),
+    "Orbital Dashboard must preserve ORBIT_RADII rotating satellites and support onOpenJarvis back link"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("wakeWordOptIn") &&
+      modalSrc.includes("return false;") &&
+      modalSrc.includes("__T2_JARVIS_SPEAKING__") &&
+      modalSrc.includes("'/planet'"),
+    "JarvisBattleStationModal must default WakeWord to OFF via wakeWordOptIn, lock __T2_JARVIS_SPEAKING__, and link Ez-Zel nav to /planet"
+  );
+
+  const wakeSrc = fs.readFileSync(path.join(process.cwd(), "services", "wakeWordService.ts"), "utf8");
+  assert.ok(
+    wakeSrc.includes("isJarvisBusySpeaking") && wakeSrc.includes("__T2_JARVIS_SPEAKING__"),
+    "wakeWordService must block start/restart while __T2_JARVIS_SPEAKING__ is active"
+  );
+
+  const synthSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
+  assert.ok(
+    synthSrc.includes("allowQuotaFailover") && synthSrc.includes("edge-tts-universal"),
+    "edgeSpeechSynthesizer must automatically failover on Gemini quota exhaustion"
+  );
+
+  const speechSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
+  assert.ok(
+    speechSrc.includes("startsWith('UklGR')") &&
+      speechSrc.includes("startsWith('SUQz')") &&
+      speechSrc.includes("respType.includes('audio/')"),
+    "speechService must accept neural MP3 failover audio while keeping robotic OS speech disabled"
+  );
+});
+
 
 
 

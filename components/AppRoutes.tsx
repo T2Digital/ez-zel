@@ -166,6 +166,7 @@ export const AppRoutes: React.FC = () => {
       view === "loading" ||
       location.pathname.startsWith("/client/") ||
       location.pathname === "/jarvis" ||
+      location.pathname === "/planet" ||
       location.pathname === "/affiliate" ||
       location.pathname === "/command-center" ||
       (view === "pricing" && (location.pathname === "/auth" || location.pathname === "/admin" || location.pathname === "/chat"))
@@ -243,12 +244,14 @@ export const AppRoutes: React.FC = () => {
       navigate("/auth");
     } else if (s === "admin") {
       navigate("/admin");
+    } else if (s === "planet") {
+      navigate("/planet");
     } else if (s === "command-center") {
-      navigate("/command-center");
+      navigate("/planet");
     } else if (s === "chat") {
       navigate("/chat");
     } else if (s === "dashboard") {
-      navigate(user ? "/command-center" : "/pricing");
+      navigate("/planet");
     } else {
       handleChatNavigation(s);
     }
@@ -306,6 +309,36 @@ export const AppRoutes: React.FC = () => {
       />
 
       <Route
+        path="/planet"
+        element={
+          <GuestSafeRoute user={user}>
+            {(effectiveUser) =>
+              isAppLocked ? (
+                <SecurityGate
+                  user={effectiveUser}
+                  onUnlock={() => setIsAppLocked(false)}
+                  onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
+                />
+              ) : (
+                <Dashboard
+                  user={effectiveUser}
+                  initialAction={dashboardAction}
+                  onClearAction={() => setDashboardAction(null)}
+                  onOpenChat={() => navigateToView("chat")}
+                  onOpenJarvis={() => navigate("/")}
+                  onOpenAffiliate={() => navigate("/affiliate")}
+                  onUpgrade={handleUpgradeRequest}
+                  onStartAffiliate={handleStartAffiliate}
+                  onOpenWorkspace={() => navigateToView("workspace")}
+                  onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
+                />
+              )
+            }
+          </GuestSafeRoute>
+        }
+      />
+
+      <Route
         path="/command-center"
         element={
           <GuestSafeRoute user={user}>
@@ -317,12 +350,16 @@ export const AppRoutes: React.FC = () => {
                   onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
                 />
               ) : (
-                <CommandCenter
+                <Dashboard
                   user={effectiveUser}
+                  initialAction={dashboardAction}
+                  onClearAction={() => setDashboardAction(null)}
                   onOpenChat={() => navigateToView("chat")}
-                  onOpenAdmin={() => navigateToView("admin")}
-                  onOpenWorkspace={() => navigateToView("workspace")}
+                  onOpenJarvis={() => navigate("/")}
+                  onOpenAffiliate={() => navigate("/affiliate")}
                   onUpgrade={handleUpgradeRequest}
+                  onStartAffiliate={handleStartAffiliate}
+                  onOpenWorkspace={() => navigateToView("workspace")}
                   onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
                 />
               )

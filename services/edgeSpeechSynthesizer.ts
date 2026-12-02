@@ -4,6 +4,7 @@ import os from 'os';
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import { EdgeTTS } from 'node-edge-tts';
+import { EdgeTTS as UniversalEdgeTTS } from 'edge-tts-universal';
 
 export interface SynthesizeOptions {
     text: string;
@@ -155,6 +156,25 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
         try { if (fs.existsSync(tmpMp3Path)) fs.unlinkSync(tmpMp3Path); } catch {}
         console.warn(`[Node Edge TTS Error]:`, err?.message || err);
     }
+
+    try {
+        const universalTts = new UniversalEdgeTTS(cleanText, edgeVoice);
+        const result: any = await Promise.race([
+            universalTts.synthesize(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('UNIVERSAL_EDGE_TTS_TIMEOUT')), 8000))
+        ]);
+        if (result?.audio) {
+            const arrBuf = await result.audio.arrayBuffer();
+            const buf = Buffer.from(arrBuf);
+            if (buf.length > 200) {
+                console.log(`🎙️ [Universal Edge Egyptian TTS]: Synthesized ${buf.length} bytes via (${edgeVoice})`);
+                return buf;
+            }
+        }
+    } catch (uniErr: any) {
+        console.warn(`[Universal Edge TTS Error]:`, uniErr?.message || uniErr);
+    }
+
     throw new Error('Node Edge TTS synthesis failed');
 }
 
@@ -286,13 +306,29 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         }
     }
 
-    // Enforce strict Gemini 2.5 Human TTS by default (no robotic Edge fallback unless strictNeural is explicitly false)
-    if (strictNeural) {
+    // Enforce strict Gemini 2.5 Human TTS unless Gemini quota/service is exhausted -> failover cleanly to Egyptian Neural Edge TTS so Jarvis never goes mute
+    const allowQuotaFailover = Boolean(
+        lastErr && /429|quota|RESOURCE_EXHAUSTED|temporarily unavailable|EDGE_TTS|TIMEOUT/i.test(String(lastErr?.message || lastErr))
+    );
+    if (strictNeural && !allowQuotaFailover) {
         throw lastErr || new Error('Gemini 2.5 Human TTS temporarily unavailable');
     }
+
+    const cachedMp3Path = path.join(CACHE_DIR, `${hash}.mp3`);
+    if (!wantRawPcm && fs.existsSync(cachedMp3Path)) {
+        try {
+            const cachedMp3 = fs.readFileSync(cachedMp3Path);
+            if (cachedMp3.length > 200) return cachedMp3;
+        } catch {}
+    }
+
     try {
         console.log(`🎙️ [TTS Failover]: Falling back to Node Edge Human Egyptian Voice (${geminiVoice})...`);
-        return await synthesizeWithNodeEdgeTts(cleanText, isFemale, wantRawPcm ? 'raw-24khz-16bit-mono-pcm' : undefined);
+        const edgeBuf = await synthesizeWithNodeEdgeTts(cleanText, isFemale, wantRawPcm ? 'raw-24khz-16bit-mono-pcm' : undefined);
+        if (!wantRawPcm && edgeBuf.length > 200) {
+            try { fs.writeFileSync(cachedMp3Path, edgeBuf); } catch {}
+        }
+        return edgeBuf;
     } catch (edgeErr: any) {
         throw lastErr || edgeErr || new Error('Gemini 2.5 Human TTS temporarily unavailable');
     }

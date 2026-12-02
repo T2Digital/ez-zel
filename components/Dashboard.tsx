@@ -83,6 +83,7 @@ interface Props {
   initialAction?: string | null;
   onClearAction?: () => void;
   onOpenChat: () => void;
+  onOpenJarvis?: () => void;
   onOpenAffiliate: () => void;
   onLogout: () => void;
   onUpgrade?: () => void; 
@@ -96,7 +97,7 @@ const ORBIT_SPEEDS = [0.005, -0.003, 0.002]; // radians per frame
 import { VoiceSecurityGate } from './VoiceSecurityGate';
 
   // inside the Dashboard functional component:
-const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpenChat, onOpenAffiliate, onLogout, onUpgrade, onStartAffiliate, onOpenWorkspace }) => {
+const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpenChat, onOpenJarvis, onOpenAffiliate, onLogout, onUpgrade, onStartAffiliate, onOpenWorkspace }) => {
   const [tasks, setTasks] = useState<DBTask[]>([]);
   const [memory, setMemory] = useState<DBFact[]>([]);
   const [syncRate, setSyncRate] = useState(0);
@@ -481,7 +482,11 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
                     onClick={() => {
                         sessionStorage.setItem('jarvis_battlestation_open', 'true');
                         sessionStorage.setItem('jarvis_battlestation_persona', 'tito');
-                        onOpenChat();
+                        if (onOpenJarvis) {
+                          onOpenJarvis();
+                        } else {
+                          onOpenChat();
+                        }
                     }}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#020617] via-cyan-950 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-400 text-cyan-200 text-xs md:text-sm font-black shadow-[0_0_30px_rgba(0,240,255,0.65)] transition-all cursor-pointer hover:scale-105 active:scale-95"
                 >

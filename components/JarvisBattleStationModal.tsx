@@ -128,10 +128,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (typeof parsed?.wakeWordEnabled === 'boolean') return parsed.wakeWordEnabled;
+        if (typeof parsed?.wakeWordOptIn === 'boolean') return parsed.wakeWordOptIn;
       }
     } catch {}
-    return true;
+    return false;
   });
   const [wakeArmed, setWakeArmed] = useState(false);
   const wakeWordEnabledRef = useRef(wakeWordEnabled);
@@ -218,6 +218,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const voicePhaseRef = useRef<JarvisVoicePhase>('idle');
   const setVoicePhaseSync = useCallback((phase: JarvisVoicePhase) => {
     voicePhaseRef.current = phase;
+    if (typeof window !== 'undefined') {
+      (window as any).__T2_JARVIS_SPEAKING__ = phase === 'speaking' || phase === 'thinking';
+    }
     setVoicePhase(phase);
   }, []);
   const micRestartTimerRef = useRef<any>(null);
@@ -374,12 +377,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     return () => {
       try { jarvisWakeEngineRef.current?.stop(); } catch {}
       jarvisWakeEngineRef.current = null;
+      if (typeof window !== 'undefined') {
+        (window as any).__T2_JARVIS_SPEAKING__ = false;
+      }
     };
   }, [isOpen, clearMicRestartTimer, setVoicePhaseSync]);
 
   const stopAllJarvisAudio = useCallback(() => {
     clearMicRestartTimer();
     speechSeqRef.current += 1;
+    if (typeof window !== 'undefined') {
+      (window as any).__T2_JARVIS_SPEAKING__ = false;
+    }
     if (speechTimeoutRef.current) {
       clearTimeout(speechTimeoutRef.current);
       speechTimeoutRef.current = null;
@@ -625,7 +634,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         JSON.stringify({
           activeDeckTab,
           selectedBrandId,
-          wakeWordEnabled,
+          wakeWordOptIn: wakeWordEnabled,
           textCommandInput,
           lastJarvisReply,
           updatedAt: Date.now(),
@@ -2049,6 +2058,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     clearMicRestartTimer();
     stopListeningForSpeech();
     stopAllJarvisAudio();
+    if (typeof window !== 'undefined') {
+      (window as any).__T2_JARVIS_SPEAKING__ = true;
+    }
     setPendingGreetingPlay(false);
     const activeSeq = speechSeqRef.current;
     speechStartedAtRef.current = Date.now();
@@ -2068,14 +2080,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         speechTimeoutRef.current = null;
       }
       if (speechSeqRef.current !== activeSeq) return;
+      if (typeof window !== 'undefined') {
+        (window as any).__T2_JARVIS_SPEAKING__ = false;
+      }
       setIsPlayingVoice(false);
       isPlayingVoiceRef.current = false;
       setVoicePhaseSync('idle');
       if (!skipAutoListen && isOpenRef.current && wakeWordEnabledRef.current) {
-        // Silently re-arm background WakeWordEngine ("يا ظل / يا جارفس") ONLY after speech fully ends + cooldown
+        // Silently re-arm background WakeWordEngine ("يا ظل / يا جارفس") ONLY after speech fully ends + audio hardware cooldown
         setTimeout(() => {
-          startWakeStandbySafely();
-        }, isMobile ? 1200 : 900);
+          if (wakeWordEnabledRef.current) {
+            startWakeStandbySafely();
+          }
+        }, isMobile ? 1600 : 1400);
       }
     };
 
@@ -2093,26 +2110,30 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     };
     scheduleWatchdog();
 
-    if (audioBase64) {
-      const mime = audioBase64.startsWith('UklGR') ? 'audio/wav' : 'audio/mp3';
-      const audio = new Audio(`data:${mime};base64,${audioBase64}`);
-      activeAudioRef.current = audio;
-      audio.onended = () => {
-        if (activeAudioRef.current === audio) activeAudioRef.current = null;
-        onSpeechEnd();
-      };
-      audio.onerror = () => {
-        if (activeAudioRef.current === audio) activeAudioRef.current = null;
-        if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-      };
-      audio.play().catch(() => {
-        if (activeAudioRef.current === audio) activeAudioRef.current = null;
-        if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-      });
-    } else {
-      playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-    }
-  }, [clearMicRestartTimer, stopListeningForSpeech, stopAllJarvisAudio, buildConciseSpokenSummary, setVoicePhaseSync, scheduleMicRestart]);
+    // Yield 180ms after releasing SpeechRecognition so browser/OS releases mic audio session before speaker output
+    setTimeout(() => {
+      if (speechSeqRef.current !== activeSeq || !isOpenRef.current) return;
+      if (audioBase64) {
+        const mime = audioBase64.startsWith('UklGR') ? 'audio/wav' : 'audio/mp3';
+        const audio = new Audio(`data:${mime};base64,${audioBase64}`);
+        activeAudioRef.current = audio;
+        audio.onended = () => {
+          if (activeAudioRef.current === audio) activeAudioRef.current = null;
+          onSpeechEnd();
+        };
+        audio.onerror = () => {
+          if (activeAudioRef.current === audio) activeAudioRef.current = null;
+          if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
+        };
+        audio.play().catch(() => {
+          if (activeAudioRef.current === audio) activeAudioRef.current = null;
+          if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
+        });
+      } else {
+        playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
+      }
+    }, 180);
+  }, [clearMicRestartTimer, stopListeningForSpeech, stopAllJarvisAudio, buildConciseSpokenSummary, setVoicePhaseSync, startWakeStandbySafely, isMobile]);
 
   const handlePlayPersonaGreeting = async (
     targetPersona?: 'visitor' | 'trial' | 'client' | 'tito',
@@ -2203,6 +2224,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
     autoLoopEnabledRef.current = true;
     stopAllJarvisAudio();
+    playWakeChime('wake');
     startListeningLoop(true);
   };
 
@@ -2946,13 +2968,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       onClick={() => {
                         setIsEzZelNavOpen(false);
                         stopAllJarvisAudio();
-                        if (onNavigateTo) onNavigateTo('/command-center');
-                        else window.location.assign('/command-center');
+                        if (onNavigateTo) onNavigateTo('/planet');
+                        else window.location.assign('/planet');
                       }}
                       className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
                     >
-                      <span>🪐 داشبورد الكوكب والنظام</span>
-                      <span className="text-[10px] text-cyan-300 font-mono">/command-center</span>
+                      <span>🪐 داشبورد الكوكب والمدارات</span>
+                      <span className="text-[10px] text-cyan-300 font-mono">/planet</span>
                     </button>
                     <button
                       type="button"

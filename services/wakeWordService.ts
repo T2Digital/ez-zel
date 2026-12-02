@@ -1,3 +1,11 @@
+function isJarvisBusySpeaking(): boolean {
+    try {
+        return typeof window !== 'undefined' && Boolean((window as any).__T2_JARVIS_SPEAKING__);
+    } catch {
+        return false;
+    }
+}
+
 export function playWakeChime(type: 'wake' | 'done' = 'wake') {
     try {
         if (typeof window === 'undefined') return;
@@ -59,6 +67,10 @@ export class WakeWordEngine {
 
         this.recognition.onresult = (event: any) => {
             if (!this.isListening) return;
+            if (isJarvisBusySpeaking()) {
+                this.stop();
+                return;
+            }
             const lastResultIndex = event.results.length - 1;
             if (lastResultIndex < 0) return;
             const transcript = String(event.results[lastResultIndex][0]?.transcript || '').trim();
@@ -93,7 +105,7 @@ export class WakeWordEngine {
             if (this.isListening) {
                 if (this.restartTimer) clearTimeout(this.restartTimer);
                 this.restartTimer = setTimeout(() => {
-                    if (this.isListening) {
+                    if (this.isListening && !isJarvisBusySpeaking()) {
                         try { this.recognition.start(); } catch {}
                     }
                 }, 700);
@@ -104,7 +116,7 @@ export class WakeWordEngine {
             if (this.isListening) {
                 if (this.restartTimer) clearTimeout(this.restartTimer);
                 this.restartTimer = setTimeout(() => {
-                    if (this.isListening) {
+                    if (this.isListening && !isJarvisBusySpeaking()) {
                         try { this.recognition.start(); } catch {}
                     }
                 }, 250);
@@ -117,7 +129,7 @@ export class WakeWordEngine {
     }
 
     public start() {
-        if (!this.recognition || this.isListening) return;
+        if (!this.recognition || this.isListening || isJarvisBusySpeaking()) return;
         if (this.restartTimer) {
             clearTimeout(this.restartTimer);
             this.restartTimer = null;
