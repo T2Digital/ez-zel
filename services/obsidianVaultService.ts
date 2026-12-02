@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { writeJsonAtomic, savePersistentJson, getPersistentFilePath } from './persistentStorage';
-import { classifyBrandArchetype, getCanonicalAppUrl } from './appArchetypeClassifier';
+import { classifyBrandArchetype, getCanonicalAppUrl, buildSpecializedAdminSsoUrl } from './appArchetypeClassifier';
 import { BRAND_VAULT } from './brandVault';
 import { findMatchingBrandRecord, transliterateArabicToSlug } from './brandIdentityNormalizer';
 import { applyRegistryToBrands } from './brandRegistryService';
@@ -1558,7 +1558,7 @@ export async function executeRealJarvisEcosystemAction(input: {
             const phone = data.phone || '01013373634';
             const slogan = data.slogan || '';
             const logoUrl = data.logoUrl || '';
-            const requestedTemplate = data.appTemplate;
+            const requestedTemplate = data.appTemplate || (data as any).templateId;
             const businessModel = String(data.businessModel || (requestedTemplate === 'services_booking' ? 'services_booking' : 'products_erp')).trim();
             const rawSeoKeywords = String(data.seoKeywords || '').trim();
             const appMode = data.appMode || 'auto';
@@ -1583,7 +1583,13 @@ export async function executeRealJarvisEcosystemAction(input: {
                 const existingBrand = getUnifiedGrowthBrands().find((b: any) => b.id === existingActiveTrial.linkedBrandId);
                 if (existingBrand) {
                     const reusedSlug = existingBrand.slug || existingBrand.id;
-                    const reusedTpl = (existingBrand as any).appTemplate === 'products_erp' ? 'products_erp' : 'services_booking';
+                    const reusedTpl = classifyBrandArchetype({
+                        appTemplate: (existingBrand as any).appTemplate || requestedTemplate,
+                        templateId: (existingBrand as any).templateId || (data as any).templateId,
+                        businessType: existingBrand.businessType || industry,
+                        name: existingBrand.name,
+                        slug: reusedSlug,
+                    });
                     const { buildFlagshipTenantUrl } = await import('./tenantAppRenderer');
                     const { signClientPortalToken, issueOwnerSsoToken, resolveTenantOwnerCredentials } = await import('../routes/tenantErpRoutes');
                     const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
@@ -1593,7 +1599,6 @@ export async function executeRealJarvisEcosystemAction(input: {
                     const portalTok = signClientPortalToken(reusedSlug);
                     const ssoTok = issueOwnerSsoToken(existingBrand, reusedSlug);
                     const reusedCreds = resolveTenantOwnerCredentials(existingBrand, reusedSlug);
-                    const ssoSep = reusedFlagship.includes('?') ? '&' : '?';
                     return {
                         success: true,
                         reusedTrial: true,
@@ -1603,7 +1608,7 @@ export async function executeRealJarvisEcosystemAction(input: {
                         flagshipUrl: reusedFlagship,
                         portalToken: portalTok,
                         clientPortalUrl: `${publicBase}/client/${encodeURIComponent(reusedSlug)}?token=${encodeURIComponent(portalTok)}`,
-                        ssoStoreAdminUrl: `${reusedFlagship}${ssoSep}ssoToken=${encodeURIComponent(ssoTok)}#dashboard`,
+                        ssoStoreAdminUrl: buildSpecializedAdminSsoUrl(reusedFlagship, reusedTpl, ssoTok),
                         ownerCredentials: {
                             email: reusedCreds.email,
                             password: reusedCreds.password,
@@ -1624,6 +1629,7 @@ export async function executeRealJarvisEcosystemAction(input: {
 
             const preResolvedTemplate = resolveBrandTemplate({
                 appTemplate: requestedTemplate,
+                templateId: (data as any).templateId,
                 industry,
                 name
             });
@@ -1649,6 +1655,7 @@ export async function executeRealJarvisEcosystemAction(input: {
 
             const resolvedTemplate = resolveBrandTemplate({
                 appTemplate: requestedTemplate,
+                templateId: (data as any).templateId,
                 businessType: cloned.businessType,
                 industry,
                 name: cloned.name
@@ -1716,6 +1723,7 @@ export async function executeRealJarvisEcosystemAction(input: {
                 slug: storeSlug,
                 businessType: industry || cloned.businessType,
                 businessModel,
+                templateId: (data as any).templateId || resolvedTemplate,
                 seoTitle,
                 seoDescription,
                 seoKeywords,
@@ -1937,8 +1945,7 @@ export async function executeRealJarvisEcosystemAction(input: {
             const portalToken = signClientPortalToken(storeSlug);
             const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(storeSlug)}?token=${encodeURIComponent(portalToken)}`;
             const ownerSsoToken = issueOwnerSsoToken(enrichedBrand, storeSlug);
-            const ssoSep = flagshipUrl.includes('?') ? '&' : '?';
-            const ssoStoreAdminUrl = `${flagshipUrl}${ssoSep}ssoToken=${encodeURIComponent(ownerSsoToken)}#dashboard`;
+            const ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(flagshipUrl, resolvedTemplate, ownerSsoToken);
 
             // Non-blocking WhatsApp welcome + Magic Link so visitor never loses access across devices
             const cleanWaPhone = String(phone || '').replace(/\D/g, '');

@@ -2326,6 +2326,63 @@ test("Test 59: Privacy isolation, guest PIN bypass, authentic Coffee/Food/Creato
   );
 });
 
+test("Test 60: Unified Brand Forge Wizard, 6-Engine Classifier & Specialized Live Multi-Tenant + 1-Click SSO Fleet", async () => {
+  const { classifyBrandArchetype, getCanonicalAppUrl, buildSpecializedAdminSsoUrl } = await importTs(
+    path.join("services", "appArchetypeClassifier.ts")
+  );
+  assert.equal(classifyBrandArchetype({ businessType: "تأجير سيارات فارهة" }), "car_rental");
+  assert.equal(classifyBrandArchetype({ businessType: "شركة عقارات واستثمار عقاري" }), "real_estate");
+  assert.equal(classifyBrandArchetype({ businessType: "مطعم مشويات" }), "restaurant");
+  assert.equal(classifyBrandArchetype({ businessType: "كافيه قهوة مختصة" }), "cafe");
+  assert.equal(classifyBrandArchetype({ businessType: "قطع غيار سيارات" }), "products_erp");
+  assert.equal(classifyBrandArchetype({ businessType: "عيادة أسنان" }), "services_booking");
+
+  assert.ok(getCanonicalAppUrl("vip-cars", "car_rental").includes("?tenant=vip-cars"));
+  assert.ok(getCanonicalAppUrl("nile-homes", "real_estate").includes("?tenant=nile-homes"));
+  assert.ok(getCanonicalAppUrl("grill-house", "restaurant").includes("?tenant=grill-house"));
+  assert.ok(getCanonicalAppUrl("brew-lab", "cafe").includes("?tenant=brew-lab"));
+
+  assert.ok(buildSpecializedAdminSsoUrl("https://nile-real-estate-demo.vercel.app/?tenant=t1", "real_estate", "tok").endsWith("#/admin"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://harb-rosy.vercel.app/?tenant=t2", "restaurant", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://sahraya-cafe.vercel.app/?tenant=t3", "cafe", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://master-key-mu.vercel.app/?tenant=t4", "car_rental", "tok").includes("&tab=dashboard"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://book.t2os.app/b/t5", "services_booking", "tok").endsWith("#admin"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://store.t2os.app/s/t6", "products_erp", "tok").endsWith("#dashboard"));
+
+  const { generateIndustryCatalogWithAI } = await importTs(path.join("services", "industryHydrationService.ts"));
+  const carFleet = await generateIndustryCatalogWithAI({ ai: null, brandName: "رويال كار", industry: "تأجير سيارات فارهة", appTemplate: "car_rental" });
+  assert.ok(carFleet.some((i) => /مرسيدس|سبورتاج|ليموزين|فورتشنر/.test(i.name)), "Car rental must hydrate authentic rental vehicles, not auto spare parts");
+  const shipPkg = await generateIndustryCatalogWithAI({ ai: null, brandName: "سبيد إكسبرس", industry: "شركة شحن سريع ولوجستيات", appTemplate: "products_erp" });
+  assert.ok(shipPkg.some((i) => /شحن|COD|Fulfillment/.test(i.name)), "Shipping & logistics must hydrate shipping/fulfillment tiers");
+
+  const onboardingModalSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "ClientOnboardingModal.tsx"), "utf8");
+  assert.ok(
+    onboardingModalSrc.includes('variant="modal"') && onboardingModalSrc.includes("VisitorIntelligenceOnboarding"),
+    "ClientOnboardingModal must delegate to the single Unified Brand Forge Wizard"
+  );
+
+  for (const repoBootstrapPath of [
+    "D:/master-key-car-rental-template/src/tenantBootstrap.ts",
+    "D:/nile-real-estate-template/tenantBootstrap.ts",
+    "D:/harb-restaurant-template/src/tenantBootstrap.ts",
+    "D:/sehraya-cafe-template/src/tenantBootstrap.ts",
+  ]) {
+    if (fs.existsSync(repoBootstrapPath)) {
+      const src = fs.readFileSync(repoBootstrapPath, "utf8");
+      assert.ok(
+        src.includes("verifyTenantSsoToken") && src.includes("https://t2os.app/api/tenant-auth/verify"),
+        `${repoBootstrapPath} must implement verifyTenantSsoToken against t2os.app`
+      );
+    }
+  }
+
+  const cmBookingPath = "D:/clean-master-template/components/BookingForm.tsx";
+  if (fs.existsSync(cmBookingPath)) {
+    const cmSrc = fs.readFileSync(cmBookingPath, "utf8");
+    assert.ok(cmSrc.includes("isMedicalClinic"), "clean-master-template BookingForm must adapt copy cleanly for medical clinics");
+  }
+});
+
 
 
 

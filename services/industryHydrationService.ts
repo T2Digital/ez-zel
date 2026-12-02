@@ -30,6 +30,30 @@ const DOMAIN_FALLBACK_CATALOGS: Array<{ match: RegExp; defaultImage: string; her
     ]
   },
   {
+    match: /تأجير\s*سيار|إيجار\s*سيار|ايجار\s*سيار|ليموزين|تأجير\s*أسطول|car\s*rental|rent\s*a\s*car|limousine/i,
+    defaultImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
+    heroImage: 'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1200&auto=format&fit=crop&q=80',
+    items: [
+      { name: 'مرسيدس E200 VIP بالسائق أو بدون', price: 4500, category: 'سيارات VIP فاخرة', description: 'إيجار يومي فائق الفخامة للمناسبات ورجال الأعمال وتوصيل المطار.', image: 'https://images.unsplash.com/photo-1563720223185-11003d516935?w=600&auto=format&fit=crop&q=80' },
+      { name: 'كيا سبورتاج 2026 أوتوماتيك SUV', price: 2100, category: 'سيارات SUV عائلية', description: 'سيارة عائلية واسعة ومكيفة بمواصفات أمان كاملة وعداد مفتوح.', image: 'https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=600&auto=format&fit=crop&q=80' },
+      { name: 'هيونداي إلنترا CN7 حديثة', price: 1450, category: 'سيدان اقتصادي', description: 'اقتصادية في استهلاك البنزين ومناسبة للمشاوير اليومية والسفر.', image: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=600&auto=format&fit=crop&q=80' },
+      { name: 'تويوتا فورتشنر دفع رباعي 4x4', price: 3200, category: 'دفع رباعي وسفر', description: 'قوة وثبات على الطرق السريعة والسفاري والرحلات الطويلة.', image: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=600&auto=format&fit=crop&q=80' },
+      { name: 'خدمة ليموزين المطار واستقبال VIP', price: 1200, category: 'خدمات الليموزين', description: 'استقبال احترافي من المطار على مدار 24 ساعة مع متابعة مواعيد الرحلات.', image: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80' },
+      { name: 'باقة الإيجار الشهري للشركات', price: 28000, category: 'عقود الشركات', description: 'أسطول مجهز بعقود مرنة وصيانة دورية مجانية وسيارة بديلة فوراً.', image: 'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=600&auto=format&fit=crop&q=80' }
+    ]
+  },
+  {
+    match: /شحن\s*سريع|شركة\s*شحن|لوجستيات|لوجستي|بوالص|توصيل\s*طلبات|courier|shipping\s*company|logistics|fulfillment/i,
+    defaultImage: 'https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?w=600&auto=format&fit=crop&q=80',
+    heroImage: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=1200&auto=format&fit=crop&q=80',
+    items: [
+      { name: 'شحن سريع نفس اليوم (القاهرة والجيزة)', price: 65, category: 'شحن داخلي سريع', description: 'استلام من باب التاجر وتسليم خلال ساعات مع تتبع لحظي للشحنة.', image: 'https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?w=600&auto=format&fit=crop&q=80' },
+      { name: 'شحن المحافظات خلال 24-48 ساعة', price: 85, category: 'شحن المحافظات', description: 'تغطية شاملة لجميع محافظات الجمهورية بأسعار تنافسية.', image: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop&q=80' },
+      { name: 'باقة تحصيل الدفع عند الاستلام COD للشركات', price: 1500, category: 'باقات التجار', description: 'تحويل التحصيل خلال 48 ساعة مع تقارير مالية وبوالص شحن إلكترونية.', image: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=600&auto=format&fit=crop&q=80' },
+      { name: 'خدمة التخزين والتجهيز والتغليف Fulfillment', price: 2500, category: 'التخزين والتجهيز', description: 'تخزين آمن وتغليف احترافي وجرد يومي مربوط بمتجرك الإلكتروني.', image: 'https://images.unsplash.com/photo-1553413077-190dd305871c?w=600&auto=format&fit=crop&q=80' }
+    ]
+  },
+  {
     match: /قطع غيار|سيار|عربي|أوتو|اوتو|ميكانيك|auto|car|parts/i,
     defaultImage: 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=600&auto=format&fit=crop&q=80',
     items: [
@@ -282,7 +306,7 @@ export async function generateIndustryCatalogWithAI(input: {
   ai: any;
   brandName: string;
   industry: string;
-  appTemplate?: 'products_erp' | 'services_booking';
+  appTemplate?: string;
 }): Promise<HydratedCatalogItem[]> {
   const { ai, brandName, industry, appTemplate } = input;
   const fallbackList = buildFallbackCatalog(industry, brandName);
@@ -290,7 +314,10 @@ export async function generateIndustryCatalogWithAI(input: {
     return fallbackList;
   }
 
-  const kindLabel = appTemplate === 'products_erp' ? 'منتجات فعلية للبيع' : 'خدمات وحجوزات';
+  const kindLabel =
+    appTemplate === 'products_erp' || appTemplate === 'restaurant' || appTemplate === 'cafe'
+      ? 'منتجات فعلية للبيع'
+      : 'خدمات وحجوزات';
   const prompt = `أنشئ 6 ${kindLabel} واقعية ومقنعة للسوق المصري لبراند اسمه "${brandName}" في مجال "${industry}".
 راجع الإملاء العربي بدقة 100% دون أي أخطاء إملائية (مثلاً: "مسك الطهارة" وليس "مسك الطارة"، "عطر" وليس "عتر").
 أرجع النتيجة كـ JSON Array فقط بدون أي نص إضافي، بحيث يحتوي كل عنصر على:

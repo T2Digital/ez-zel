@@ -109,7 +109,7 @@ export async function conductAIMarketResearchAndStrategy(params: {
   clinicId?: string;
   brandName: string;
   industry: string;
-  appTemplate?: "products_erp" | "services_booking";
+  appTemplate?: string;
   city?: string;
   productsSample?: string[];
   dialect?: string;

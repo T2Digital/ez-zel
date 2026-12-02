@@ -4709,11 +4709,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         }}
       />
 
-      {/* Client Onboarding Modal for New Brand Registration */}
+      {/* Client Onboarding Modal for New Brand Registration (Unified Wizard) */}
       <ClientOnboardingModal
         isOpen={isOnboardingOpen}
         onClose={() => setIsOnboardingOpen(false)}
         initialBusinessName={adkPresetName}
+        isMasterAdmin={isMasterAdmin && !adminPreviewVisitor}
         onSuccess={(createdTenant) => {
           setIsOnboardingOpen(false);
           setAdkPresetName('');

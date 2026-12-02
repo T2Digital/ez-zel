@@ -22,6 +22,7 @@ import {
 import { getTitoStudioBaseUrl, titoStudioApi } from "../services/titoStudioApiClient";
 import { t2AgentApi } from "../services/t2AgentApiClient";
 import { buildFlagshipTenantUrl } from "../services/tenantAppRenderer";
+import { classifyBrandArchetype, buildSpecializedAdminSsoUrl } from "../services/appArchetypeClassifier";
 import { runJarvisBrainConversation } from "../services/jarvisBrainEngine";
 
 export function resolveBrandSubscriptionWindow(brand: any): {
@@ -186,8 +187,8 @@ export function registerClientPortalRoutes(
       } | null = null;
       if (accessCheck.ok && appAccessMode !== "landing_page") {
         const ownerToken = issueOwnerSsoToken(brand, brandKey);
-        const sep = storefrontUrl.includes("?") ? "&" : "?";
-        ssoStoreAdminUrl = `${storefrontUrl}${sep}ssoToken=${encodeURIComponent(ownerToken)}#dashboard`;
+        const resolvedTpl = brand.appTemplate || classifyBrandArchetype(brand);
+        ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(storefrontUrl, resolvedTpl, ownerToken);
       }
       if (accessCheck.ok) {
         const creds = resolveTenantOwnerCredentials(brand, brandKey);

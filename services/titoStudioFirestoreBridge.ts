@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
+import { getCanonicalAppUrl } from './appArchetypeClassifier';
 
 const PROJECT_ID = process.env.TITO_STUDIO_PROJECT_ID || 't2-content-studio';
 const TITO_STUDIO_FIREBASE_API_KEY = process.env.TITO_STUDIO_FIREBASE_API_KEY || process.env.VITE_TITO_STUDIO_FIREBASE_API_KEY || '';
@@ -612,7 +613,7 @@ export function buildOmniChannelWeekPlan(brand: {
     slug?: string;
     name: string;
     businessType?: string;
-    appTemplate?: 'products_erp' | 'services_booking';
+    appTemplate?: string;
     phone?: string;
     primaryColor?: string;
     existingPlan?: any[];
@@ -622,15 +623,17 @@ export function buildOmniChannelWeekPlan(brand: {
     const slug = brand.slug || brand.id;
     const isProductsStore =
         brand.appTemplate === 'products_erp' ||
+        brand.appTemplate === 'restaurant' ||
+        brand.appTemplate === 'cafe' ||
         (brand.appTemplate !== 'services_booking' &&
+            brand.appTemplate !== 'car_rental' &&
+            brand.appTemplate !== 'real_estate' &&
             /عطر|عطور|بيرفيوم|عود|مسك|بخور|ملابس|أزياء|شوز|أحذية|متجر|موبايل|إلكترونيات|ساعات|مجوهرات|أثاث|تجميل|مكياج|مطعم|كافيه|قطع غيار|سوبرماركت|perfume|fashion|clothes|store|shop|ecommerce|retail/i.test(
                 `${brand.businessType || ''} ${brand.name || ''}`
             ));
     const rawPhone = String(brand.phone || '01013373634').replace(/[^0-9]/g, '');
     const intlPhone = rawPhone.startsWith('0') ? `2${rawPhone}` : rawPhone;
-    const storePath = isProductsStore
-        ? `https://store.t2os.app/s/${encodeURIComponent(slug)}`
-        : `https://book.t2os.app/b/${encodeURIComponent(slug)}`;
+    const storePath = getCanonicalAppUrl(slug, brand.appTemplate || (isProductsStore ? 'products_erp' : 'services_booking'));
     const fullStoreUrl = `${storePath}?utm_source=content_studio`;
     const waLink = isProductsStore
         ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(`أهلاً ${brand.name}، شفت عرض السوشيال وعاوز أطلب من المتجر وأستفيد بالعرض الحصري`)}`

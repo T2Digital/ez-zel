@@ -12,7 +12,7 @@ import { getPersistentDataDir, getPersistentFilePath, readPersistentJson, savePe
 import { buildFlagshipTenantUrl } from "../services/tenantAppRenderer";
 import { readBookings } from "../services/microservicesGateway";
 import { areBrandIdsEquivalent, toCanonicalSlug } from "../services/brandIdentityNormalizer";
-import { classifyBrandArchetype, getArchetypeLabels } from "../services/appArchetypeClassifier";
+import { classifyBrandArchetype, getArchetypeLabels, buildSpecializedAdminSsoUrl } from "../services/appArchetypeClassifier";
 import { requireAdminOrBrandOwner } from "../services/tenantAccessAuth";
 import { titoStudioApi } from "../services/titoStudioApiClient";
 import { getT2AgentPairingQr } from "../services/titoAgentBridgeService";
@@ -422,7 +422,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
       const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
       const portalTok = signClientPortalToken(slug);
       const ssoTok = issueOwnerSsoToken(brand || tenant, slug);
-      const ssoSep = appUrl.includes("?") ? "&" : "?";
+      const ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(appUrl, resolvedArchetype, ssoTok);
 
       const payload = {
         id: agentBrandId,
@@ -437,8 +437,8 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         phone: canonicalPhone,
         address: savedHub.address || storefront.address || brand?.address || "",
         appUrl,
-        adminUrl: `${appUrl.replace(/\/$/, "")}/?admin=1`,
-        ssoStoreAdminUrl: appUrl ? `${appUrl}${ssoSep}ssoToken=${encodeURIComponent(ssoTok)}#dashboard` : "",
+        adminUrl: ssoStoreAdminUrl || `${appUrl.replace(/\/$/, "")}/?admin=1`,
+        ssoStoreAdminUrl: ssoStoreAdminUrl,
         clientPortalUrl: `${publicBase}/client/${encodeURIComponent(brand?.slug || slug)}?token=${encodeURIComponent(portalTok)}`,
         portalToken: portalTok,
         ownerCredentials: {

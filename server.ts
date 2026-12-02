@@ -27,7 +27,7 @@ async function loadOptionalPuppeteer(): Promise<any | null> {
 import { synthesizeTrack } from "./services/musicSynthesizer";
 import { synthesizeEdgeSpeech, synthesizeSpeechAudio, pcmToWavBuffer } from "./services/edgeSpeechSynthesizer";
 import { BRAND_VAULT } from "./services/brandVault";
-import { classifyBrandArchetype, getCanonicalAppUrl } from "./services/appArchetypeClassifier";
+import { classifyBrandArchetype, getCanonicalAppUrl, buildSpecializedAdminSsoUrl } from "./services/appArchetypeClassifier";
 import { getGeneratedMediaDir } from "./services/mediaStorageService";
 import {
     applyStoredEcosystemConfigOnBoot,
@@ -2708,6 +2708,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               adminEmail: (brand as any).adminEmail || "",
               phone: brand.phone || "",
               whatsapp: wa,
+              address: brand.address || "",
               businessType: brand.businessType || "",
               directKnowledge: brand.directKnowledge || "",
               appTemplate: resolvedTemplate,
@@ -4369,7 +4370,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               const erpProducts = mapCatalogItemsToErpProducts(fallbackCatalog, resolvedCategory, rawBrandName);
               await saveTenantErpState(slug, {
                   products: erpProducts,
-                  appTemplate: "products_erp",
+                  appTemplate: appTemplate === "restaurant" || appTemplate === "cafe" ? appTemplate : "products_erp",
                   storefrontSettings: {
                       companyName: rawBrandName,
                       contactPhone: cleanPhone,
@@ -4417,7 +4418,8 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               },
           }));
 
-          saveCustomBrandOverride({
+          const seoKeywordsVal = String(req.body?.seoKeywords || "").trim();
+          const savedBrandRecord = {
               ...(syncResult?.brand || {}),
               id: brandId,
               slug,
@@ -4425,12 +4427,14 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               businessName: rawBrandName,
               clientName: String(clientName || rawBrandName).trim(),
               businessType: resolvedCategory,
+              templateId: templateId || appTemplate,
               appTemplate,
               phone: cleanPhone,
               whatsapp: cleanPhone,
               logoUrl: logoUrl || "",
               primaryColor: primaryColor || "#06b6d4",
               slogan: slogan || "",
+              seoKeywords: seoKeywordsVal || `${rawBrandName}, ${resolvedCategory}`,
               metaAutoReply: Boolean(metaAutoReply),
               metaAutoPost: Boolean(metaAutoPost),
               appUrl: liveUrl,
@@ -4440,19 +4444,61 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               lifecycleStage: isAdmin ? "active_client" : "trial",
               accountOrigin: isAdmin ? "admin_managed" : "public_signup",
               subscriptionStatus: isAdmin ? "active" : "trial",
+              planId: req.body?.planId || (isAdmin ? undefined : "trial_7d"),
+              planAmount: totalAmount,
               isTrial: !isAdmin,
               trialStartedAt: new Date().toISOString(),
               trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString(),
-          });
+          };
+          saveCustomBrandOverride(savedBrandRecord);
 
-          console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}) -> ${liveUrl} [${fallbackCatalog.length} items].`);
+          try {
+              const { upsertBrandRegistryEntry } = await import("./services/brandRegistryService");
+              upsertBrandRegistryEntry(brandId, {
+                  slug,
+                  name: rawBrandName,
+                  businessType: resolvedCategory,
+                  primaryColor: primaryColor || "#06b6d4",
+                  appTemplate,
+                  planAmount: totalAmount,
+                  titoStudioClinicId: brandId,
+                  agentBrandId: slug,
+                  appUrl: liveUrl,
+                  lifecycleStage: isAdmin ? "active_client" : "trial",
+                  accountOrigin: isAdmin ? "admin_managed" : "public_signup",
+                  subscriptionStatus: isAdmin ? "active" : "trial",
+              });
+          } catch {}
+
+          const { signClientPortalToken, issueOwnerSsoToken, resolveTenantOwnerCredentials } = await import("./routes/tenantErpRoutes");
+          const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+          const portalToken = signClientPortalToken(slug);
+          const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(slug)}?token=${encodeURIComponent(portalToken)}`;
+          const ownerSsoToken = issueOwnerSsoToken(savedBrandRecord, slug);
+          const ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(liveUrl, appTemplate, ownerSsoToken);
+          const ownerCreds = resolveTenantOwnerCredentials(savedBrandRecord, slug);
+
+          console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}, ${appTemplate}) -> ${liveUrl} [${fallbackCatalog.length} items].`);
 
           res.json({
               success: true,
-              message: `تم تأسيس براند ${rawBrandName} بنجاح وربطه بالستوديو والأجنت والمتجر الحي (${liveUrl})!`,
+              ok: true,
+              message: `تم تأسيس براند ${rawBrandName} بنجاح وربطه بالستوديو والأجنت والتطبيق الحي (${liveUrl})!`,
               brandId,
               slug,
+              appTemplate,
               liveUrl,
+              flagshipUrl: liveUrl,
+              appUrl: liveUrl,
+              portalToken,
+              clientPortalUrl,
+              ssoStoreAdminUrl,
+              ownerCredentials: {
+                  email: ownerCreds.email,
+                  password: ownerCreds.password,
+                  pin: ownerCreds.pin,
+              },
+              brand: savedBrandRecord,
               syncMatrix: syncResult.syncMatrix,
               tenant: {
                   ...(syncResult.brand || {}),
