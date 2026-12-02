@@ -2383,6 +2383,40 @@ test("Test 60: Unified Brand Forge Wizard, 6-Engine Classifier & Specialized Liv
   }
 });
 
+test("Test 61: Mobile-First Jarvis Hero Core (zero overlap), portaled z-260 Fullscreen 3D, clean /planet canvas, and Car Rental white-label/Firestore silence", () => {
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("DEDICATED MOBILE-FIRST HERO CORE") &&
+      modalSrc.includes("فتح الشبكة الهولوغرامية 360°") &&
+      modalSrc.includes("r.status === 404 && !isMasterAdmin"),
+    "JarvisBattleStationModal must render standalone Mobile-First Hero Core, fullscreen launcher, and 404 localStorage cleanup"
+  );
+  assert.equal(modalSrc.includes("AI GROWTH CONSULTANT"), false, "Duplicate visitor banner AI GROWTH CONSULTANT must be removed");
+
+  const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
+  assert.ok(
+    constellSrc.includes("createPortal") && constellSrc.includes("z-[260]"),
+    "ObsidianHolographicConstellation fullscreen mode must portal to document.body at z-[260]"
+  );
+
+  const spaceSrc = fs.readFileSync(path.join(process.cwd(), "components", "SpaceCanvas.tsx"), "utf8");
+  assert.ok(spaceSrc.includes("width >= 640") && spaceSrc.includes("clampedX"), "SpaceCanvas must suppress mobile ISS/agent text overlap");
+
+  const dashSrc = fs.readFileSync(path.join(process.cwd(), "components", "Dashboard.tsx"), "utf8");
+  assert.ok(dashSrc.includes('role="button"') && dashSrc.includes("aria-label={label}"), "Dashboard SatelliteCard must provide button role & aria-label");
+
+  const fbPath = "D:/master-key-car-rental-template/src/lib/firebase.ts";
+  if (fs.existsSync(fbPath)) {
+    const fbSrc = fs.readFileSync(fbPath, "utf8");
+    assert.ok(fbSrc.includes("isPermDenied") && fbSrc.includes("isCustomTenantGuest"), "Car rental firebase helper must degrade gracefully without throwing on permission denied");
+  }
+  const navPath = "D:/master-key-car-rental-template/src/components/Navbar.tsx";
+  if (fs.existsSync(navPath)) {
+    const navSrc = fs.readFileSync(navPath, "utf8");
+    assert.ok(navSrc.includes("isCustomTenant") && navSrc.includes("VIP FLEET"), "Car rental Navbar must hide KRM and Master Key copy for custom tenants");
+  }
+});
+
 
 
 

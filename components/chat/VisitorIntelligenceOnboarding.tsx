@@ -639,7 +639,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                 setProvisionError('');
                 setStep(variant === 'modal' ? 4 : 1);
               }}
-              className="text-[10px] text-white/75 hover:text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10 cursor-pointer"
+              className="min-h-[36px] text-[10px] text-white/80 hover:text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0 cursor-pointer"
             >
               + براند آخر
             </button>
@@ -649,7 +649,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
               type="button"
               onClick={onClose}
               aria-label="إغلاق نافذة المصنع"
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-white/70 hover:text-white cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -658,12 +658,12 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
       </div>
 
       {/* 4-Stage Visual Journey Stepper */}
-      <div className="grid grid-cols-4 gap-1 text-[8px] sm:text-[9.5px] font-bold">
+      <div className="grid grid-cols-4 gap-1 text-[9.5px] sm:text-[10px] font-bold">
         {[
           { n: 1, label: '1. البداية', active: step === 1, done: step > 1 },
-          { n: 2, label: '2. القطاع والهوية', active: isSetupView, done: step === 3 },
-          { n: 3, label: '3. التطبيق والدخول', active: step === 3, done: false },
-          { n: 4, label: '4. القنوات والتشغيل', active: false, done: false },
+          { n: 2, label: '2. القطاع', active: isSetupView, done: step === 3 },
+          { n: 3, label: '3. التطبيق', active: step === 3, done: false },
+          { n: 4, label: '4. القنوات', active: false, done: false },
         ].map((st) => (
           <div
             key={st.n}

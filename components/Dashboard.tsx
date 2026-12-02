@@ -63,9 +63,18 @@ interface SatelliteProps {
 
 const SatelliteCard: React.FC<SatelliteProps> = ({ id, icon: Icon, label, value, colorClass, bgClass, borderClass, onClick, size = 'w-20 h-20 lg:w-24 lg:h-24', onDragStart }) => (
     <div 
+        role="button"
+        tabIndex={0}
+        aria-label={label}
         onPointerDown={(e) => onDragStart(id, e)}
-        onClick={onClick} 
-        className={`group relative ${size} rounded-full flex flex-col items-center justify-center cursor-pointer transition-transform hover:scale-125 shadow-lg ${bgClass} ${borderClass} border backdrop-blur-md canvas-bypass`}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick?.();
+          }
+        }}
+        className={`group relative ${size} rounded-full flex flex-col items-center justify-center cursor-pointer transition-transform hover:scale-125 shadow-lg ${bgClass} ${borderClass} border backdrop-blur-md canvas-bypass focus:outline-none focus:ring-2 focus:ring-cyan-400`}
     >
         {Icon && <Icon className={`${value !== undefined ? 'w-7 h-7 lg:w-9 lg:h-9' : 'w-1/2 h-1/2'} ${colorClass} relative z-10 transition-transform duration-[10s] ease-linear`} />}
         {value !== undefined && <div className={`mt-0.5 font-black text-xs lg:text-base leading-none ${colorClass}`}>{value}</div>}
@@ -504,7 +513,7 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
         </div>
 
         {/* Viewport-Pinned Glowing Jarvis & Human Voice Tone Launcher Buttons (never clipped by orbital scale) */}
-        <div className="fixed top-4 right-4 pointer-events-auto z-[90] flex flex-wrap items-center justify-end gap-2">
+        <div className="fixed top-4 right-4 pointer-events-auto z-[90] flex flex-wrap items-center justify-end gap-2 max-w-[calc(100vw-2rem)]">
             <button
                 type="button"
                 onClick={() => {
@@ -516,18 +525,19 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
                       onOpenChat();
                     }
                 }}
-                className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-[#020617] via-cyan-950 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-400 text-cyan-200 text-xs md:text-sm font-black shadow-[0_0_30px_rgba(0,240,255,0.65)] transition-all cursor-pointer hover:scale-105 active:scale-95"
+                className="min-h-[38px] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-[#020617] via-cyan-950 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-400 text-cyan-200 text-[11px] sm:text-xs md:text-sm font-black shadow-[0_0_30px_rgba(0,240,255,0.65)] transition-all cursor-pointer hover:scale-105 active:scale-95"
             >
-                <Cpu className="w-4 h-4 md:w-5 md:h-5 text-cyan-300 animate-pulse" />
-                <span>⚡ كابينة جارفيس (العقل التاني الشامل)</span>
+                <Cpu className="w-4 h-4 md:w-5 md:h-5 text-cyan-300 animate-pulse shrink-0" />
+                <span>⚡ كابينة جارفيس</span>
+                <span className="hidden sm:inline">(العقل التاني الشامل)</span>
             </button>
             <button
                 type="button"
                 onClick={() => setShowHumanVoiceModal(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600/40 via-teal-600/40 to-cyan-600/40 hover:from-emerald-500/60 hover:to-cyan-500/60 border-2 border-emerald-400 text-emerald-200 text-xs md:text-sm font-black shadow-[0_0_25px_rgba(16,185,129,0.45)] transition-all cursor-pointer hover:scale-105 active:scale-95"
+                className="min-h-[38px] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-emerald-600/40 via-teal-600/40 to-cyan-600/40 hover:from-emerald-500/60 hover:to-cyan-500/60 border-2 border-emerald-400 text-emerald-200 text-[11px] sm:text-xs md:text-sm font-black shadow-[0_0_25px_rgba(16,185,129,0.45)] transition-all cursor-pointer hover:scale-105 active:scale-95"
             >
-                <Mic className="w-4 h-4 md:w-5 md:h-5 text-emerald-300" />
-                <span>🎙️ نبرة صوت الظل البشري</span>
+                <Mic className="w-4 h-4 md:w-5 md:h-5 text-emerald-300 shrink-0" />
+                <span>🎙️ نبرة صوت الظل</span>
             </button>
         </div>
 

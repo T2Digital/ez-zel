@@ -177,8 +177,8 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
           <span className="text-[11px] font-bold text-cyan-300/80">تيتو ديجيتال — T2OS</span>
         </div>
 
-        {/* Clean Header & Top Navigation Actions */}
-        <div className="flex flex-col items-center text-center gap-3">
+        {/* Clean Header & Top Navigation Actions (High-Contrast Dark Scrim over Earth Backdrop) */}
+        <div className="flex flex-col items-center text-center gap-3 p-4 sm:p-6 rounded-3xl bg-[#020817]/80 backdrop-blur-xl border border-cyan-500/25 shadow-2xl">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" />
             <span>منظومة T2OS من تيتو ديجيتال — 50% من أي باقة إعلانات ممولة</span>
@@ -187,7 +187,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
           <h1 className="text-2xl sm:text-4xl font-black text-white leading-tight">
             خطط واضحة لنمو مبيعاتك بدون تعقيد
           </h1>
-          <p className="text-xs sm:text-sm text-white/65 max-w-xl">
+          <p className="text-xs sm:text-sm text-white/80 max-w-xl">
             ابدأ بـ 7 أيام تجربة مجانية (متجر أو تطبيق حجز + أجنت واتساب وماسنجر + 2 بوست و1 ريل) بدون بطاقة بنكية.
           </p>
 
@@ -195,7 +195,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             <button
               type="button"
               onClick={() => { if (onTrialStart) onTrialStart(); else setShowBattleStation(true); }}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_24px_rgba(16,185,129,0.3)] hover:brightness-105 cursor-pointer flex items-center gap-1.5"
+              className="min-h-[42px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_24px_rgba(16,185,129,0.3)] hover:brightness-105 cursor-pointer flex items-center gap-1.5"
             >
               <span>ابدأ الأسبوع المجاني مع جارفيس</span>
               <ArrowLeft className="w-4 h-4" />
@@ -203,7 +203,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             <button
               type="button"
               onClick={handlePlayJarvisWelcome}
-              className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-cyan-200 text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              className="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#040c22]/90 hover:bg-white/15 border border-cyan-400/35 text-cyan-200 text-xs font-bold cursor-pointer flex items-center gap-1.5"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>{isGreetingPlaying ? 'إيقاف الترحيب' : 'اسمع شرح سريع من جارفيس'}</span>
@@ -211,7 +211,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             <button
               type="button"
               onClick={() => { if (onLoginClick) onLoginClick(); else onSelectPlan(selectedTier, billingCycle); }}
-              className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              className="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#040c22]/90 hover:bg-white/15 border border-white/20 text-white/90 text-xs font-bold cursor-pointer flex items-center gap-1.5"
             >
               <UserCheck className="w-3.5 h-3.5" />
               <span>دخول المشتركين</span>

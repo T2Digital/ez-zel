@@ -143,11 +143,11 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           { label: '💸 التسويق بالعمولة', cmd: 'احكيلي عن نظام التسويق بالعمولة' },
         ]
       : [
-          { label: `📊 تقرير ${activeBrandName ? activeBrandName.slice(0, 14) : 'اليوم'}`, cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
+          { label: '📊 تقرير اليوم', cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
           { label: '🎨 خطة أسبوع ستوديو', cmd: 'ولد محتوى أول أسبوع في الاستوديو' },
           { label: '🤖 فحص بوت واتساب', cmd: 'افحص حالة الأجنت وبوت الواتساب الآن' },
           { label: '📦 إضافة منتج', cmd: 'عاوز أضيف منتج جديد للكتالوج' },
-          { label: '📱 حالة الـ 8 منصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
+          { label: '📱 حالة المنصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
         ];
 
   return (
@@ -183,9 +183,9 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
                   <button
                     type="button"
                     onClick={onReplayFullReply}
-                    className="px-2 py-0.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/35 font-bold flex items-center gap-1 cursor-pointer"
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/35 font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    <Volume2 className="w-3 h-3" />
+                    <Volume2 className="w-3.5 h-3.5" />
                     <span>استماع كامل</span>
                   </button>
                 )}
@@ -194,9 +194,9 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
                     type="button"
                     onClick={onClearLastReply}
                     aria-label="إخفاء الرد"
-                    className="p-0.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-white/60 hover:text-rose-300 cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 flex items-center justify-center cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -223,7 +223,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
             ) : (
               <span className="w-2 h-2 rounded-full bg-cyan-400/70 shrink-0" />
             )}
-            <span className="truncate">
+            <span className="leading-snug sm:truncate">
               {effectivePhase === 'thinking'
                 ? '🧠 جاري التحليل وتنفيذ أمرك...'
                 : effectivePhase === 'speaking'
@@ -247,7 +247,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
               <button
                 type="button"
                 onClick={handleToggleListening}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-black border flex items-center gap-1 cursor-pointer transition ${
+                className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[10.5px] font-black border flex items-center gap-1 cursor-pointer transition ${
                   effectivePhase === 'speaking'
                     ? 'bg-purple-500/20 hover:bg-purple-500/35 border-purple-400/50 text-purple-200'
                     : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/50 text-rose-200'
@@ -290,12 +290,12 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           <button
             type="button"
             onClick={onToggleWakeWord}
-            className={`px-3.5 py-1 rounded-full border text-[10.5px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border text-[10.5px] font-bold transition-all cursor-pointer flex items-center gap-1.5 backdrop-blur-md ${
               wakeWordEnabled
                 ? wakeArmed
-                  ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
-                  : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200'
-                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
+                  ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                  : 'bg-[#020817]/90 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200'
+                : 'bg-[#120d03]/90 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
             }`}
             title="اضغط للتبديل بين وضع النداء التلقائي (يا جارفس / يا ظل) والمحادثة المباشرة المتواصلة"
           >
@@ -319,7 +319,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
               key={act.label}
               type="button"
               onClick={() => onQuickCommand(act.cmd)}
-              className="px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/45 text-[10.5px] font-bold text-white/80 hover:text-cyan-100 transition cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#020817]/85 hover:bg-cyan-500/25 border border-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] sm:text-[11px] font-bold text-white/90 hover:text-cyan-100 backdrop-blur-md transition cursor-pointer whitespace-nowrap"
             >
               {act.label}
             </button>

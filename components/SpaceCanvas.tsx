@@ -468,13 +468,16 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                     ctx.fillRect(iX - 12, iY - 3, 8, 6);
                     ctx.fillRect(iX + 4, iY - 3, 8, 6);
 
-                    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-                    ctx.font = 'bold 10px Cairo, sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillText('محطة الفضاء الدولية (ISS)', iX, iY - 15);
-                    ctx.fillStyle = 'rgba(6,182,212,0.8)';
-                    ctx.font = '9px Cairo, sans-serif';
-                    ctx.fillText("Alt: " + Math.floor(issRef.alt) + "km | Vel: " + Math.floor(issRef.vel) + "km/h", iX, iY + 15);
+                    if (width >= 640) {
+                      const clampedX = Math.max(95, Math.min(width - 95, iX));
+                      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                      ctx.font = 'bold 10px Cairo, sans-serif';
+                      ctx.textAlign = 'center';
+                      ctx.fillText('محطة الفضاء الدولية (ISS)', clampedX, iY - 15);
+                      ctx.fillStyle = 'rgba(6,182,212,0.8)';
+                      ctx.font = '9px Cairo, sans-serif';
+                      ctx.fillText("Alt: " + Math.floor(issRef.alt) + "km | Vel: " + Math.floor(issRef.vel) + "km/h", clampedX, iY + 15);
+                    }
                 };
 
                 // Orbits
@@ -512,10 +515,12 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                     ctx.arc(ax, ay, agent.size * 0.6, 0, Math.PI * 2);
                     ctx.fill();
 
-                    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-                    ctx.font = '10px Cairo, sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillText(agent.name, ax, ay - 12);
+                    if (width >= 640) {
+                      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+                      ctx.font = '10px Cairo, sans-serif';
+                      ctx.textAlign = 'center';
+                      ctx.fillText(agent.name, ax, ay - 12);
+                    }
                 };
 
                 // Behind Earth

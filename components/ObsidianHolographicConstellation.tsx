@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Sparkles, ExternalLink, Calendar, MessageSquare, ShieldCheck, Zap, Orbit, RefreshCw, Maximize2, Minimize2, X } from 'lucide-react';
 
 export interface ConstellationBrandNode {
@@ -870,12 +871,12 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     };
   }, [node3DPositions, selectedBrandId, zoomRef, pulseMode, onSelectBrand]);
 
-  return (
+  const constellationElement = (
     <div
       ref={containerRef}
       className={`${
         isFullscreen
-          ? 'fixed inset-0 z-[140] w-screen h-[100dvh] rounded-none border-0 bg-[#020614]/75 backdrop-blur-[2px]'
+          ? 'fixed inset-0 z-[260] w-screen h-[100dvh] rounded-none border-0 bg-[#020614]/95 backdrop-blur-md'
           : `relative w-full h-full ${compact ? 'min-h-0' : 'min-h-[380px] sm:min-h-[460px]'} rounded-3xl bg-[#020614]/45 backdrop-blur-[1.5px] border border-cyan-500/25`
       } overflow-hidden shadow-[0_0_60px_rgba(0,240,255,0.08)] flex flex-col ${className}`}
     >
@@ -886,14 +887,15 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       <span className="pointer-events-none absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-cyan-400/50 rounded-br-lg z-10" />
 
       {/* Top Filter and Controls Bar */}
-      <div className="relative z-10 flex items-center justify-between px-4 py-2 border-b border-cyan-500/15 bg-black/25 backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping" />
-          <span className="text-xs font-black text-cyan-300 flex items-center gap-1 font-['Cairo']">
-            <Orbit className="w-3.5 h-3.5 text-cyan-400" />
-            الشبكة العصبية الهولوغرامية ثلاثية الأبعاد (2026 3D Constellation)
+      <div className="relative z-20 flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-cyan-500/15 bg-black/45 backdrop-blur-md">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping shrink-0" />
+          <span className="text-[11px] sm:text-xs font-black text-cyan-300 flex items-center gap-1 font-['Cairo'] truncate">
+            <Orbit className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span className="sm:hidden">الشبكة الهولوغرامية 360°</span>
+            <span className="hidden sm:inline">الشبكة العصبية الهولوغرامية ثلاثية الأبعاد (2026 3D Constellation)</span>
           </span>
-          <span className="text-[10px] font-mono text-cyan-400/80 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/20">
+          <span className="text-[10px] font-mono text-cyan-400/90 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/20 whitespace-nowrap shrink-0">
             {filteredBrands.length} NODES
           </span>
         </div>
@@ -955,14 +957,14 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
               userPausedRotateRef.current = !next;
               setAutoRotate(next);
             }}
-            className={`p-1.5 rounded-xl border text-[10px] font-bold transition flex items-center gap-1 cursor-pointer ${
+            className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl border text-[10px] font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
               autoRotate
                 ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
                 : 'bg-white/5 border-white/10 text-white/50'
             }`}
             title={autoRotate ? 'إيقاف الدوران التلقائي' : 'تشغيل الدوران التلقائي'}
           >
-            <RefreshCw className={`w-3 h-3 ${autoRotate ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
+            <RefreshCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
             <span className="hidden md:inline">{autoRotate ? 'دوران 360°' : 'مثبت'}</span>
           </button>
 
@@ -970,10 +972,10 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="p-1.5 px-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-black transition flex items-center justify-center gap-1 cursor-pointer"
             title={isFullscreen ? 'تصغير الشبكة' : 'ملء الشاشة 360° للنواة والشبكة'}
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             <span className="hidden sm:inline">{isFullscreen ? 'تصغير' : 'ملء الشاشة'}</span>
           </button>
 
@@ -982,9 +984,9 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
               type="button"
               onClick={toggleFullscreen}
               aria-label="إغلاق وضع ملء الشاشة"
-              className="p-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-rose-100 flex items-center justify-center cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -1002,7 +1004,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         {centerCore && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
             <div className={`pointer-events-auto rounded-full drop-shadow-[0_0_35px_rgba(0,240,255,0.45)] transition-transform ${
-              isFullscreen ? 'scale-[0.82] sm:scale-95' : 'scale-[0.60] sm:scale-[0.72]'
+              isFullscreen ? 'scale-[0.68] sm:scale-90' : 'scale-[0.65] sm:scale-[0.76]'
             }`}>
               {centerCore}
             </div>
@@ -1041,7 +1043,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
           <div className="flex items-center gap-1.5 pt-1">
             <button
               onClick={() => onSelectBrand(hoveredNode.brand.id || hoveredNode.brand.slug || '')}
-              className="flex-1 py-1.5 px-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-black text-[10px] shadow-md transition flex items-center justify-center gap-1"
+              className="flex-1 min-h-[38px] py-1.5 px-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-black text-[10px] shadow-md transition flex items-center justify-center gap-1"
             >
               <Zap className="w-3 h-3" />
               تفعيل هذا البراند
@@ -1049,7 +1051,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
             {onOpenStore && (
               <button
                 onClick={() => onOpenStore(hoveredNode.brand.slug || hoveredNode.brand.id)}
-                className="py-1.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold transition flex items-center gap-1"
+                className="min-h-[38px] py-1.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold transition flex items-center gap-1"
                 title="فتح تطبيق المتجر PWA"
               >
                 <ExternalLink className="w-3 h-3" />
@@ -1058,7 +1060,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
             )}
             <button
               onClick={() => setHoveredNode(null)}
-              className="py-1.5 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/50 hover:text-white text-[10px]"
+              className="min-h-[38px] min-w-[38px] py-1.5 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/50 hover:text-white text-[10px]"
             >
               ✕
             </button>
@@ -1067,11 +1069,16 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       )}
 
       {/* Bottom Hint */}
-      <div className="absolute bottom-2 left-4 pointer-events-none z-10 flex items-center gap-2 text-[9px] font-mono text-cyan-400/75 font-bold">
+      <div className="absolute bottom-2 left-4 right-4 pointer-events-none z-10 hidden sm:flex items-center gap-2 text-[9px] font-mono text-cyan-400/75 font-bold">
         <span>🖱️/👆 اسحب 360° للتدوير • قرص للتكبير • اضغط لتحديد البراند</span>
       </div>
     </div>
   );
+
+  if (isFullscreen && typeof document !== 'undefined') {
+    return createPortal(constellationElement, document.body);
+  }
+  return constellationElement;
 };
 
 export default ObsidianHolographicConstellation;

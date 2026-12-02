@@ -1262,7 +1262,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       const targetBrandId = savedTrialBrand.slug || savedTrialBrand.id;
       fetchObsidianVault(targetBrandId);
       fetch(`/api/cloner/brands?brandId=${encodeURIComponent(targetBrandId)}`)
-        .then(r => (r.ok ? r.json() : null))
+        .then(r => {
+          if (r.status === 404 && !isMasterAdmin) {
+            try { localStorage.removeItem('t2_active_trial_brand'); } catch {}
+            setAllBrandsList([]);
+            setSelectedBrandId('');
+            setPersona('visitor');
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
         .then(d => {
           if (d?.success && Array.isArray(d.brands) && d.brands.length > 0) {
             setAllBrandsList(prev => mergeBrandsDeduped(prev, d.brands, true));
@@ -1539,6 +1548,23 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       try {
         const headers = await getAdminAuthHeaders();
         const res = await fetch(`/api/brand-hub/${encodeURIComponent(targetId)}`, { credentials: 'include', headers });
+        if (res.status === 404 && !isMasterAdmin) {
+          try {
+            const rawTrial = localStorage.getItem('t2_active_trial_brand');
+            if (rawTrial) {
+              const p = JSON.parse(rawTrial);
+              if (p?.slug === targetId || p?.id === targetId) {
+                localStorage.removeItem('t2_active_trial_brand');
+              }
+            }
+          } catch {}
+          if (!cancelled) {
+            setAllBrandsList(prev => prev.filter(b => b.id !== targetId && b.slug !== targetId));
+            setSelectedBrandId('');
+            setPersona('visitor');
+          }
+          return;
+        }
         const d = await res.json().catch(() => null);
         if (!cancelled && d?.ok && typeof d?.brand?.stats?.bookingsCount === 'number') {
           setActiveBrandLiveBookings(d.brand.stats.bookingsCount);
@@ -2768,7 +2794,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         {/* TOP STATUS BAR: Responsive Second Brain OS & Multi-Window Header */}
         <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cyan-500/30 bg-[#010410]/95">
           {/* Left: Real Ecosystem Telemetry & Clock */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="hidden sm:flex items-center gap-2 sm:gap-3 min-w-0">
             <div className="flex items-center gap-2">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
@@ -2839,11 +2865,47 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           </div>
 
           {/* Center: Clean Minimalist Title */}
-          <div className="flex items-center gap-2 min-w-0">
-            <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-            <h1 className="text-xs md:text-sm font-black tracking-wider text-white/95 font-['Cairo'] whitespace-nowrap">
-              جارفس <span className="text-cyan-400">//</span> {(isMasterAdmin && !adminPreviewVisitor) ? 'العقل التنفيذي الموحد' : 'المستشار التنفيذي لأعمالك'}
-            </h1>
+          <div className="flex items-center justify-between w-full sm:w-auto gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="relative flex sm:hidden h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
+              </span>
+              <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
+              <h1 className="text-xs md:text-sm font-black tracking-wider text-white/95 font-['Cairo'] whitespace-nowrap truncate">
+                جارفس <span className="hidden sm:inline text-cyan-400">//</span> <span className="hidden sm:inline">{(isMasterAdmin && !adminPreviewVisitor) ? 'العقل التنفيذي الموحد' : 'المستشار التنفيذي لأعمالك'}</span>
+              </h1>
+            </div>
+            {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
+              <select
+                aria-label="اختيار البراند النشط للموبايل"
+                value={currentSelectedBrand?.id || selectedBrandId || ''}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (nextId) {
+                    handleSelectBrand(nextId);
+                    handleInspectObsidianNode(nextId);
+                  }
+                }}
+                className="sm:hidden max-w-[145px] px-2 py-1 rounded-xl bg-[#041028] border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 focus:outline-none cursor-pointer"
+              >
+                {allBrandsList
+                  .filter((b: any) => Boolean((b?.id || b?.slug) && (String(b?.name || b?.businessName || b?.englishName || b?.slug || b?.id || '').trim())))
+                  .map((b: any) => {
+                    const optVal = b.id || b.slug;
+                    const optLabel =
+                      String(b.name || '').trim() ||
+                      String(b.businessName || '').trim() ||
+                      String(b.englishName || '').trim() ||
+                      String(b.slug || b.id || '').replace(/[-_]+/g, ' ').trim();
+                    return (
+                      <option key={optVal} value={optVal} className="bg-[#020614] text-white">
+                        {optLabel}
+                      </option>
+                    );
+                  })}
+              </select>
+            )}
           </div>
 
           {/* Right: Role-Separated Action Buttons (Dedicated Full-Width Row on <640px Mobile, Inline on Desktop) */}
@@ -3104,19 +3166,34 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           {/* CENTER HERO: VOICE DOCK + INPUT + CONSTELLATION */}
           <div className={`w-full flex flex-col items-center justify-start gap-2.5 py-0 mx-auto font-['Cairo'] ${activeDeckTab === 'obsidian_graph' && !activeDynamicWidget ? 'flex-1 min-h-0' : 'shrink-0'}`}>
             
-            {/* Visitor Mode Banner (Preview Switcher removed to keep Jarvis strictly tied to real authenticated account) */}
-            {persona === 'visitor' && (
-              <div className="shrink-0 bg-[#03091e]/90 border border-cyan-500/40 px-4 py-1.5 rounded-2xl flex items-center gap-2 shadow-[0_0_20px_rgba(0,240,255,0.25)]">
-                <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
-                <span className="text-xs font-black text-cyan-300">
-                  🌐 مستشار النمو الرقمي والذكاء السيادي للأعمال (جارفيس)
-                </span>
-              </div>
-            )}
+            {/* DEDICATED MOBILE-FIRST HERO CORE (Zero overlap on <640px; 3D Constellation opens cleanly in Fullscreen) */}
+            <div className="flex sm:hidden w-full flex-col items-center justify-center gap-2 py-2.5 px-3 rounded-3xl bg-[#03091e]/80 border border-cyan-500/25 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={handleToggleListening}
+                title="اضغط على النواة للتحدث مع جارفس"
+                className="cursor-pointer rounded-full focus:outline-none active:scale-95 transition-transform"
+              >
+                <JarvisArcReactorCore
+                  isListening={isListening}
+                  isPlayingVoice={isPlayingVoice}
+                  isThinking={isThinking}
+                  audioLevel={audioLevel}
+                  voicePhase={voicePhase}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsConstellationFullscreen(true)}
+                className="min-h-[40px] px-4 py-2 rounded-full bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition"
+              >
+                <span>🌐 فتح الشبكة الهولوغرامية 360°</span>
+              </button>
+            </div>
 
             {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
             {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (
-              <div className={`w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
+              <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} sm:min-h-[230px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
                 <ObsidianHolographicConstellation
                   compact={true}
                   showSectorFilters={false}
@@ -3333,41 +3410,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 <button
                   type="button"
                   onClick={() => setActiveDeckTab('obsidian_graph')}
-                  className="py-1.5 px-3.5 rounded-full bg-cyan-950/60 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold flex items-center gap-1.5 transition backdrop-blur-xl cursor-pointer font-['Cairo']"
+                  className="min-h-[38px] py-1.5 px-3.5 rounded-full bg-cyan-950/75 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold flex items-center gap-1.5 transition backdrop-blur-xl cursor-pointer font-['Cairo']"
                 >
                   <Layers className="w-3.5 h-3.5 text-cyan-400" />
                   <span>تركيز كامل على النواة والأوبسيديان (إغلاق النافذة الفرعية)</span>
                 </button>
-              </div>
-            )}
-            {persona === 'visitor' && (
-              <div className="w-full max-w-lg py-2 px-3 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 flex items-center justify-between text-xs font-bold font-['Cairo']">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  <span className="text-cyan-300">محادثة حية تفاعلية مع جارفيس (تشخيص وبناء البيزنس وتفعيل التجربة)</span>
-                </div>
-                <span className="text-[10px] text-cyan-300 font-mono bg-cyan-950/40 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
-                  AI GROWTH CONSULTANT
-                </span>
-              </div>
-            )}
-
-            {/* CONTEXTUAL QUICK ACTION CHIPS + LIVE APP MINI-PREVIEW (Visitor / Trial Onboarding Only — clean separation from Master Tito) */}
-            {persona === 'visitor' && quickChips.length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-2xl">
-                {quickChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => {
-                      stopAllJarvisAudio();
-                      handleSendLiveCommand(chip);
-                    }}
-                    className="px-3 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/35 text-[11px] font-bold transition shadow-sm"
-                  >
-                    ⚡ {chip}
-                  </button>
-                ))}
               </div>
             )}
 
@@ -3480,8 +3527,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
             {/* SINGLE OBSIDIAN HERO CORE (ALWAYS ON TOP FOR ADMIN; SUB-WINDOWS RENDER CLEANLY UNDERNEATH WITH ZERO OVERLAP) */}
             {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (
-              <div className={`w-full flex flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right ${activeDeckTab === 'obsidian_graph' ? 'flex-1 min-h-0' : 'shrink-0'}`}>
-                <div className={`w-full relative overflow-hidden rounded-3xl ${activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open ? 'flex-1 min-h-[410px] sm:min-h-[440px]' : 'h-[155px] sm:h-[185px] shrink-0'}`}>
+              <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right ${activeDeckTab === 'obsidian_graph' ? 'flex-1 min-h-0' : 'shrink-0'}`}>
+                <div className={`w-full relative overflow-hidden rounded-3xl ${activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open ? 'flex-1 min-h-[410px] sm:min-h-[440px]' : 'h-[155px] sm:h-[220px] shrink-0'}`}>
                   <ObsidianHolographicConstellation
                     compact={activeDeckTab !== 'obsidian_graph'}
                     showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
@@ -3656,12 +3703,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                             setActiveDeckTab('brand_hub');
                           }
                         }}
-                        className="p-2.5 rounded-2xl bg-[#040e24]/90 hover:bg-cyan-500/15 border border-cyan-400/30 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-cyan-500/15 border border-cyan-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-[10px] text-white/60 font-bold truncate">🛒 المتجر / الحجوزات</div>
+                          <div className="text-[10.5px] text-white/70 font-bold">🛒 التطبيق / الحجوزات</div>
                           <div className="text-xs font-black text-cyan-300 truncate">
-                            {currentSelectedBrand?.appTemplate === 'services_booking' ? `${bookingsLen} حجز حي` : `${catalogLen} منتج • ${bookingsLen} طلب`}
+                            {currentSelectedBrand?.appTemplate === 'services_booking' ? `${bookingsLen} حجز حي` : `${catalogLen} عنصر • ${bookingsLen} طلب`}
                           </div>
                         </div>
                         <span className="text-[9.5px] font-black text-cyan-200 bg-cyan-500/15 px-2 py-0.5 rounded-lg shrink-0">إدارة ↗</span>
@@ -3670,10 +3717,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       <button
                         type="button"
                         onClick={() => openRealStudioUnderCore('calendar')}
-                        className="p-2.5 rounded-2xl bg-[#0b0622]/90 hover:bg-purple-500/15 border border-purple-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-purple-500/15 border border-purple-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-[10px] text-white/60 font-bold truncate">🎬 الاستوديو والـ 8 منصات</div>
+                          <div className="text-[10.5px] text-white/70 font-bold">🎬 الاستوديو والمحتوى</div>
                           <div className="text-xs font-black text-purple-300 truncate">{connectedCount}/8 متصل • {scheduledCount} مجدول</div>
                         </div>
                         <span className="text-[9.5px] font-black text-purple-200 bg-purple-500/20 px-2 py-0.5 rounded-lg shrink-0">فتح</span>
@@ -3682,10 +3729,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       <button
                         type="button"
                         onClick={() => openRealAgentUnderCore('crm')}
-                        className="p-2.5 rounded-2xl bg-[#031618]/90 hover:bg-emerald-500/15 border border-emerald-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-emerald-500/15 border border-emerald-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-[10px] text-white/60 font-bold truncate">🤖 الأجنت والواتساب</div>
+                          <div className="text-[10.5px] text-white/70 font-bold">🤖 الأجنت والواتساب</div>
                           <div className={`text-xs font-black truncate ${waOk ? 'text-emerald-300' : 'text-amber-300'}`}>
                             {waOk ? 'متصل وفعّال ✅' : 'جاهز للربط (QR)'}
                           </div>
@@ -3696,7 +3743,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       <button
                         type="button"
                         onClick={() => { window.location.href = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`; }}
-                        className="p-2.5 rounded-2xl bg-[#150e04]/90 hover:bg-amber-500/15 border border-amber-400/35 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-amber-500/15 border border-amber-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div className="text-[10px] text-white/60 font-bold truncate">💎 الحساب والاشتراك</div>
