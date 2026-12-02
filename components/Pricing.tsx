@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Zap, UserCheck, Sparkles, Check, FileText, Volume2, ChevronDown, Gift, ArrowLeft } from 'lucide-react';
 import { playShadowVoice, stopVoice } from '../services/speechService';
+import SpaceCanvas from './SpaceCanvas';
 
 const CapabilitiesGuide = lazy(() => import('./CapabilitiesGuide'));
 const WhitePaper = lazy(() => import('./WhitePaper'));
@@ -145,6 +146,10 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
 
   return (
     <div className="min-h-screen w-full bg-[#020510] text-white overflow-y-auto overflow-x-hidden flex flex-col font-['Cairo'] relative selection:bg-cyan-500/30 pb-14" dir="rtl">
+      <div className="fixed inset-0 pointer-events-none z-0 opacity-90">
+        <SpaceCanvas interactive={false} showEarth={true} cleanAmbient={true} />
+      </div>
+      <div className="fixed inset-0 pointer-events-none z-0 bg-gradient-to-b from-[#020510]/35 via-transparent to-[#020510]/85" />
       <Suspense fallback={null}>
         {showCapabilities && (
           <CapabilitiesGuide onClose={() => setShowCapabilities(false)} onJoin={handleJoinFromGuide} onAffiliate={handleAffiliateFromGuide} />
@@ -155,7 +160,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
         )}
       </Suspense>
 
-      <div className="w-full max-w-6xl mx-auto px-4 pt-6 sm:pt-10 space-y-6">
+      <div className="relative z-10 w-full max-w-6xl mx-auto px-4 pt-6 sm:pt-10 space-y-6">
         {/* Top Back to Jarvis Bar */}
         <div className="flex items-center justify-between gap-2">
           <button

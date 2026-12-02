@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying } from '../services/speechService';
+import { WakeWordEngine, playWakeChime } from '../services/wakeWordService';
 import { JarvisAutonomousAgencyDeck } from './jarvis/JarvisAutonomousAgencyDeck';
 import { ClientOnboardingModal } from './chat/ClientOnboardingModal';
 import { VisitorIntelligenceOnboarding } from './chat/VisitorIntelligenceOnboarding';
@@ -221,29 +222,57 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, []);
   const micRestartTimerRef = useRef<any>(null);
   const startListeningLoopRef = useRef<(isManualTap?: boolean) => void>(() => {});
+  const jarvisWakeEngineRef = useRef<WakeWordEngine | null>(null);
+  const handleSendLiveCommandRef = useRef<(cmd: string) => void>(() => {});
   const clearMicRestartTimer = useCallback(() => {
     if (micRestartTimerRef.current) {
       clearTimeout(micRestartTimerRef.current);
       micRestartTimerRef.current = null;
     }
   }, []);
+  const startWakeStandbySafely = useCallback(() => {
+    if (
+      !isOpenRef.current ||
+      !wakeWordEnabledRef.current ||
+      voicePhaseRef.current === 'thinking' ||
+      voicePhaseRef.current === 'speaking' ||
+      voicePhaseRef.current === 'listening' ||
+      isPlayingVoiceRef.current ||
+      isThinkingRef.current ||
+      isShadowVoicePlaying()
+    ) {
+      return;
+    }
+    try {
+      jarvisWakeEngineRef.current?.start();
+      setVoicePhaseSync('standby_wake');
+    } catch {}
+  }, [setVoicePhaseSync]);
+
   const scheduleMicRestart = useCallback((delayMs: number, manualTap: boolean = false) => {
     clearMicRestartTimer();
     micRestartTimerRef.current = setTimeout(() => {
       micRestartTimerRef.current = null;
       if (
-        isOpenRef.current &&
-        autoLoopEnabledRef.current &&
-        voicePhaseRef.current !== 'thinking' &&
-        voicePhaseRef.current !== 'speaking' &&
-        !isPlayingVoiceRef.current &&
-        !isThinkingRef.current &&
-        !isShadowVoicePlaying()
+        !isOpenRef.current ||
+        !autoLoopEnabledRef.current ||
+        voicePhaseRef.current === 'thinking' ||
+        voicePhaseRef.current === 'speaking' ||
+        isPlayingVoiceRef.current ||
+        isThinkingRef.current ||
+        isShadowVoicePlaying()
       ) {
-        startListeningLoopRef.current(manualTap);
+        return;
+      }
+      if (manualTap) {
+        startListeningLoopRef.current(true);
+      } else if (wakeWordEnabledRef.current) {
+        startWakeStandbySafely();
+      } else {
+        startListeningLoopRef.current(true);
       }
     }, delayMs);
-  }, [clearMicRestartTimer]);
+  }, [clearMicRestartTimer, startWakeStandbySafely]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -282,6 +311,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   const stopListeningForSpeech = useCallback(() => {
     clearMicRestartTimer();
+    try { jarvisWakeEngineRef.current?.stop(); } catch {}
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -300,6 +330,52 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setVoicePhaseSync('idle');
     }
   }, [clearMicRestartTimer, setVoicePhaseSync]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      try { jarvisWakeEngineRef.current?.stop(); } catch {}
+      return;
+    }
+    jarvisWakeEngineRef.current = new WakeWordEngine((heardText?: string) => {
+      if (
+        !isOpenRef.current ||
+        voicePhaseRef.current === 'thinking' ||
+        voicePhaseRef.current === 'speaking' ||
+        isThinkingRef.current ||
+        isPlayingVoiceRef.current ||
+        isShadowVoicePlaying()
+      ) {
+        return;
+      }
+      playWakeChime('wake');
+      autoLoopEnabledRef.current = true;
+      const raw = String(heardText || '').trim();
+      const lower = raw.toLowerCase();
+      const wakePrefixes = ['يا جارفيس', 'يا جارفس', 'يا جارفز', 'جارفيس', 'جارفس', 'جارفز', 'يا ظل', 'الظل', 'يا ضل', 'يا زل', 'يا شادو', 'يا تيتو', 'jarvis', 'shadow', 'tito'];
+      let remainder = raw;
+      for (const wp of wakePrefixes) {
+        const idx = lower.indexOf(wp);
+        if (idx >= 0) {
+          remainder = raw.slice(idx + wp.length).replace(/^[،,:!؟\s]+/, '').trim();
+          break;
+        }
+      }
+      if (remainder.length >= 4 && !/^(نعم|ايه|أيوة|ايوه|الو|ألو)$/.test(remainder)) {
+        clearMicRestartTimer();
+        setVoicePhaseSync('thinking');
+        isThinkingRef.current = true;
+        setIsThinking(true);
+        setTranscript(remainder);
+        handleSendLiveCommandRef.current(remainder);
+      } else {
+        setTimeout(() => startListeningLoopRef.current(true), 120);
+      }
+    });
+    return () => {
+      try { jarvisWakeEngineRef.current?.stop(); } catch {}
+      jarvisWakeEngineRef.current = null;
+    };
+  }, [isOpen, clearMicRestartTimer, setVoicePhaseSync]);
 
   const stopAllJarvisAudio = useCallback(() => {
     clearMicRestartTimer();
@@ -1888,26 +1964,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           setIsListening(false);
           return;
         }
+        try { jarvisWakeEngineRef.current?.stop(); } catch {}
         setIsListening(true);
         setHasMicPermission(true);
-        const isArmedNow = manualDirectListenRef.current || (wakeWordEnabledRef.current && Date.now() < wakeArmedUntilRef.current);
-        setWakeArmed(isArmedNow);
-        const nextPhase: JarvisVoicePhase =
-          manualDirectListenRef.current || !wakeWordEnabledRef.current || isArmedNow
-            ? 'listening'
-            : 'standby_wake';
-        setVoicePhaseSync(nextPhase);
-        setTranscript(
-          manualDirectListenRef.current
-            ? '🎙️ سامعك مباشرة الآن — اتفضل قل أمرك...'
-            : wakeWordEnabledRef.current
-            ? isArmedNow
-              ? '🟢 نعم، سامعك الآن — قل طلبك...'
-              : '👂 المايك جاهز — قل «يا جارفس» أو «يا ظل» متبوعاً بأمرك...'
-            : isMasterAdmin && !adminPreviewVisitor && persona === 'tito'
-            ? 'أنا سامعك يا ماستر.. اتفضل اتكلم'
-            : 'أهلاً بيك في منظومة T2OS — أنا سامعك، اتفضل اتكلم'
-        );
+        setWakeArmed(true);
+        setVoicePhaseSync('listening');
+        setTranscript('🎙️ سامعك الآن — اتكلم براحتك...');
       };
 
       recognition.onresult = (event: any) => {
@@ -1930,8 +1992,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         if (combined && combined.length >= 2) {
           setTranscript(combined);
           if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-          // Longer natural silence pause (2.1s desktop / 2.3s mobile) so user isn't cut off mid-sentence
-          silenceTimerRef.current = setTimeout(commitSpokenCommand, isMobile ? 2300 : 2100);
+          silenceTimerRef.current = setTimeout(() => {
+            playWakeChime('done');
+            commitSpokenCommand();
+          }, isMobile ? 2100 : 1900);
         }
       };
 
@@ -1940,9 +2004,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         console.warn('[Speech Recognition Error]:', code || err);
         setIsListening(false);
         manualDirectListenRef.current = false;
-        if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
-          setVoicePhaseSync('idle');
-        }
+        setWakeArmed(false);
+        setVoicePhaseSync('idle');
         if (code === 'not-allowed' || code === 'service-not-allowed') {
           autoLoopEnabledRef.current = false;
           setHasMicPermission(false);
@@ -1956,22 +2019,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           recognitionRef.current = null;
         }
         const pending = (accumulatedFinalRef.current || transcriptRef.current || '').trim();
-        if (!hasCommitted && pending && !pending.includes('اتفضل اتكلم') && !pending.includes('قل «يا جارفس»') && !pending.includes('سامعك مباشرة') && pending.length > 1) {
+        if (!hasCommitted && pending && !pending.includes('سامعك الآن') && !pending.includes('قل «يا جارفس»') && pending.length > 1) {
           commitSpokenCommand();
-        } else if (
-          !hasCommitted &&
-          isOpenRef.current &&
-          autoLoopEnabledRef.current &&
-          voicePhaseRef.current !== 'thinking' &&
-          voicePhaseRef.current !== 'speaking' &&
-          !isPlayingVoiceRef.current &&
-          !isThinkingRef.current &&
-          !isShadowVoicePlaying()
-        ) {
+        } else if (!hasCommitted) {
+          // One-shot command recording ended with no speech -> return silently to wake standby (if enabled) or idle
+          setWakeArmed(false);
           setVoicePhaseSync('idle');
-          scheduleMicRestart(isMobile ? 650 : 450, false);
-        } else if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
-          setVoicePhaseSync('idle');
+          if (isOpenRef.current && wakeWordEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current && !isShadowVoicePlaying()) {
+            setTimeout(() => startWakeStandbySafely(), 400);
+          }
         }
       };
 
@@ -2015,8 +2071,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setIsPlayingVoice(false);
       isPlayingVoiceRef.current = false;
       setVoicePhaseSync('idle');
-      if (!skipAutoListen && isOpenRef.current && autoLoopEnabledRef.current) {
-        scheduleMicRestart(isMobile ? 1300 : 1000, false);
+      if (!skipAutoListen && isOpenRef.current && wakeWordEnabledRef.current) {
+        // Silently re-arm background WakeWordEngine ("يا ظل / يا جارفس") ONLY after speech fully ends + cooldown
+        setTimeout(() => {
+          startWakeStandbySafely();
+        }, isMobile ? 1200 : 900);
       }
     };
 
@@ -2087,30 +2146,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       'براندك';
 
     let text = '';
-    if (activeP === 'visitor') {
-      if (savedJourney?.generatedBrand?.name) {
-        let liveOrders = 0;
-        let liveWa = 0;
-        try {
-          const tel = await fetch(`/api/telemetry/live?brandId=${encodeURIComponent(savedJourney.generatedBrand.id || savedJourney.generatedBrand.slug)}`).then(r => r.json());
-          if (tel?.ok) {
-            liveOrders = (tel.orders || 0) + (tel.bookings || 0);
-            liveWa = tel.whatsappMessages || 0;
-          }
-        } catch {}
-        const namePart = visitorName ? `يا ${visitorName}` : 'يا فندم';
-        text = `أهلاً بيك ${namePart} مرة تانية في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! براند ${savedJourney.generatedBrand.name} شغال الآن — سجّلنا ${liveOrders} طلب وحجز و${liveWa} رسالة واتساب. تحب نراجع أو نطوّر إيه النهاردة؟`;
-      } else if (visitorName) {
-        text = `أهلاً بيك يا ${visitorName} في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! أنا جارفيس، عقلك التنفيذي الذكي لتشغيل متجرك ومحتواك ومبيعاتك على واتساب 24 ساعة. قولي: عندك نشاط تجاري شغال حالياً ولا بنبدأ فكرة جديدة من الصفر؟`;
-      } else {
-        text = `أهلاً بيك في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! أنا جارفيس، العقل التنفيذي الذكي اللي بيبني ويشغّل مشروعك بالكامل — متجرك وتطبيقك، استوديو المحتوى والإعلانات، ووكيل المبيعات على واتساب 24 ساعة. قولي عشان نبدأ صح: عندك نشاط تجاري قائم ولا بنبدأ فكرة جديدة من الصفر؟`;
-      }
-    } else if (activeP === 'trial') {
-      text = `أهلاً بيك من جديد في أسبوع التجربة المجانية لـ ${activeBrandName} على منظومة T2OS من تيتو ديجيتال! متجرك وهويتك واستوديو المحتوى شغالين فعلياً معاك. تحب نراجع التصميمات الجديدة ولا نفعّل باقتك ونكمل الانطلاق؟`;
-    } else if (activeP === 'client') {
-      text = `أهلاً بيك يا شريك النجاح في كابينة قيادة ${activeBrandName} على منظومة T2OS من تيتو ديجيتال! باقتك المفعّلة شغالة بكامل طاقتها — المتجر، استوديو المحتوى، ووكيل المبيعات على واتساب 24 ساعة. تحب نتابع أو ننفّذ إيه النهاردة؟`;
+    if (activeP === 'tito') {
+      text = 'أهلاً يا تيتو، تحب نعمل إيه؟';
+    } else if (activeP === 'trial' || activeP === 'client') {
+      text = `أهلاً يا ${activeBrandName}، تحب نعمل إيه؟`;
+    } else if (savedJourney?.generatedBrand?.name) {
+      text = `أهلاً يا ${savedJourney.generatedBrand.name}، تحب نعمل إيه؟`;
     } else {
-      text = 'أهلاً يا ماستر تيتو! منظومة T2OS تحت أمرك — الأسطول والاستوديو والأجنت متصلين وجاهزين لأوامرك.';
+      text = visitorName ? `أهلاً يا ${visitorName}، تحب نعمل إيه؟` : 'أهلاً بيك في منظومة T2OS، تحب نعمل إيه؟';
     }
 
     setTranscript(text);
@@ -2604,6 +2647,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       }
     }
   };
+  handleSendLiveCommandRef.current = handleSendLiveCommand;
 
   // Execute Live Autonomous Browser Agent (Puppeteer / Chromium)
   const handleRunExecutiveBrowser = async (scenario: string, customUrl?: string) => {
@@ -2858,7 +2902,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   type="button"
                   onClick={() => {
                     stopAllJarvisAudio();
-                    onClose();
                     const dest = storeUser
                       ? isMasterAdmin
                         ? '/admin'
@@ -2867,7 +2910,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           : '/command-center'
                       : '/auth';
                     if (onNavigateTo) onNavigateTo(dest);
-                    else window.location.assign(dest);
+                    else { onClose(); window.location.assign(dest); }
                   }}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
                 >
@@ -2903,21 +2946,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       onClick={() => {
                         setIsEzZelNavOpen(false);
                         stopAllJarvisAudio();
-                        onClose();
-                        if (onNavigateTo) onNavigateTo('/');
-                        else window.location.assign('/');
+                        if (onNavigateTo) onNavigateTo('/command-center');
+                        else window.location.assign('/command-center');
                       }}
                       className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
                     >
                       <span>🪐 داشبورد الكوكب والنظام</span>
-                      <span className="text-[10px] text-cyan-300 font-mono">/</span>
+                      <span className="text-[10px] text-cyan-300 font-mono">/command-center</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setIsEzZelNavOpen(false);
                         stopAllJarvisAudio();
-                        onClose();
                         if (onNavigateTo) onNavigateTo('/chat');
                         else window.location.assign('/chat');
                       }}
@@ -2931,13 +2972,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       onClick={() => {
                         setIsEzZelNavOpen(false);
                         stopAllJarvisAudio();
-                        onClose();
                         if (onNavigateTo) onNavigateTo('/affiliate');
                         else window.location.assign('/affiliate');
                       }}
                       className="w-full px-3 py-2 rounded-xl hover:bg-amber-500/20 text-xs font-black text-amber-200 flex items-center justify-between cursor-pointer text-right"
                     >
-                      <span>💸 التسويق بالعمولة (Affiliate)</span>
+                      <span>💸 برنامج اعمل فلوس (العمولة)</span>
                       <span className="text-[10px] text-amber-300 font-mono">/affiliate</span>
                     </button>
                     <button
@@ -3057,6 +3097,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               <div className={`w-full ${activeDeckTab !== 'obsidian_graph' && persona !== 'visitor' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
                 <ObsidianHolographicConstellation
                   compact={true}
+                  showSectorFilters={false}
                   isFullscreen={isConstellationFullscreen}
                   onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
                   brands={
@@ -3127,14 +3168,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     wakeArmedUntilRef.current = 0;
                     setWakeArmed(false);
                     if (next) {
+                      autoLoopEnabledRef.current = true;
+                      playWakeChime('wake');
                       if (!isListening && !isThinkingRef.current && !isPlayingVoiceRef.current && !isShadowVoicePlaying()) {
-                        autoLoopEnabledRef.current = true;
-                        scheduleMicRestart(150, false);
-                      } else if (isListening && !manualDirectListenRef.current) {
-                        setVoicePhaseSync('standby_wake');
+                        startWakeStandbySafely();
                       }
-                    } else if (isListening) {
-                      setVoicePhaseSync('listening');
+                    } else {
+                      try { jarvisWakeEngineRef.current?.stop(); } catch {}
+                      if (voicePhaseRef.current === 'standby_wake') {
+                        setVoicePhaseSync('idle');
+                      }
                     }
                     return next;
                   });
@@ -3358,158 +3401,49 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </div>
             ) : (
               <>
-                {/* EXECUTIVE BRAND CEO COCKPIT BANNER (For Trial & Subscribed Clients) */}
+                {/* COMPACT CLIENT / TRIAL STATUS STRIP (NO DUPLICATE PORTAL BUTTONS OR FAKE MOCK VALUES) */}
                 {(persona === 'trial' || persona === 'client') && (
-                  <div className="w-full max-w-xl bg-gradient-to-r from-[#040b22] via-[#041226] to-[#120824] border border-cyan-500/40 rounded-3xl p-3.5 shadow-[0_0_25px_rgba(0,240,255,0.2)] flex flex-col gap-2.5 text-right font-['Cairo'] animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping" />
-                        <div>
-                          <h3 className="text-xs font-black text-white flex items-center gap-1.5">
-                            👔 جارفيس: المدير التنفيذي والسكرتير الذكي لبراند <span className="text-cyan-300">{currentSelectedBrand.name}</span>
-                            {persona === 'trial' && (
-                              <span className="text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full font-mono">
-                                تجربة مجانية (7 أيام نشطة)
-                              </span>
-                            )}
-                          </h3>
-                          <p className="text-[10px] text-white/60">
-                            أدير لك خطة محتوى تيتو ستوديو، وأرد على عملاء الواتساب بصوت بشري، وأستقبل الحجوزات في متجر وتطبيق براندك
-                          </p>
-                        </div>
-                      </div>
+                  <div className="w-full rounded-2xl bg-[#040c22]/90 border border-cyan-500/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-right font-['Cairo']">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="text-xs font-black text-white truncate">
+                        {persona === 'trial'
+                          ? `🚀 تجربة مجانية 7 أيام لبراند: ${currentSelectedBrand.name}`
+                          : `💎 براند مفعّل: ${currentSelectedBrand.name}`}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onNavigateTo) onNavigateTo('/affiliate');
+                          else window.location.assign('/affiliate');
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[10px] font-black cursor-pointer"
+                      >
+                        💸 برنامج اعمل فلوس
+                      </button>
+                      {persona === 'trial' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dest = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`;
+                            if (onNavigateTo) onNavigateTo(dest);
+                            else window.location.assign(dest);
+                          }}
+                          className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-black text-[10px] font-black cursor-pointer"
+                        >
+                          ⚡ تفعيل الاشتراك الدائم
+                        </button>
+                      )}
                       {isMasterAdmin && (
                         <button
                           onClick={() => setPersona('tito')}
-                          className="text-[9.5px] text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 rounded-xl border border-amber-500/30 font-bold shrink-0"
+                          className="text-[10px] text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 rounded-xl border border-amber-500/30 font-bold cursor-pointer"
                         >
                           👑 وضع الماستر تيتو
                         </button>
                       )}
-                    </div>
-
-                    {/* Direct Real-Action Controls for the Client's Brand */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <button
-                        onClick={() => {
-                          setBrandingForm(prev => ({
-                            ...prev,
-                            brandName: currentSelectedBrand.name || prev.brandName,
-                            category: mapBusinessTypeToCategoryOption(currentSelectedBrand.businessType),
-                            phone: currentSelectedBrand.phone || currentSelectedBrand.whatsapp || prev.phone,
-                          }));
-                          setIsBrandingModalOpen(true);
-                        }}
-                        className="py-1.5 px-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold flex items-center justify-center gap-1 transition shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                      >
-                        <Sparkles className="w-3 h-3 text-cyan-400" />
-                        <span>الهوية والسوشيال</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleOpenWhatsAppConnectModal()}
-                        className="py-1.5 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold flex items-center justify-center gap-1 transition"
-                      >
-                        <MessageSquare className="w-3 h-3" />
-                        <span>ربط واتساب البراند</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleOpenMetaConnectModal()}
-                        className="py-1.5 px-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold flex items-center justify-center gap-1 transition"
-                      >
-                        <Share2 className="w-3 h-3" />
-                        <span>ربط فيسبوك وإنستا</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          const targetUrl = resolveBrandWebUrl(currentSelectedBrand);
-                          if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer');
-                        }}
-                        className="py-1.5 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold flex items-center justify-center gap-1 transition"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>فتح متجرك PWA</span>
-                      </button>
-                    </div>
-
-                    {/* 7-Day Trial ROI & Addiction Value Harvest Counter (عداد حصاد التجربة والعائد الفعلي) */}
-                    <div className="p-2.5 rounded-2xl bg-black/65 border border-amber-500/35 flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[10.5px] font-black text-amber-300 flex items-center gap-1.5">
-                          💎 قيمة ما تم تنفيذه لك مجاناً في التجربة:
-                        </span>
-                        <span className="text-[10px] font-mono font-black text-cyan-400 bg-cyan-500/15 px-2 py-0.5 rounded-full border border-cyan-500/30">
-                          قيمة مجانية: 22,500 ج.م
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-1.5 text-center text-[9.5px] font-mono">
-                        <div className="p-1.5 rounded-xl bg-blue-500/10 border border-blue-500/30">
-                          <span className="text-white/50 block text-[8px]">تطبيق ومتجر PWA</span>
-                          <span className="text-blue-300 font-black">15,000 ج.م ✔</span>
-                        </div>
-                        <div className="p-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-                          <span className="text-white/50 block text-[8px]">3 منشورات تجريبية (2 بوست + 1 فيديو)</span>
-                          <span className="text-cyan-300 font-black">فحص Vision QA ✔</span>
-                        </div>
-                        <div className="p-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-                          <span className="text-white/50 block text-[8px]">وكيل واتساب صوتي</span>
-                          <span className="text-cyan-300 font-black">رد في 3 ثوانٍ ✔</span>
-                        </div>
-                        <div className="p-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                          <span className="text-white/50 block text-[8px]">مبيعات وحجوزات</span>
-                          <span className="text-amber-300 font-black">
-                            {(() => {
-                              const n = Math.max(
-                                activeBrandLiveBookings || 0,
-                                isMasterAdmin && !adminPreviewVisitor ? Number(realStats.confirmedBookingsCount || 0) : 0
-                              );
-                              if (n === 0) return 'لا توجد حجوزات بعد';
-                              if (n === 1) return 'حجز واحد مؤكد';
-                              if (n === 2) return 'حجزان مؤكدان';
-                              if (n <= 10) return `${n} حجوزات مؤكدة`;
-                              return `${n} حجزاً مؤكداً`;
-                            })()}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 border-t border-white/10">
-                        <span className="text-[9.5px] text-white/70">
-                          🔥 متجرك، منشوراتك، ووكيل الواتساب يحققون تفاعلاً ومبيعات حية الآن!
-                        </span>
-                        <button
-                          onClick={async () => {
-                            try {
-                              playShadowVoice(`جاري تجهيز رابط الدفع الآمن من Paymob لتفعيل الباقة الدائمة (5,000 ج.م) لبراند ${currentSelectedBrand.name}...`, 'male');
-                              const res = await fetch('/api/payments/paymob/create-checkout', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                  brandId: currentSelectedBrand.id || currentSelectedBrand.slug,
-                                  brandName: currentSelectedBrand.name,
-                                  planId: 'tier_5000',
-                                  amountEgp: 5000
-                                })
-                              });
-                              const data = await res.json();
-                              if (data?.paymentUrl) {
-                                const resolvedPayUrl = new URL(data.paymentUrl, window.location.origin).toString();
-                                window.open(resolvedPayUrl, '_blank', 'noopener,noreferrer');
-                              } else {
-                                toast.error(data?.error || 'تعذر إنشاء جلسة الدفع حالياً، يرجى المحاولة مرة أخرى.');
-                              }
-                            } catch (err: any) {
-                              toast.error(err?.message || 'حدث خطأ أثناء الاتصال ببوابة الدفع.');
-                            }
-                          }}
-                          className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black text-[10px] font-black shadow-lg shadow-amber-500/25 transition shrink-0"
-                        >
-                          ⚡ تفعيل الاشتراك الدائم (5,000 ج.م)
-                        </button>
-                      </div>
                     </div>
                   </div>
                 )}
@@ -3528,6 +3462,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 <div className={`w-full relative overflow-hidden rounded-3xl ${activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open ? 'flex-1 min-h-[410px] sm:min-h-[440px]' : 'h-[155px] sm:h-[185px] shrink-0'}`}>
                   <ObsidianHolographicConstellation
                     compact={activeDeckTab !== 'obsidian_graph'}
+                    showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
                     isFullscreen={isConstellationFullscreen}
                     onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
                     brands={allBrandsList.map((b) => ({
@@ -3761,7 +3696,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       { id: 'obsidian_graph', label: '🔵 التركيز على النواة' },
                       { id: 'brand_hub', label: '🏢 غرفة البراند والـ 8 منصات' },
                       { id: 'catalog', label: '📦 الكتالوج' },
-                      { id: 'studio_calendar', label: '📅 ملخص الخطة' },
+                      ...(isMasterAdmin && !adminPreviewVisitor ? [{ id: 'studio_calendar', label: '📅 ملخص الخطة' }] : []),
                     ].map((tab) => {
                       const isActive = activeDeckTab === tab.id && !studioEmbed?.open && !agentEmbed?.open;
                       return (

@@ -1535,11 +1535,10 @@ test("42) Final touches: Jarvis Home route on /, 4-persona greetings, Tito Digit
   const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
   assert.ok(
     modalSrc.includes("autoGreetedKeyRef") &&
-      modalSrc.includes("أهلاً بيك في منظومة T2OS من تيتو ديجيتال") &&
-      modalSrc.includes("أهلاً بيك من جديد في أسبوع التجربة المجانية") &&
-      modalSrc.includes("أهلاً بيك يا شريك النجاح") &&
-      modalSrc.includes("أهلاً يا ماستر تيتو!"),
-    "JarvisBattleStationModal must support auto-greeting across all 4 personas"
+      modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
+      modalSrc.includes("أهلاً بيك في منظومة T2OS، تحب نعمل إيه؟") &&
+      modalSrc.includes("أهلاً يا ${activeBrandName}، تحب نعمل إيه؟"),
+    "JarvisBattleStationModal must support concise 1-line auto-greeting across all 4 personas"
   );
 
   const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
@@ -2147,6 +2146,70 @@ test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persi
       modalSrc.includes("/affiliate") &&
       modalSrc.includes("key={currentSelectedBrand?.id || currentSelectedBrand?.slug || 'active'}"),
     "JarvisBattleStationModal must poll /channels-status, sync JarvisBrandCommandHub via key, and provide Ez-Zel Planet/Chat/Affiliate launcher"
+  );
+});
+
+test("Test 57: WakeWord chime engine, concise greeting, hidden client sector filters/mocks, direct Ez-Zel nav, cosmic Pricing/Affiliate & promo auto-post", () => {
+  const wakeSrc = fs.readFileSync(path.join(process.cwd(), "services", "wakeWordService.ts"), "utf8");
+  assert.ok(
+    wakeSrc.includes("playWakeChime") && !wakeSrc.includes("startAmbientAnalyzer"),
+    "wakeWordService must include playWakeChime and avoid holding unprompted getUserMedia stream"
+  );
+
+  const constellationSrc = fs.readFileSync(
+    path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    constellationSrc.includes("showSectorFilters"),
+    "ObsidianHolographicConstellation must support showSectorFilters prop"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("WakeWordEngine") &&
+      modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
+      modalSrc.includes("showSectorFilters={false}"),
+    "JarvisBattleStationModal must use WakeWordEngine, concise greeting, and hide sector filters for clients/visitors"
+  );
+  assert.equal(modalSrc.includes("22,500 ج.م"), false, "JarvisBattleStationModal must remove mock 22,500 value box");
+  assert.equal(modalSrc.includes("ربط واتساب البراند"), false, "JarvisBattleStationModal must remove redundant quick banner WhatsApp button");
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("افتح المتصفح التنفيذي") && !brainSrc.includes("احجز|افحص|ادخل|"),
+    "jarvisBrainEngine must not open executive browser on conversational bot check phrases"
+  );
+
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  assert.ok(
+    routesSrc.includes("GuestSafeRoute") &&
+      routesSrc.includes('location.pathname === "/affiliate"') &&
+      routesSrc.includes('location.pathname === "/command-center"'),
+    "AppRoutes must allow Trial/Guest access to /chat, /affiliate, and /command-center without bouncing to /pricing"
+  );
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  assert.ok(pricingSrc.includes("<SpaceCanvas"), "Pricing must mount SpaceCanvas cosmic planets backdrop");
+
+  const affSrc = fs.readFileSync(path.join(process.cwd(), "components", "AffiliateDashboard.tsx"), "utf8");
+  assert.ok(
+    affSrc.includes("<SpaceCanvas") &&
+      affSrc.includes("/api/affiliate/publish-promo-post") &&
+      !affSrc.includes("alert("),
+    "AffiliateDashboard must use SpaceCanvas, inline notices (zero alert()), and promo auto-post publisher"
+  );
+
+  const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  assert.ok(
+    hubRoutesSrc.includes("/api/affiliate/publish-promo-post") && hubRoutesSrc.includes("allowedAfterTrial: true"),
+    "brandHubRoutes must expose POST /api/affiliate/publish-promo-post working after trial expiration"
+  );
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.ok(
+    portalSrc.includes('href="/affiliate"') && portalSrc.includes("برنامج اعمل فلوس"),
+    "ClientPortalView must expose link to Affiliate promo publisher"
   );
 });
 

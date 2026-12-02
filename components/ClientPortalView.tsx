@@ -366,13 +366,21 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                   ? 'انتهت مدة التجربة المجانية (7 أيام) — للاستكمال بنفس التطبيق والوكيل الذكي يرجى التفعيل بدايةً من باقة 5,000 ج.م (50% إعلانات ممولة).'
                   : 'هذا الرابط للمعاينة فقط — لفتح لوحة المتجر بضغطة واحدة أو اعتماد المنشورات افتح الرابط الموثق (?token=...).')}
             </span>
-            <button
-              type="button"
-              onClick={handleTriggerUpgrade5000}
-              className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black hover:bg-amber-300 transition cursor-pointer"
-            >
-              تفعيل باقة 5,000 ج.م أو أعلى الآن
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="/affiliate"
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-black hover:bg-emerald-500/35 transition"
+              >
+                💸 برنامج اعمل فلوس
+              </a>
+              <button
+                type="button"
+                onClick={handleTriggerUpgrade5000}
+                className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black hover:bg-amber-300 transition cursor-pointer"
+              >
+                تفعيل باقة 5,000 ج.م أو أعلى الآن
+              </button>
+            </div>
           </div>
         )}
 
@@ -413,6 +421,12 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-xs font-black flex items-center gap-1.5"
               >
                 <span>🪐 العودة لجارفس وتطبيق الظل</span>
+              </a>
+              <a
+                href="/affiliate"
+                className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-black flex items-center gap-1.5"
+              >
+                <span>💸 برنامج اعمل فلوس</span>
               </a>
             </div>
           </div>

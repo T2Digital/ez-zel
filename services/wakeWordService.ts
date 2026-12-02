@@ -1,132 +1,147 @@
+export function playWakeChime(type: 'wake' | 'done' = 'wake') {
+    try {
+        if (typeof window === 'undefined') return;
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        const now = ctx.currentTime;
+        const notes = type === 'wake' ? [587.33, 880] : [659.25, 440];
+        notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.09 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.09);
+            osc.stop(now + idx * 0.09 + 0.17);
+        });
+        setTimeout(() => {
+            try { ctx.close().catch(() => {}); } catch {}
+        }, 500);
+    } catch {}
+}
+
 export class WakeWordEngine {
     private recognition: any;
     private isListening: boolean = false;
-    private onWakeWordDetected: () => void;
-    private wakeWords = ['يا ظل', 'يا جارفيس', 'جارفيس', 'jarvis', 'يا جارفيز', 'يا شادو', 'ظل', 'shadow', 'يا تيتو', 'تيتو', 'tito'];
-    
-    // Ambient Mode
-    private audioContext: AudioContext | null = null;
-    private analyzer: AnalyserNode | null = null;
-    private microphone: MediaStreamAudioSourceNode | null = null;
-    private ambientFrames: number = 0;
-    private isAmbientEnv: boolean = false;
-    private ambientInterval: any = null;
+    private onWakeWordDetected: (transcript?: string) => void;
+    private restartTimer: any = null;
+    private wakeWords = [
+        'يا ظل', 'الظل', 'يا ضل', 'يا زل', 'زل',
+        'يا جارفيس', 'يا جارفس', 'يا جارفز', 'جارفيس', 'جارفس', 'جارفز', 'جرفس', 'جرفيس', 'جارڤيس', 'جارڤس',
+        'jarvis', 'garvis', 'يا شادو', 'ظل', 'shadow', 'يا تيتو', 'تيتو', 'tito'
+    ];
 
-    constructor(onWakeWordDetected: () => void) {
+    constructor(onWakeWordDetected: (transcript?: string) => void) {
         this.onWakeWordDetected = onWakeWordDetected;
         this.init();
     }
 
     private init() {
-        if (!('webkitSpeechRecognition' in window)) {
+        if (typeof window === 'undefined') return;
+        const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRec) {
             console.warn("Speech recognition not supported in this browser.");
             return;
         }
 
-        // @ts-ignore
-        this.recognition = new webkitSpeechRecognition();
+        this.recognition = new SpeechRec();
         this.recognition.continuous = true;
-        this.recognition.interimResults = false;
+        this.recognition.interimResults = true;
         this.recognition.lang = 'ar-EG';
 
         this.recognition.onresult = (event: any) => {
+            if (!this.isListening) return;
             const lastResultIndex = event.results.length - 1;
-            const transcript = event.results[lastResultIndex][0].transcript.trim().toLowerCase();
-            
-            console.log("Wake Word Engine heard:", transcript);
+            if (lastResultIndex < 0) return;
+            const transcript = String(event.results[lastResultIndex][0]?.transcript || '').trim();
+            if (!transcript) return;
+            const lower = transcript.toLowerCase();
 
             for (const word of this.wakeWords) {
-                if (transcript.includes(word)) {
-                    console.log("WAKE WORD DETECTED:", word);
+                if (lower.includes(word)) {
+                    // Wait slightly if it's a live interim phrase so full inline command is captured cleanly, or fire on final immediately
+                    const isFinal = Boolean(event.results[lastResultIndex]?.isFinal);
+                    if (!isFinal && transcript.split(/\s+/).length <= 3) {
+                        // Immediate wake-up when user says just "يا ظل" / "يا جارفس" without waiting
+                    } else if (!isFinal) {
+                        continue;
+                    }
                     if (typeof window !== 'undefined') {
                         window.dispatchEvent(new CustomEvent('shadow_wake_word_detected', { detail: { word, transcript } }));
                     }
-                    this.stop(); 
-                    this.onWakeWordDetected();
+                    this.stop();
+                    this.onWakeWordDetected(transcript);
                     break;
                 }
             }
         };
 
         this.recognition.onerror = (event: any) => {
-            console.warn("Wake Word Engine Error:", event.error);
-            if (event.error !== 'not-allowed' && this.isListening) {
-                setTimeout(() => this.start(), 1000);
+            const code = String(event?.error || '');
+            if (code === 'not-allowed' || code === 'service-not-allowed') {
+                this.isListening = false;
+                return;
+            }
+            if (this.isListening) {
+                if (this.restartTimer) clearTimeout(this.restartTimer);
+                this.restartTimer = setTimeout(() => {
+                    if (this.isListening) {
+                        try { this.recognition.start(); } catch {}
+                    }
+                }, 700);
             }
         };
 
         this.recognition.onend = () => {
             if (this.isListening) {
-                this.recognition.start();
+                if (this.restartTimer) clearTimeout(this.restartTimer);
+                this.restartTimer = setTimeout(() => {
+                    if (this.isListening) {
+                        try { this.recognition.start(); } catch {}
+                    }
+                }, 250);
             }
         };
     }
 
-    private async startAmbientAnalyzer() {
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            this.audioContext = new AudioContext();
-            this.analyzer = this.audioContext.createAnalyser();
-            this.analyzer.fftSize = 256;
-            this.microphone = this.audioContext.createMediaStreamSource(stream);
-            this.microphone.connect(this.analyzer);
-            
-            const dataArray = new Uint8Array(this.analyzer.frequencyBinCount);
-            
-            this.ambientInterval = setInterval(() => {
-                this.analyzer?.getByteFrequencyData(dataArray);
-                let sum = 0;
-                for(let i=0; i<dataArray.length; i++) {
-                    sum += dataArray[i];
-                }
-                const average = sum / dataArray.length;
-                
-                // If average volume is very high for 10 consecutive ticks (approx 10 seconds),
-                // we assume we are in a crowded/loud place.
-                if (average > 80) {
-                     this.ambientFrames++;
-                } else {
-                     this.ambientFrames = Math.max(0, this.ambientFrames - 1);
-                }
-
-                if (this.ambientFrames > 10 && !this.isAmbientEnv) {
-                    this.isAmbientEnv = true;
-                    console.log("[Ambient Mode] High noise detected. Activating discreet mode.");
-                    // We could dispatch an event here.
-                } else if (this.ambientFrames === 0 && this.isAmbientEnv) {
-                    this.isAmbientEnv = false;
-                    console.log("[Ambient Mode] Environment quieted down.");
-                }
-
-            }, 1000);
-        } catch (e) {
-            console.warn("Ambient analyzer failed to start", e);
-        }
+    public get active(): boolean {
+        return this.isListening;
     }
 
     public start() {
         if (!this.recognition || this.isListening) return;
+        if (this.restartTimer) {
+            clearTimeout(this.restartTimer);
+            this.restartTimer = null;
+        }
         this.isListening = true;
         try {
             this.recognition.start();
-            console.log("Wake Word Engine Started.");
-            
-            // Start ambient checking alongside Wake Word if not already running
-            if (!this.audioContext) {
-                this.startAmbientAnalyzer();
-            }
-            
-        } catch (e) {
-            console.warn("Wake Word Engine start failed:", e);
-        }
+        } catch {}
     }
 
     public stop() {
-        if (!this.recognition || !this.isListening) return;
+        if (this.restartTimer) {
+            clearTimeout(this.restartTimer);
+            this.restartTimer = null;
+        }
+        if (!this.recognition) {
+            this.isListening = false;
+            return;
+        }
         this.isListening = false;
         try {
-            this.recognition.stop();
-            console.log("Wake Word Engine Stopped.");
-        } catch (e) {}
+            this.recognition.abort();
+        } catch {
+            try { this.recognition.stop(); } catch {}
+        }
     }
 }

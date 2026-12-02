@@ -1423,4 +1423,91 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       return res.status(500).json({ ok: false, error: err?.message || "Failed reading channels status" });
     }
   });
+
+  // Affiliate ("برنامج اعمل فلوس") Promo Post Publisher — works for active, trial, and expired-trial brands
+  app.post("/api/affiliate/publish-promo-post", async (req: Request, res: Response) => {
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const brandKey = String(body.brandKey || body.brandId || body.slug || "").trim();
+      const rawRef = String(body.referralCode || "").trim();
+      const cleanRef = (rawRef || "T2OS").replace(/[^a-zA-Z0-9_-]/g, "") || "T2OS";
+      const referralLink = `https://t2os.app/?ref=${encodeURIComponent(cleanRef)}`;
+      const format = body.format === "video" ? "video" : "design";
+      const platformsRaw = Array.isArray(body.platforms) ? body.platforms : ["facebook", "instagram"];
+      const platforms = platformsRaw
+        .map((p: any) => String(p || "").trim().toLowerCase())
+        .filter((p: string) => ["facebook", "instagram", "tiktok", "youtube", "x", "snapchat"].includes(p));
+      const targetPlatforms = platforms.length ? platforms : ["facebook", "instagram"];
+
+      const defaultPromo =
+        format === "video"
+          ? `🎬 شاهد كيف تدير منظومة T2OS متجرك الذكي، موظف الواتساب الصوتي 24/7، والنشر التلقائي على 8 منصات بضغطة واحدة! جرّب 7 أيام مجاناً عبر رابط الإحالة:`
+          : `🚀 امتلك متجرك الذكي + وكيل واتساب صوتي 24/7 + إدارة محتوى على 8 منصات مع منظومة T2OS — ابدأ تجربتك المجانية 7 أيام من هنا:`;
+      const baseCaption = String(body.caption || "").trim() || defaultPromo;
+      const shareText = baseCaption.includes(referralLink)
+        ? baseCaption
+        : `${baseCaption}\n\n🔗 ${referralLink}`;
+
+      let clinicId = "";
+      let resolvedBrandName = "";
+      if (brandKey) {
+        const { brand, tenant } = findBrandAndTenant(brandKey, deps);
+        clinicId = String(brand?.titoStudioClinicId || brand?.id || tenant?.id || brandKey).trim();
+        resolvedBrandName = String(brand?.name || tenant?.name || brandKey).trim();
+      }
+
+      const postId = `aff_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      let scheduledInStudio = false;
+      let studioResult: any = null;
+
+      if (clinicId) {
+        try {
+          studioResult = await titoStudioApi.createContent({
+            clinicId,
+            title: format === "video" ? "فيديو ترويجي — منظومة T2OS (إحالة)" : "تصميم ترويجي — منظومة T2OS (إحالة)",
+            type: format === "video" ? "video" : "image",
+            caption: shareText,
+            status: "scheduled",
+            date: new Date().toISOString().slice(0, 10),
+            scheduledPlatforms: targetPlatforms,
+          });
+          scheduledInStudio = Boolean(studioResult);
+        } catch {
+          scheduledInStudio = false;
+        }
+      }
+
+      const existing = readPersistentJson<any[]>("affiliate_promo_posts.json", []);
+      const record = {
+        id: postId,
+        brandKey: brandKey || null,
+        brandName: resolvedBrandName || null,
+        clinicId: clinicId || null,
+        referralCode: cleanRef,
+        referralLink,
+        format,
+        platforms: targetPlatforms,
+        shareText,
+        scheduledInStudio,
+        createdAt: new Date().toISOString(),
+      };
+      const updated = [record, ...(Array.isArray(existing) ? existing : [])].slice(0, 200);
+      savePersistentJson("t2_affiliate_promo_posts", "affiliate_promo_posts.json", updated);
+
+      const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+      return res.json({
+        ok: true,
+        postId,
+        referralLink,
+        format,
+        platforms: targetPlatforms,
+        scheduledInStudio,
+        shareText,
+        whatsappShareUrl,
+        allowedAfterTrial: true,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed publishing affiliate promo post" });
+    }
+  });
 }

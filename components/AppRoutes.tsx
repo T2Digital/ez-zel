@@ -2,8 +2,67 @@ import React, { useEffect, useRef, Suspense, lazy } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAppStore } from "../services/store";
 import { Loader2, Fingerprint, ShieldCheck, Clock, LogOut, RefreshCw } from "lucide-react";
-import { shadowDB } from "../services/dbService";
+import { shadowDB, UserProfile } from "../services/dbService";
 import { isMasterAdminEmail } from "../services/adminIdentity";
+
+const buildGuestFallbackProfile = (): UserProfile => {
+  let brandName = "شريك T2OS";
+  let brandSlug = "partner";
+  try {
+    const trialRaw = localStorage.getItem("t2_active_trial_brand");
+    if (trialRaw) {
+      const parsed = JSON.parse(trialRaw);
+      if (parsed?.name) brandName = String(parsed.name);
+      if (parsed?.slug || parsed?.id) brandSlug = String(parsed.slug || parsed.id);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const cleanCode = brandSlug.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 6) || "T2OS";
+  const cleanEmailSlug = (brandSlug || "visitor").replace(/[^a-z0-9_-]/gi, "") || "visitor";
+  return {
+    email: `${cleanEmailSlug}@trial.t2os.app`,
+    name: brandName,
+    tier: "lite",
+    status: "active",
+    joinedAt: Date.now(),
+    affiliate: {
+      isMarketer: true,
+      referralCode: `T2-${cleanCode}`,
+      totalEarnings: 0,
+      referralsCount: 0,
+      payoutHistory: [],
+    },
+  };
+};
+
+const GuestSafeRoute: React.FC<{
+  user: UserProfile | null;
+  syncToStore?: boolean;
+  children: (effectiveUser: UserProfile) => React.ReactNode;
+}> = ({ user, syncToStore = false, children }) => {
+  const fallbackRef = useRef<UserProfile | null>(null);
+  if (!fallbackRef.current) {
+    fallbackRef.current = buildGuestFallbackProfile();
+  }
+  const effectiveUser = user || fallbackRef.current;
+
+  useEffect(() => {
+    if (syncToStore && !useAppStore.getState().user) {
+      useAppStore.setState({ user: effectiveUser });
+    }
+  }, [syncToStore, effectiveUser]);
+
+  if (syncToStore && !user) {
+    return (
+      <div className="fixed inset-0 bg-transparent flex flex-col items-center justify-center text-white font-['Cairo']">
+        <Loader2 className="w-10 h-10 text-cyan-400 animate-spin" />
+      </div>
+    );
+  }
+
+  return <>{children(effectiveUser)}</>;
+};
 
 const ChatInterface = lazy(() => import("./ChatInterface"));
 const Pricing = lazy(() => import("./Pricing"));
@@ -107,6 +166,8 @@ export const AppRoutes: React.FC = () => {
       view === "loading" ||
       location.pathname.startsWith("/client/") ||
       location.pathname === "/jarvis" ||
+      location.pathname === "/affiliate" ||
+      location.pathname === "/command-center" ||
       (view === "pricing" && (location.pathname === "/auth" || location.pathname === "/admin" || location.pathname === "/chat"))
     ) {
       return;
@@ -247,26 +308,26 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/command-center"
         element={
-          user ? (
-            isAppLocked ? (
-              <SecurityGate
-                user={user}
-                onUnlock={() => setIsAppLocked(false)}
-                onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
-              />
-            ) : (
-              <CommandCenter
-                user={user}
-                onOpenChat={() => navigateToView("chat")}
-                onOpenAdmin={() => navigateToView("admin")}
-                onOpenWorkspace={() => navigateToView("workspace")}
-                onUpgrade={handleUpgradeRequest}
-                onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
-              />
-            )
-          ) : (
-            <Navigate to="/pricing" replace />
-          )
+          <GuestSafeRoute user={user}>
+            {(effectiveUser) =>
+              isAppLocked ? (
+                <SecurityGate
+                  user={effectiveUser}
+                  onUnlock={() => setIsAppLocked(false)}
+                  onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
+                />
+              ) : (
+                <CommandCenter
+                  user={effectiveUser}
+                  onOpenChat={() => navigateToView("chat")}
+                  onOpenAdmin={() => navigateToView("admin")}
+                  onOpenWorkspace={() => navigateToView("workspace")}
+                  onUpgrade={handleUpgradeRequest}
+                  onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
+                />
+              )
+            }
+          </GuestSafeRoute>
         }
       />
 
@@ -277,23 +338,25 @@ export const AppRoutes: React.FC = () => {
             <div className="fixed inset-0 bg-transparent flex flex-col items-center justify-center text-white font-['Cairo']">
               <Loader2 className="w-12 h-12 text-cyan-400 animate-spin" />
             </div>
-          ) : user ? (
-            isAppLocked ? (
-              <SecurityGate
-                user={user}
-                onUnlock={() => setIsAppLocked(false)}
-                onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
-              />
-            ) : (
-              <div className="fixed inset-0 bg-transparent text-white font-['Cairo'] overflow-hidden">
-                <ChatInterface
-                  onBack={() => navigateToView("dashboard")}
-                  onNavigateTo={handleChatNavigation}
-                />
-              </div>
-            )
           ) : (
-            <Navigate to="/pricing" replace />
+            <GuestSafeRoute user={user} syncToStore={true}>
+              {(effectiveUser) =>
+                isAppLocked ? (
+                  <SecurityGate
+                    user={effectiveUser}
+                    onUnlock={() => setIsAppLocked(false)}
+                    onLogout={isAdminUser ? () => navigateToView("admin") : handleLogout}
+                  />
+                ) : (
+                  <div className="fixed inset-0 bg-transparent text-white font-['Cairo'] overflow-hidden">
+                    <ChatInterface
+                      onBack={() => navigateToView("dashboard")}
+                      onNavigateTo={handleChatNavigation}
+                    />
+                  </div>
+                )
+              }
+            </GuestSafeRoute>
           )
         }
       />
@@ -439,15 +502,15 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/affiliate"
         element={
-          user ? (
-            <AffiliateDashboard
-              user={user}
-              onBack={() => navigateToView("dashboard")}
-              onUpdateUser={setUser}
-            />
-          ) : (
-            <Navigate to="/pricing" replace />
-          )
+          <GuestSafeRoute user={user}>
+            {(effectiveUser) => (
+              <AffiliateDashboard
+                user={effectiveUser}
+                onBack={() => navigateToView("dashboard")}
+                onUpdateUser={setUser}
+              />
+            )}
+          </GuestSafeRoute>
         }
       />
 

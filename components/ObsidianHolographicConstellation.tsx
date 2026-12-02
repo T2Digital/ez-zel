@@ -27,6 +27,7 @@ interface ObsidianHolographicConstellationProps {
   centerCore?: React.ReactNode;
   className?: string;
   compact?: boolean;
+  showSectorFilters?: boolean;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
 }
@@ -41,6 +42,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
   centerCore,
   className = '',
   compact = false,
+  showSectorFilters = true,
   isFullscreen: controlledFullscreen,
   onToggleFullscreen
 }) => {
@@ -896,7 +898,8 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
           </span>
         </div>
 
-        {/* Sector Filters */}
+        {/* Sector Filters (Master Admin Only when enabled) */}
+        {showSectorFilters && (
         <div className="hidden sm:flex items-center gap-1 bg-[#03091e] p-1 rounded-xl border border-white/10 text-[9px] font-bold font-['Cairo']">
           <button
             onClick={() => setActiveFilter('all')}
@@ -941,6 +944,7 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
             خدمات
           </button>
         </div>
+        )}
 
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Auto-Rotation Toggle */}

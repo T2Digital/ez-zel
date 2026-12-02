@@ -3544,7 +3544,7 @@ ${conversationMemoryDirective}`;
   }
 
   const shouldTriggerBrowser =
-    /احجز|افحص|ادخل|شغل البراوزر|دوس على|افتح الموقع|سيلينيوم/i.test(message);
+    /شغل البراوزر|افتح المتصفح التنفيذي|سيلينيوم|تحكم في المتصفح/i.test(message);
 
   const isWav =
     audioBase64 &&
