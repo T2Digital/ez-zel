@@ -2459,6 +2459,36 @@ test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHin
   );
 });
 
+test("Test 63: Ecosystem hardening — Meta Insights in Jarvis, TTS LRU cache, lazy Constellation, and Car Rental bundle splitting", () => {
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  const clientSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioApiClient.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes('"get_meta_analytics"') &&
+      brainSrc.includes("titoStudioApi.getMetaPageInsights") &&
+      routesSrc.includes("/api/brand-hub/:idOrSlug/meta/insights") &&
+      clientSrc.includes("getMetaPageInsights"),
+    "Jarvis & BrandHub must wire live Meta Insights analytics end-to-end"
+  );
+
+  const ttsSrc = fs.readFileSync(path.join(process.cwd(), "routes", "proxyAndSystemRoutes.ts"), "utf8");
+  assert.ok(ttsSrc.includes("ttsResponseCache") && ttsSrc.includes("X-TTS-Cache"), "TTS route must cache synthesized audio in an LRU cache");
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("React.lazy") && modalSrc.includes("ObsidianHolographicConstellation") && modalSrc.includes("React.Suspense"),
+    "JarvisBattleStationModal must lazy-load 3D Constellation to reduce initial mobile JS"
+  );
+
+  const carVite = "D:/master-key-car-rental-template/vite.config.ts";
+  const carApp = "D:/master-key-car-rental-template/src/App.tsx";
+  if (fs.existsSync(carVite) && fs.existsSync(carApp)) {
+    const vSrc = fs.readFileSync(carVite, "utf8");
+    const aSrc = fs.readFileSync(carApp, "utf8");
+    assert.ok(vSrc.includes("manualChunks") && aSrc.includes("React.lazy"), "Car Rental template must split vendor chunks and lazy-load secondary tabs/modals");
+  }
+});
+
 
 
 

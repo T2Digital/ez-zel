@@ -450,7 +450,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
   {
     name: "tito_studio_omnichannel_publish",
     description:
-      "النشر الفوري على جميع المنصات المفعلة (فيسبوك، إنستجرام، تيك توك، يوتيوب شورتس، سناب شات، جوجل بزنس وخرائط جوجل Google Business & Maps، منصة X) أو جلب تحليلات وإحصائيات قنوات يوتيوب الحقيقية (المشتركين، المشاهدات، الفيديوهات) عند السؤال عن قناة يوتيوب (استخدم get_youtube_analytics فوراً)، أو جلب والرد الذكي على تعليقات ميتا وسناب شات وتقييمات خرائط جوجل.",
+      "النشر الفوري على جميع المنصات المفعلة (فيسبوك، إنستجرام، تيك توك، يوتيوب شورتس، سناب شات، جوجل بزنس وخرائط جوجل Google Business & Maps، منصة X) أو جلب تحليلات وإحصائيات قنوات يوتيوب الحقيقية (get_youtube_analytics) أو إحصائيات فيسبوك وإنستجرام الحقيقية (get_meta_analytics: المتابعين، المعجبين، أعلى منشور وتفاعل)، أو جلب والرد الذكي على تعليقات ميتا وسناب شات وتقييمات خرائط جوجل.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -460,6 +460,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
             "publish_tiktok",
             "publish_youtube",
             "get_youtube_analytics",
+            "get_meta_analytics",
             "publish_snapchat",
             "publish_x",
             "publish_google_business",
@@ -1258,15 +1259,22 @@ export async function runJarvisBrainConversation(
         /يوتيوب|youtube|قناة|قنوات|مشترك|مشاهد|فيديو|شورتس|shorts|تحليل|احصائيات|إحصائيات|حصة|سوشيال|منصات/i.test(
           message
         );
+      const wantsMetaDetails =
+        /فيسبوك|فيس\s*بوك|انستجرام|إنستجرام|ميتا|facebook|instagram|meta|صفح|بوست|منشور|تفاعل|متابعين|تحليل|إحصائيات/i.test(
+          message
+        );
 
-      const [connStatus, ytAnalytics]: [any, any] = await Promise.all([
+      const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
         quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 2500, null),
         wantsYoutubeDetails
           ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 3500, null)
           : Promise.resolve(null),
+        wantsMetaDetails
+          ? quickTimeout<any>(titoStudioApi.getMetaPageInsights(studioClinicId), 3500, null)
+          : Promise.resolve(null),
       ]);
 
-      if (connStatus || ytAnalytics) {
+      if (connStatus || ytAnalytics || metaInsights) {
         const accts: Record<string, any> = (connStatus?.accounts as Record<string, any>) || {};
         const ytList: any[] =
           Array.isArray(ytAnalytics?.channels) && ytAnalytics.channels.length > 0
@@ -1307,6 +1315,19 @@ export async function runJarvisBrainConversation(
         if (quota) {
           lines.push(
             `- حصة YouTube اليومية: مستخدم ${quota.usedUnits} / ${quota.dailyLimit} وحدة (متبقي ${quota.remainingUploadsToday} رفعة اليوم من حد ${quota.maxUploadsPerDay}/يوم).`
+          );
+        }
+
+        if (metaInsights?.facebook?.connected) {
+          const fb = metaInsights.facebook;
+          lines.push(
+            `- تحليلات صفحة فيسبوك الحية ("${fb.pageName || accts.metaPageName}"): المعجبين (Fans): ${fb.fans || 0} | المتابعين: ${fb.followers || 0}${fb.topPost ? ` | أعلى بوست: "${fb.topPost.message || fb.topPost.id}" (تفاعل ${fb.topPost.engagement}: ${fb.topPost.likes} إعجاب، ${fb.topPost.comments} تعليق، ${fb.topPost.shares} مشاركة)` : ""}${fb.note ? ` | ملاحظة: ${fb.note}` : ""}`
+          );
+        }
+        if (metaInsights?.instagram?.connected) {
+          const ig = metaInsights.instagram;
+          lines.push(
+            `- تحليلات إنستجرام الحية (@${ig.username || accts.instagramUsername || ig.accountId}): المتابعين: ${ig.followers || 0} | المنشورات: ${ig.mediaCount || 0}${ig.topMedia ? ` | أعلى منشور: "${ig.topMedia.caption || ig.topMedia.id}" (تفاعل ${ig.topMedia.engagement})` : ""}${ig.note ? ` | ملاحظة: ${ig.note}` : ""}`
           );
         }
 
@@ -2672,6 +2693,8 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
               studioClinicId,
               args.channelId || undefined
             );
+          } else if (args.action === "get_meta_analytics") {
+            backendExecutionResult = await titoStudioApi.getMetaPageInsights(studioClinicId);
           } else if (args.action === "publish_snapchat") {
             backendExecutionResult = await titoStudioApi.publishSnapchat({
               clinicId: brandId,

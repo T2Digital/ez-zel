@@ -17,7 +17,11 @@ import { ClientOnboardingModal } from './chat/ClientOnboardingModal';
 import { VisitorIntelligenceOnboarding } from './chat/VisitorIntelligenceOnboarding';
 import { LiveTelemetryNotifier } from './LiveTelemetryNotifier';
 import { FluidLuminescentOrb } from './FluidLuminescentOrb';
-import { ObsidianHolographicConstellation } from './ObsidianHolographicConstellation';
+const ObsidianHolographicConstellation = React.lazy(() =>
+  import('./ObsidianHolographicConstellation').then((m) => ({
+    default: m.ObsidianHolographicConstellation,
+  }))
+);
 import SpaceCanvas from './SpaceCanvas';
 import { JarvisGrowthRadarDeck } from './jarvis/JarvisGrowthRadarDeck';
 import { JarvisUnifiedCatalogModal } from './jarvis/JarvisUnifiedCatalogModal';
@@ -3192,9 +3196,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             </div>
 
             {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
-            {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (
+            {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
               <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} sm:min-h-[230px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
-                <ObsidianHolographicConstellation
+                <React.Suspense fallback={null}>
+                  <ObsidianHolographicConstellation
                   compact={true}
                   showSectorFilters={false}
                   isFullscreen={isConstellationFullscreen}
@@ -3247,6 +3252,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   }
                   className="!bg-transparent !border-cyan-400/20 !shadow-none"
                 />
+                </React.Suspense>
               </div>
             )}
 
@@ -3526,10 +3532,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             )}
 
             {/* SINGLE OBSIDIAN HERO CORE (ALWAYS ON TOP FOR ADMIN; SUB-WINDOWS RENDER CLEANLY UNDERNEATH WITH ZERO OVERLAP) */}
-            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (
+            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
               <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right ${activeDeckTab === 'obsidian_graph' ? 'flex-1 min-h-0' : 'shrink-0'}`}>
                 <div className={`w-full relative overflow-hidden rounded-3xl ${activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open ? 'flex-1 min-h-[410px] sm:min-h-[440px]' : 'h-[155px] sm:h-[220px] shrink-0'}`}>
-                  <ObsidianHolographicConstellation
+                  <React.Suspense fallback={null}>
+                    <ObsidianHolographicConstellation
                     compact={activeDeckTab !== 'obsidian_graph'}
                     showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
                     isFullscreen={isConstellationFullscreen}
@@ -3580,6 +3587,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     }
                     className="!bg-transparent !border-cyan-400/15 !shadow-none"
                   />
+                  </React.Suspense>
                 </div>
 
                 {/* 2026 SPATIAL BRAND HUD INSPECTOR (SLEEK SINGLE FLOATING DOCK — ZERO DUPLICATE POPOVER) */}

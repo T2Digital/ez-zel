@@ -117,6 +117,9 @@ export function registerProxyAndSystemRoutes(
   }
 
   // --- LATEST GOOGLE GEMINI HUMAN TTS ENDPOINT (gemini-3.8-flash-lite-tts / gemini-3.1-flash-tts-preview) ---
+  // 60-entry in-memory LRU cache (6h TTL) so repeated Jarvis phrases serve instantly without hitting Gemini TTS limits
+  const ttsResponseCache = new Map<string, { buffer: Buffer; contentType: string; engine: string; expiresAt: number }>();
+
   app.post(["/api/tts/google", "/api/tts/gemini", "/api/tts/edge-proxy", "/api/tts/edge"], async (req, res) => {
       try {
           const { text, voice } = req.body || {};
@@ -125,6 +128,20 @@ export function registerProxyAndSystemRoutes(
           const geminiVoice = (voice === "female" || String(voice).toLowerCase().includes("kore") || String(voice).toLowerCase().includes("salma"))
               ? "Kore"
               : "Puck";
+          const cacheKey = `${geminiVoice}:${String(text).trim().slice(0, 600)}`;
+          const cached = ttsResponseCache.get(cacheKey);
+          if (cached && cached.expiresAt > Date.now()) {
+              ttsResponseCache.delete(cacheKey);
+              ttsResponseCache.set(cacheKey, cached);
+              res.set({
+                  "Content-Type": cached.contentType,
+                  "Content-Length": cached.buffer.length,
+                  "Cache-Control": "public, max-age=86400",
+                  "X-TTS-Engine": cached.engine,
+                  "X-TTS-Cache": "HIT"
+              });
+              return res.send(cached.buffer);
+          }
 
           const audioBuffer = await Promise.race([
               synthesizeSovereignSpeech(text, geminiVoice),
@@ -135,12 +152,25 @@ export function registerProxyAndSystemRoutes(
 
           const isWav = audioBuffer.toString('ascii', 0, 4) === 'RIFF';
           const contentType = isWav ? "audio/wav" : "audio/mp3";
+          const engine = isWav ? "gemini-2.5-human" : "edge-fallback";
+
+          ttsResponseCache.set(cacheKey, {
+              buffer: audioBuffer,
+              contentType,
+              engine,
+              expiresAt: Date.now() + 6 * 60 * 60 * 1000
+          });
+          if (ttsResponseCache.size > 60) {
+              const oldest = ttsResponseCache.keys().next().value;
+              if (oldest) ttsResponseCache.delete(oldest);
+          }
 
           res.set({
               "Content-Type": contentType,
               "Content-Length": audioBuffer.length,
               "Cache-Control": "public, max-age=86400",
-              "X-TTS-Engine": isWav ? "gemini-2.5-human" : "edge-fallback"
+              "X-TTS-Engine": engine,
+              "X-TTS-Cache": "MISS"
           });
           return res.send(audioBuffer);
       } catch (err: any) {

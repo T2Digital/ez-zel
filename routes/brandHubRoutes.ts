@@ -1369,6 +1369,16 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
     }
   });
 
+  app.get("/api/brand-hub/:idOrSlug/meta/insights", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const data = await titoStudioApi.getMetaPageInsights(clinicId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر جلب إحصائيات فيسبوك وإنستجرام" });
+    }
+  });
+
   app.post("/api/brand-hub/:idOrSlug/youtube/channels/default", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
