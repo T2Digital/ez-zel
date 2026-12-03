@@ -1227,10 +1227,101 @@ export async function runJarvisBrainConversation(
     .filter(Boolean)
     .join("\n");
 
+  let liveSocialAndYouTubeContext = "";
+  const activeBrandKeyForLive = String(resolvedBrand?.id || selectedBrandId || "").trim();
+  if (persona !== "visitor" && activeBrandKeyForLive) {
+    try {
+      const quickTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+        Promise.race([p.catch(() => fallback), new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+
+      let studioClinicId = String(
+        (resolvedBrand as any)?.titoStudioClinicId ||
+          (activeBrandKeyForLive === "tito_media" ? "brand_1779847291377" : activeBrandKeyForLive)
+      ).trim();
+
+      const liveBrandsRes: any = await quickTimeout(titoStudioApi.listBrands(), 2200, null);
+      const liveList = Array.isArray(liveBrandsRes?.brands)
+        ? liveBrandsRes.brands
+        : Array.isArray(liveBrandsRes)
+          ? liveBrandsRes
+          : [];
+      if (liveList.length > 0) {
+        studioClinicId = resolveRealStudioClinicFromList(
+          liveList,
+          activeBrandKeyForLive,
+          mentionedOrSelectedBrand,
+          message
+        ).clinicId;
+      }
+
+      const wantsYoutubeDetails =
+        /يوتيوب|youtube|قناة|قنوات|مشترك|مشاهد|فيديو|شورتس|shorts|تحليل|احصائيات|إحصائيات|حصة|سوشيال|منصات/i.test(
+          message
+        );
+
+      const [connStatus, ytAnalytics]: [any, any] = await Promise.all([
+        quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 2500, null),
+        wantsYoutubeDetails
+          ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 3500, null)
+          : Promise.resolve(null),
+      ]);
+
+      if (connStatus || ytAnalytics) {
+        const accts: Record<string, any> = (connStatus?.accounts as Record<string, any>) || {};
+        const ytList: any[] =
+          Array.isArray(ytAnalytics?.channels) && ytAnalytics.channels.length > 0
+            ? ytAnalytics.channels
+            : Array.isArray(connStatus?.youtubeChannels)
+              ? connStatus.youtubeChannels
+              : [];
+        const quota = ytAnalytics?.quota;
+        const lines: string[] = [
+          `[بيانات القنوات والحسابات الحية الموثقة للبراند النشط الآن (${mentionedOrSelectedBrand?.name || activeBrandKeyForLive}, studioId=${studioClinicId})]:`,
+          `- فيسبوك: ${connStatus?.facebook ? `متصل (${accts.metaPageName || "صفحة مربوطة"})` : "غير متصل"} | إنستجرام: ${connStatus?.instagram ? `متصل (${accts.instagramUsername || accts.metaPageName || "حساب مربوط"})` : "غير متصل"}`,
+          `- سناب شات: ${connStatus?.snapchat ? `متصل (${accts.snapchatDisplayName || "مربوط"})` : "غير متصل"} | تيك توك: ${connStatus?.tiktok ? `متصل (${accts.tiktokAccountName || "مربوط"})` : "غير متصل"} | X: ${connStatus?.x ? `متصل (${accts.xAccountName || "مربوط"})` : "غير متصل"} | جوجل بزنس: ${connStatus?.google_business ? `متصل (${accts.googleBusinessTitle || "مربوط"})` : "غير متصل"}`,
+          `- إجمالي قنوات يوتيوب المربوطة: ${ytList.length}`,
+        ];
+
+        for (const ch of ytList) {
+          const subs = ch.subscribers ?? ch.subscriberCount ?? 0;
+          const views = ch.views ?? ch.viewCount ?? 0;
+          const vids = ch.videos ?? ch.videoCount ?? 0;
+          const topVidStr = ch.topVideo
+            ? ` | أعلى فيديو: "${ch.topVideo.title}" (${ch.topVideo.viewCount} مشاهدة)`
+            : "";
+          const reconnectStr = ch.needsReconnect
+            ? " | ⚠️ التوكن يحتاج إعادة ربط لمرة واحدة لتحديث المشاهدات اللحظية"
+            : "";
+          lines.push(
+            `  • قناة "${ch.channelTitle}" (ID: ${ch.channelId}${ch.customUrl ? `, ${ch.customUrl}` : ""}${ch.googleAccountEmail ? `, Gmail: ${ch.googleAccountEmail}` : ""}) | افتراضية: ${ch.isDefault ? "نعم" : "لا"} | المشتركين: ${subs} | المشاهدات الإجمالية: ${views} | الفيديوهات: ${vids}${ch.avgViewsPerVideo !== undefined ? ` | متوسط/فيديو: ${ch.avgViewsPerVideo}` : ""}${topVidStr}${reconnectStr}`
+          );
+          if (Array.isArray(ch.recentVideos) && ch.recentVideos.length > 0) {
+            const top5 = ch.recentVideos
+              .slice(0, 5)
+              .map((v: any) => `"${v.title}" (${v.viewCount} مشاهدة، ${v.likeCount} إعجاب)`)
+              .join(" ؛ ");
+            lines.push(`    أحدث فيديوهات القناة: ${top5}`);
+          }
+        }
+
+        if (quota) {
+          lines.push(
+            `- حصة YouTube اليومية: مستخدم ${quota.usedUnits} / ${quota.dailyLimit} وحدة (متبقي ${quota.remainingUploadsToday} رفعة اليوم من حد ${quota.maxUploadsPerDay}/يوم).`
+          );
+        }
+
+        lines.push(
+          `قاعدة صارمة: ممنوع منعاً باتاً تخمين أو اختراع أسماء قنوات وهمية مثل "Tito Media Official" أو أي أرقام تقديرية! التزم حرفياً بالأسماء والأرقام الحية أعلاه فقط.`
+        );
+        liveSocialAndYouTubeContext = lines.join("\n");
+      }
+    } catch {}
+  }
+
   const fullSystemInstruction = `${systemPrompt}
 
 [توجيه الذاكرة الشخصية اللحظي]:
-${conversationMemoryDirective}`;
+${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialAndYouTubeContext}` : ""}`;
 
   const structuredContents = [
     ...(hasPriorTurns
@@ -1244,6 +1335,7 @@ ${conversationMemoryDirective}`;
 
   const SOVEREIGN_UNIFIED_TOOLS = new Set([
     "tito_studio_remote_execute",
+    "tito_studio_omnichannel_publish",
     "t2_agent_remote_execute",
     "manage_store_erp",
     ...(persona === "tito" ? ["edit_tenant_repo_code"] : []),

@@ -2441,8 +2441,11 @@ test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHin
 
   const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
   assert.ok(
-    brainSrc.includes('"get_youtube_analytics"') && brainSrc.includes("titoStudioApi.getYouTubeAnalytics"),
-    "jarvisBrainEngine must support real YouTube channel analytics tool calls"
+    brainSrc.includes('"get_youtube_analytics"') &&
+      brainSrc.includes("titoStudioApi.getYouTubeAnalytics") &&
+      brainSrc.includes('"tito_studio_omnichannel_publish"') &&
+      brainSrc.includes("liveSocialAndYouTubeContext"),
+    "jarvisBrainEngine must expose tito_studio_omnichannel_publish in SOVEREIGN_UNIFIED_TOOLS and pre-inject live YouTube/social context"
   );
 
   const panelSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
