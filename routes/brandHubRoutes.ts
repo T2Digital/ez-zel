@@ -1320,11 +1320,14 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
 
       const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
       const returnUrl = String(req.body?.returnUrl || `${publicBase}/client/${encodeURIComponent(brand?.slug || idOrSlug)}`).trim();
+      const loginHint = req.body?.loginHint ? String(req.body.loginHint).trim() : "";
+      const addChannel = req.body?.addChannel ? "1" : "";
       const oauthRes = await titoStudioApi.getOAuthConnectUrl(
         platform as "meta" | "youtube" | "tiktok" | "x" | "snapchat" | "google_business",
         clinicId,
         brandName,
-        returnUrl
+        returnUrl,
+        loginHint || addChannel ? { loginHint: loginHint || undefined, addChannel: addChannel || undefined } : undefined
       );
       return res.json({
         ok: true,
@@ -1336,6 +1339,90 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       });
     } catch (err: any) {
       return res.status(502).json({ ok: false, error: err?.message || "تعذر توليد رابط الربط من تيتو ستوديو" });
+    }
+  });
+
+  // YouTube Multi-Channel Hub Endpoints (manage & broadcast across 10+ Brand Account channels)
+  const resolveClinicId = (idOrSlug: string) => {
+    const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+    return String(brand?.titoStudioClinicId || brand?.id || tenant?.id || idOrSlug).trim();
+  };
+
+  app.get("/api/brand-hub/:idOrSlug/youtube/channels", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const data = await titoStudioApi.getYouTubeChannels(clinicId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر قراءة قنوات يوتيوب" });
+    }
+  });
+
+  app.post("/api/brand-hub/:idOrSlug/youtube/channels/default", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const channelId = String(req.body?.channelId || "").trim();
+      if (!channelId) return res.status(400).json({ ok: false, error: "channelId مطلوب" });
+      const data = await titoStudioApi.setDefaultYouTubeChannel(clinicId, channelId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر تعيين القناة الافتراضية" });
+    }
+  });
+
+  app.delete("/api/brand-hub/:idOrSlug/youtube/channels/:channelId", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const channelId = String(req.params.channelId || "").trim();
+      const data = await titoStudioApi.removeYouTubeChannel(clinicId, channelId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر فصل قناة يوتيوب" });
+    }
+  });
+
+  app.post("/api/brand-hub/:idOrSlug/youtube/channels/refresh", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const channelId = req.body?.channelId ? String(req.body.channelId).trim() : undefined;
+      const data = await titoStudioApi.refreshYouTubeChannels(clinicId, channelId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر تحديث إحصائيات قنوات يوتيوب" });
+    }
+  });
+
+  app.post("/api/brand-hub/:idOrSlug/youtube/publish", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const { videoUrl, title, description, channelId, channelIds, scheduledTime, autoDistributeQuota, privacyStatus } = req.body || {};
+      if (!videoUrl || !title) {
+        return res.status(400).json({ ok: false, error: "رابط الفيديو وعنوان النشر مطلوبان" });
+      }
+      const data = await titoStudioApi.publishYouTube({
+        clinicId,
+        videoUrl: String(videoUrl).trim(),
+        title: String(title).trim(),
+        description: description ? String(description).trim() : undefined,
+        channelId: channelId ? String(channelId).trim() : undefined,
+        channelIds: Array.isArray(channelIds) ? channelIds.map((c: any) => String(c).trim()).filter(Boolean) : undefined,
+        scheduledTime: scheduledTime ? String(scheduledTime).trim() : undefined,
+        autoDistributeQuota: autoDistributeQuota !== false,
+        privacyStatus: privacyStatus === "unlisted" || privacyStatus === "private" ? privacyStatus : "public",
+      });
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر تنفيذ النشر أو الجدولة على يوتيوب" });
+    }
+  });
+
+  app.delete("/api/brand-hub/:idOrSlug/youtube/queue/:jobId", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const jobId = String(req.params.jobId || "").trim();
+      const data = await titoStudioApi.cancelYouTubeQueueJob(jobId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر إلغاء المهمة المجدولة" });
     }
   });
 

@@ -196,6 +196,11 @@ export const titoStudioApi = {
     videoUrl: string;
     title: string;
     description?: string;
+    channelId?: string;
+    channelIds?: string[];
+    scheduledTime?: string;
+    autoDistributeQuota?: boolean;
+    privacyStatus?: "public" | "unlisted" | "private";
   }) => studioRequest("POST", "/api/youtube/publish", payload),
   publishSnapchat: (payload: { clinicId: string; mediaUrl: string; caption?: string; destination?: "story" | "spotlight" }) =>
     studioRequest("POST", "/api/snapchat/publish", payload),
@@ -381,25 +386,50 @@ export const titoStudioApi = {
     platform: "meta" | "youtube" | "tiktok" | "x" | "snapchat" | "google_business",
     clinicId: string,
     clinicName?: string,
-    returnUrl?: string
+    returnUrl?: string,
+    extraParams?: { loginHint?: string; addChannel?: string }
   ) => {
     const routeSegment = platform === "google_business" ? "google-business" : platform;
     return studioRequest("GET", `/api/${routeSegment}/url`, undefined, {
       clinicId,
       clinicName,
       returnUrl,
+      ...(extraParams?.loginHint ? { loginHint: extraParams.loginHint } : {}),
+      ...(extraParams?.addChannel ? { addChannel: extraParams.addChannel } : {}),
     });
   },
+
+  getYouTubeChannels: (clinicId: string) =>
+    studioRequest("GET", "/api/youtube/channels", undefined, { clinicId }),
+
+  setDefaultYouTubeChannel: (clinicId: string, channelId: string) =>
+    studioRequest("POST", "/api/youtube/channels/default", { clinicId, channelId }),
+
+  removeYouTubeChannel: (clinicId: string, channelId: string) =>
+    studioRequest("DELETE", `/api/youtube/channels/${encodeURIComponent(channelId)}`, undefined, { clinicId }),
+
+  refreshYouTubeChannels: (clinicId: string, channelId?: string) =>
+    studioRequest("POST", "/api/youtube/channels/refresh-stats", {
+      clinicId,
+      ...(channelId ? { channelId } : {}),
+    }),
+
+  cancelYouTubeQueueJob: (jobId: string) =>
+    studioRequest("DELETE", `/api/youtube/queue/${encodeURIComponent(jobId)}`),
 
   getBrandConnectionsStatus: async (clinicId: string) => {
     const res: any = await studioRequest("GET", `/api/brands/${encodeURIComponent(clinicId)}`);
     const b = res?.brand || {};
+    const ytChannels = Array.isArray(b.youtubeChannels) ? b.youtubeChannels : [];
+    const defaultYt = ytChannels.find((c: any) => c?.isDefault) || ytChannels[0];
     return {
       ok: true,
       clinicId,
       facebook: Boolean(b.metaToken || b.metaPageId || b.selectedMetaPage?.id),
       instagram: Boolean(b.instagramAccountId || b.selectedMetaPage?.id || b.metaToken),
-      youtube: Boolean(b.youtubeToken || b.youtubeChannelName),
+      youtube: Boolean(b.hasYoutubeToken || b.youtubeToken || b.youtubeChannelName || ytChannels.length > 0),
+      youtubeChannelCount: Number(b.youtubeChannelCount || ytChannels.length || (b.youtubeToken ? 1 : 0)),
+      youtubeChannels: ytChannels,
       tiktok: Boolean(b.tiktokToken || b.tiktokAccountName),
       x: Boolean(b.xToken || b.xAccountName),
       snapchat: Boolean(b.snapchatToken || b.snapchatDisplayName),
@@ -407,7 +437,7 @@ export const titoStudioApi = {
       accounts: {
         metaPageName: b.metaPageName || b.selectedMetaPage?.name || "",
         instagramUsername: b.instagramUsername || "",
-        youtubeChannelName: b.youtubeChannelName || "",
+        youtubeChannelName: b.youtubeChannelName || defaultYt?.channelTitle || "",
         tiktokAccountName: b.tiktokAccountName || "",
         xAccountName: b.xAccountName || "",
         snapchatDisplayName: b.snapchatDisplayName || "",

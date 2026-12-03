@@ -2417,6 +2417,37 @@ test("Test 61: Mobile-First Jarvis Hero Core (zero overlap), portaled z-260 Full
   }
 });
 
+test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHint & quota scheduler", () => {
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  assert.ok(
+    routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/channels") &&
+      routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/channels/default") &&
+      routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/publish") &&
+      routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/queue/:jobId") &&
+      routesSrc.includes("loginHint"),
+    "brandHubRoutes must expose all YouTube Multi-Channel Hub proxies and forward loginHint"
+  );
+
+  const clientSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioApiClient.ts"), "utf8");
+  assert.ok(
+    clientSrc.includes("getYouTubeChannels") &&
+      clientSrc.includes("setDefaultYouTubeChannel") &&
+      clientSrc.includes("removeYouTubeChannel") &&
+      clientSrc.includes("channelIds?: string[]"),
+    "titoStudioApiClient must expose YouTube Multi-Channel CRUD & multi-channel publish helpers"
+  );
+
+  const panelSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
+  assert.ok(
+    panelSrc.includes("YouTube Multi-Channel Hub") &&
+      panelSrc.includes("+ ربط قناة يوتيوب أخرى") &&
+      panelSrc.includes("ytLoginHint") &&
+      panelSrc.includes("ytQuota") &&
+      panelSrc.includes("handleYtPublishOrSchedule"),
+    "BrandChannelsConnectPanel must render Multi-Channel Hub UI with Gmail hint, quota progress, and smart publisher"
+  );
+});
+
 
 
 

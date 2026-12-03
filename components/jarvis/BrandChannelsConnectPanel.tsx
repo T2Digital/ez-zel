@@ -8,6 +8,12 @@ import {
   Smartphone,
   QrCode,
   Share2,
+  Youtube,
+  Plus,
+  Star,
+  Trash2,
+  Send,
+  Clock,
 } from 'lucide-react';
 import { getAdminAuthHeaders } from '../../services/adminIdentity';
 
@@ -53,6 +59,18 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
     message?: string;
   } | null>(null);
   const [feedback, setFeedback] = useState<string>('');
+  const [ytChannels, setYtChannels] = useState<any[]>([]);
+  const [ytQuota, setYtQuota] = useState<any>(null);
+  const [ytQueue, setYtQueue] = useState<any[]>([]);
+  const [ytLoginHint, setYtLoginHint] = useState<string>('');
+  const [ytBusy, setYtBusy] = useState<boolean>(false);
+  const [ytShowPublisher, setYtShowPublisher] = useState<boolean>(false);
+  const [ytPublishVideoUrl, setYtPublishVideoUrl] = useState<string>('');
+  const [ytPublishTitle, setYtPublishTitle] = useState<string>('');
+  const [ytPublishSchedule, setYtPublishSchedule] = useState<string>('');
+  const [ytAutoQuota, setYtAutoQuota] = useState<boolean>(true);
+  const [ytSelectedChannelIds, setYtSelectedChannelIds] = useState<string[]>([]);
+  const [ytPublishing, setYtPublishing] = useState<boolean>(false);
 
   const onStatusUpdatedRef = useRef(onStatusUpdated);
   onStatusUpdatedRef.current = onStatusUpdated;
@@ -63,6 +81,30 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
     if (portalToken) headers['x-portal-token'] = portalToken;
     return headers;
   }, [portalToken]);
+
+  const loadYouTubeHub = useCallback(async () => {
+    if (!brandKey) return;
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/channels`, {
+        credentials: 'include',
+        headers,
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        const list = Array.isArray(data.channels) ? data.channels : [];
+        setYtChannels(list);
+        setYtQuota(data.quota || null);
+        setYtQueue(Array.isArray(data.queue) ? data.queue : []);
+        setYtSelectedChannelIds((prev) => {
+          const valid = prev.filter((id) => list.some((c: any) => c.channelId === id));
+          if (valid.length > 0) return valid;
+          const def = list.find((c: any) => c.isDefault) || list[0];
+          return def?.channelId ? [def.channelId] : [];
+        });
+      }
+    } catch {}
+  }, [brandKey, buildHeaders]);
 
   const loadChannelsStatus = useCallback(async (notifyParent = false) => {
     if (!brandKey) return;
@@ -81,8 +123,9 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
         }
       }
     } catch {}
+    await loadYouTubeHub();
     setLoading(false);
-  }, [brandKey, buildHeaders]);
+  }, [brandKey, buildHeaders, loadYouTubeHub]);
 
   useEffect(() => {
     loadChannelsStatus(false);
@@ -100,7 +143,10 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
     return () => window.removeEventListener('message', onMessage);
   }, [loadChannelsStatus]);
 
-  const handleConnectPlatform = async (oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business') => {
+  const handleConnectPlatform = async (
+    oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business',
+    opts?: { loginHint?: string; addChannel?: boolean }
+  ) => {
     setConnectingPlatform(oauthPlatform);
     setFeedback('');
     try {
@@ -112,6 +158,8 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
         body: JSON.stringify({
           platform: oauthPlatform,
           returnUrl: window.location.href,
+          ...(opts?.loginHint ? { loginHint: opts.loginHint.trim() } : {}),
+          ...(opts?.addChannel ? { addChannel: true } : {}),
         }),
       });
       const d = await res.json().catch(() => null);
@@ -170,6 +218,124 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
   const waConnected = Boolean(status?.whatsapp?.connected);
   const socialMap = status?.social || {};
   const accountsMap = socialMap?.accounts || {};
+
+  const handleSetDefaultYtChannel = async (channelId: string) => {
+    setYtBusy(true);
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/channels/default`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ channelId }),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok) {
+        setFeedback('✅ تم تعيين القناة الافتراضية للنشر المباشر');
+        await loadYouTubeHub();
+      } else {
+        setFeedback(d?.error || 'تعذر تعيين القناة الافتراضية');
+      }
+    } catch {}
+    setYtBusy(false);
+  };
+
+  const handleRemoveYtChannel = async (channelId: string) => {
+    setYtBusy(true);
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(
+        `/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/channels/${encodeURIComponent(channelId)}`,
+        { method: 'DELETE', credentials: 'include', headers }
+      );
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok) {
+        setFeedback('🗑️ تم فصل القناة المختارة مع الحفاظ على باقي القنوات');
+        await loadChannelsStatus(true);
+      } else {
+        setFeedback(d?.error || 'تعذر فصل القناة');
+      }
+    } catch {}
+    setYtBusy(false);
+  };
+
+  const handleRefreshYtStats = async () => {
+    setYtBusy(true);
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/channels/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({}),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok) {
+        setYtChannels(Array.isArray(d.channels) ? d.channels : ytChannels);
+        if (d.quota) setYtQuota(d.quota);
+        if (Array.isArray(d.queue)) setYtQueue(d.queue);
+        setFeedback('🔄 تم تحديث إحصائيات القنوات وحصة النشر اليومية');
+      }
+    } catch {}
+    setYtBusy(false);
+  };
+
+  const handleYtPublishOrSchedule = async () => {
+    if (!ytPublishVideoUrl.trim() || !ytPublishTitle.trim() || ytSelectedChannelIds.length === 0) {
+      setFeedback('⚠️ أدخل رابط الفيديو والعنوان واختر قناة واحدة على الأقل');
+      return;
+    }
+    setYtPublishing(true);
+    setFeedback('');
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/publish`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          videoUrl: ytPublishVideoUrl.trim(),
+          title: ytPublishTitle.trim(),
+          channelIds: ytSelectedChannelIds,
+          scheduledTime: ytPublishSchedule ? new Date(ytPublishSchedule).toISOString() : undefined,
+          autoDistributeQuota: ytAutoQuota,
+        }),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok) {
+        setFeedback(d.message || '✅ تم تنفيذ النشر/الجدولة على القنوات المختارة');
+        setYtPublishVideoUrl('');
+        setYtPublishTitle('');
+        setYtPublishSchedule('');
+        await loadYouTubeHub();
+      } else {
+        setFeedback(d?.error || 'تعذر النشر على قنوات يوتيوب');
+      }
+    } catch (err: any) {
+      setFeedback(err?.message || 'خطأ في إرسال مهمة النشر');
+    } finally {
+      setYtPublishing(false);
+    }
+  };
+
+  const handleCancelYtQueueJob = async (jobId: string) => {
+    setYtBusy(true);
+    try {
+      const headers = await buildHeaders();
+      const res = await fetch(
+        `/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/queue/${encodeURIComponent(jobId)}`,
+        { method: 'DELETE', credentials: 'include', headers }
+      );
+      if (res.ok) {
+        await loadYouTubeHub();
+      }
+    } catch {}
+    setYtBusy(false);
+  };
+
+  const quotaPct = ytQuota?.dailyLimit
+    ? Math.min(100, Math.round(((ytQuota.usedUnits || 0) / ytQuota.dailyLimit) * 100))
+    : 0;
 
   return (
     <div className="space-y-4 font-['Cairo'] text-right" dir="rtl">
@@ -338,6 +504,296 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
             );
           })}
         </div>
+      </div>
+
+      {/* 3. YOUTUBE MULTI-CHANNEL HUB (10+ CHANNELS + SMART QUOTA SCHEDULER) */}
+      <div className="p-4 rounded-2xl bg-[#0b0714]/90 border border-rose-500/35 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Youtube className="w-4 h-4 text-rose-400 shrink-0" />
+            <div>
+              <h4 className="text-xs font-black text-rose-200">
+                مركز قنوات يوتيوب المتعددة (YouTube Multi-Channel Hub)
+              </h4>
+              <p className="text-[10.5px] text-white/60">
+                اربط حتى 10+ قنوات Brand Account من أي حساب Gmail بدون استبدال القنوات السابقة + جدولة ذكية للحصة اليومية
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-rose-500/20 border border-rose-400/35 text-rose-200">
+              {ytChannels.length} قناة متصلة
+            </span>
+            <button
+              type="button"
+              disabled={ytBusy}
+              onClick={handleRefreshYtStats}
+              className="min-h-[36px] px-2.5 rounded-lg bg-white/5 hover:bg-white/15 text-white/80 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              title="تحديث القنوات والحصة"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${ytBusy ? 'animate-spin' : ''}`} />
+              <span>تحديث</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quota Progress Bar */}
+        {ytQuota && (
+          <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 space-y-1.5">
+            <div className="flex items-center justify-between text-[10.5px] text-white/75 flex-wrap gap-1">
+              <span>
+                الحصة اليومية: <b className="text-white">{ytQuota.usedUnits}</b> / {ytQuota.dailyLimit} وحدة
+              </span>
+              <span className="text-emerald-300 font-bold">
+                متبقي {ytQuota.remainingUploadsToday} رفعة اليوم (حد أقصى {ytQuota.maxUploadsPerDay}/يوم)
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  quotaPct >= 85 ? 'bg-amber-400' : 'bg-rose-500'
+                }`}
+                style={{ width: `${quotaPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Second Gmail Quick Hint + Add Another Channel Button */}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            dir="ltr"
+            value={ytLoginHint}
+            onChange={(e) => setYtLoginHint(e.target.value)}
+            placeholder="إيميل Gmail التاني (اختياري لتسهيل تبديل الحساب)"
+            className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white text-right focus:border-rose-400 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={connectingPlatform === 'youtube'}
+            onClick={() => handleConnectPlatform('youtube', { loginHint: ytLoginHint, addChannel: true })}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-500 hover:from-rose-500 hover:to-red-400 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{connectingPlatform === 'youtube' ? 'جاري فتح جوجل...' : '+ ربط قناة يوتيوب أخرى'}</span>
+          </button>
+        </div>
+
+        {/* Connected Channels Grid */}
+        {ytChannels.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {ytChannels.map((ch: any) => (
+              <div
+                key={ch.channelId}
+                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                  ch.isDefault
+                    ? 'bg-rose-500/15 border-rose-400/45'
+                    : 'bg-white/5 border-white/10'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {ch.thumbnailUrl ? (
+                    <img
+                      src={ch.thumbnailUrl}
+                      alt={ch.channelTitle}
+                      className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/30 flex items-center justify-center shrink-0">
+                      <Youtube className="w-4 h-4 text-rose-300" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-white truncate flex items-center gap-1">
+                      <span className="truncate">{ch.channelTitle}</span>
+                      {ch.isDefault && (
+                        <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold shrink-0">
+                          افتراضية
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-white/60 truncate">
+                      {ch.customUrl || ch.channelId}
+                      {ch.subscriberCount ? ` • ${ch.subscriberCount} مشترك` : ''}
+                    </div>
+                    {ch.googleAccountEmail && (
+                      <div className="text-[9.5px] text-cyan-300/90 truncate" dir="ltr">
+                        {ch.googleAccountEmail}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {!ch.isDefault && (
+                    <button
+                      type="button"
+                      disabled={ytBusy}
+                      onClick={() => handleSetDefaultYtChannel(ch.channelId)}
+                      className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 hover:bg-amber-500/20 text-white/70 hover:text-amber-300 flex items-center justify-center cursor-pointer"
+                      title="تعيين كافتراضية"
+                    >
+                      <Star className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={ytBusy}
+                    onClick={() => handleRemoveYtChannel(ch.channelId)}
+                    className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 hover:bg-red-500/25 text-white/70 hover:text-red-300 flex items-center justify-center cursor-pointer"
+                    title="فصل هذه القناة"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-black/30 border border-white/10 text-[11px] text-white/65">
+            اضغط «+ ربط قناة يوتيوب أخرى» واختر حساب Gmail التاني ثم حدد القناة الأولى — وكرر الخطوة لكل قناة من قنواتك العشر ليتم حفظها جميعاً هنا.
+          </div>
+        )}
+
+        {/* Expandable Multi-Channel Publish & Smart Quota Queue */}
+        {ytChannels.length > 0 && (
+          <div className="space-y-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setYtShowPublisher((v) => !v)}
+              className="min-h-[40px] w-full px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-black text-white flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5 text-rose-300" />
+              <span>{ytShowPublisher ? 'إخفاء أداة النشر والجدولة الذكية' : 'نشر / جدولة ذكية على قنواتك المختارة'}</span>
+            </button>
+
+            {ytShowPublisher && (
+              <div className="p-3 rounded-xl bg-black/45 border border-white/15 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] text-white/80 flex-wrap gap-2">
+                  <span className="font-bold">اختر القنوات المستهدفة ({ytSelectedChannelIds.length}/{ytChannels.length}):</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setYtSelectedChannelIds(ytChannels.map((c: any) => c.channelId))}
+                      className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold cursor-pointer"
+                    >
+                      تحديد الكل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setYtSelectedChannelIds([])}
+                      className="px-2 py-1 rounded bg-white/5 hover:bg-white/15 text-[10px] font-bold cursor-pointer"
+                    >
+                      إلغاء الكل
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {ytChannels.map((ch: any) => {
+                    const checked = ytSelectedChannelIds.includes(ch.channelId);
+                    return (
+                      <button
+                        key={ch.channelId}
+                        type="button"
+                        onClick={() =>
+                          setYtSelectedChannelIds((prev) =>
+                            checked ? prev.filter((id) => id !== ch.channelId) : [...prev, ch.channelId]
+                          )
+                        }
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                          checked
+                            ? 'bg-rose-500/25 border-rose-400 text-white'
+                            : 'bg-white/5 border-white/10 text-white/65'
+                        }`}
+                      >
+                        {checked ? '✓ ' : ''}
+                        {ch.channelTitle}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={ytPublishVideoUrl}
+                  onChange={(e) => setYtPublishVideoUrl(e.target.value)}
+                  placeholder="https://... (رابط الفيديو المباشر MP4 أو ملف الصوت/الفيديو)"
+                  className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-black/50 border border-white/15 text-xs text-white text-right focus:border-rose-400 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={ytPublishTitle}
+                  onChange={(e) => setYtPublishTitle(e.target.value)}
+                  placeholder="عنوان الفيديو / الشورتس (#Shorts)"
+                  className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-black/50 border border-white/15 text-xs text-white focus:border-rose-400 focus:outline-none"
+                />
+                <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                  <input
+                    type="datetime-local"
+                    value={ytPublishSchedule}
+                    onChange={(e) => setYtPublishSchedule(e.target.value)}
+                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-black/50 border border-white/15 text-xs text-white focus:border-rose-400 focus:outline-none"
+                  />
+                  <label className="flex items-center gap-1.5 text-[11px] text-white/80 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ytAutoQuota}
+                      onChange={(e) => setYtAutoQuota(e.target.checked)}
+                    />
+                    <span>توزيع تلقائي عند امتلاء الحصة اليومية</span>
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={ytPublishing}
+                  onClick={handleYtPublishOrSchedule}
+                  className="min-h-[40px] w-full px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {ytPublishing
+                      ? 'جاري التنفيذ...'
+                      : ytPublishSchedule
+                        ? `جدولة على ${ytSelectedChannelIds.length} قناة`
+                        : `نشر الآن / جدولة ذكية على ${ytSelectedChannelIds.length} قناة`}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {ytQueue.filter((j: any) => j.status === 'queued' || j.status === 'publishing').length > 0 && (
+              <div className="p-2.5 rounded-xl bg-black/35 border border-white/10 space-y-1.5">
+                <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>طابور النشر التلقائي الذكي ({ytQueue.filter((j: any) => j.status === 'queued' || j.status === 'publishing').length})</span>
+                </div>
+                {ytQueue
+                  .filter((j: any) => j.status === 'queued' || j.status === 'publishing')
+                  .slice(0, 8)
+                  .map((job: any) => (
+                    <div key={job.id} className="flex items-center justify-between gap-2 text-[10.5px] bg-white/5 px-2.5 py-1.5 rounded-lg">
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{job.title} — {job.channelTitle}</div>
+                        <div className="text-white/55 truncate">
+                          موعد التنفيذ: {new Date(job.scheduledFor).toLocaleString('ar-EG')} ({job.status})
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCancelYtQueueJob(job.id)}
+                        className="px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/35 text-red-200 text-[10px] font-bold shrink-0 cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
