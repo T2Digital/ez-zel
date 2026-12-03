@@ -615,11 +615,18 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
                     </div>
                     <div className="text-[10px] text-white/60 truncate">
                       {ch.customUrl || ch.channelId}
-                      {ch.subscriberCount ? ` • ${ch.subscriberCount} مشترك` : ''}
+                      {ch.subscriberCount !== undefined ? ` • ${ch.subscriberCount} مشترك` : ''}
+                      {ch.viewCount !== undefined ? ` • ${ch.viewCount} مشاهدة` : ''}
+                      {ch.videoCount !== undefined ? ` • ${ch.videoCount} فيديو` : ''}
                     </div>
                     {ch.googleAccountEmail && (
                       <div className="text-[9.5px] text-cyan-300/90 truncate" dir="ltr">
                         {ch.googleAccountEmail}
+                      </div>
+                    )}
+                    {!ch.hasToken && !ch.hasRefreshToken && (
+                      <div className="text-[9.5px] font-bold text-amber-300 mt-0.5">
+                        ⚠️ أعد الربط مرة واحدة لحفظ التوكن الدائم
                       </div>
                     )}
                   </div>

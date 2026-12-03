@@ -402,6 +402,12 @@ export const titoStudioApi = {
   getYouTubeChannels: (clinicId: string) =>
     studioRequest("GET", "/api/youtube/channels", undefined, { clinicId }),
 
+  getYouTubeAnalytics: (clinicId: string, channelId?: string) =>
+    studioRequest("GET", "/api/youtube/analytics", undefined, {
+      clinicId,
+      ...(channelId ? { channelId } : {}),
+    }),
+
   setDefaultYouTubeChannel: (clinicId: string, channelId: string) =>
     studioRequest("POST", "/api/youtube/channels/default", { clinicId, channelId }),
 
@@ -420,15 +426,21 @@ export const titoStudioApi = {
   getBrandConnectionsStatus: async (clinicId: string) => {
     const res: any = await studioRequest("GET", `/api/brands/${encodeURIComponent(clinicId)}`);
     const b = res?.brand || {};
-    const ytChannels = Array.isArray(b.youtubeChannels) ? b.youtubeChannels : [];
+    const rawYtChannels = Array.isArray(b.youtubeChannels) ? b.youtubeChannels : [];
+    const realYtChannels = rawYtChannels.filter((c: any) => c?.channelId && c.channelId !== "legacy_primary");
+    const ytChannels = realYtChannels.length > 0 ? realYtChannels : rawYtChannels;
     const defaultYt = ytChannels.find((c: any) => c?.isDefault) || ytChannels[0];
+    const resolvedYtTitle =
+      realYtChannels.length > 0
+        ? (defaultYt?.channelTitle || realYtChannels[0]?.channelTitle || b.youtubeChannelName || "")
+        : (b.youtubeChannelName || defaultYt?.channelTitle || "");
     return {
       ok: true,
       clinicId,
       facebook: Boolean(b.metaToken || b.metaPageId || b.selectedMetaPage?.id),
       instagram: Boolean(b.instagramAccountId || b.selectedMetaPage?.id || b.metaToken),
       youtube: Boolean(b.hasYoutubeToken || b.youtubeToken || b.youtubeChannelName || ytChannels.length > 0),
-      youtubeChannelCount: Number(b.youtubeChannelCount || ytChannels.length || (b.youtubeToken ? 1 : 0)),
+      youtubeChannelCount: Number(ytChannels.length || b.youtubeChannelCount || (b.youtubeToken ? 1 : 0)),
       youtubeChannels: ytChannels,
       tiktok: Boolean(b.tiktokToken || b.tiktokAccountName),
       x: Boolean(b.xToken || b.xAccountName),
@@ -437,7 +449,7 @@ export const titoStudioApi = {
       accounts: {
         metaPageName: b.metaPageName || b.selectedMetaPage?.name || "",
         instagramUsername: b.instagramUsername || "",
-        youtubeChannelName: b.youtubeChannelName || defaultYt?.channelTitle || "",
+        youtubeChannelName: resolvedYtTitle,
         tiktokAccountName: b.tiktokAccountName || "",
         xAccountName: b.xAccountName || "",
         snapchatDisplayName: b.snapchatDisplayName || "",

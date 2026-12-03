@@ -1358,6 +1358,17 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
     }
   });
 
+  app.get("/api/brand-hub/:idOrSlug/youtube/analytics", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
+    try {
+      const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());
+      const channelId = req.query.channelId ? String(req.query.channelId).trim() : undefined;
+      const data = await titoStudioApi.getYouTubeAnalytics(clinicId, channelId);
+      return res.json({ ok: true, ...(data || {}) });
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "تعذر جلب تحليلات قنوات يوتيوب" });
+    }
+  });
+
   app.post("/api/brand-hub/:idOrSlug/youtube/channels/default", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const clinicId = resolveClinicId(String(req.params.idOrSlug || "").trim());

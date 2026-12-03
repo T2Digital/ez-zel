@@ -711,6 +711,15 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
               </>
             )}
             <button
+              type="button"
+              onClick={() => setSection('social')}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+              title="فتح مركز ربط قنوات يوتيوب المتعددة (10+ قنوات) والمنصات"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>قنوات يوتيوب (10+)</span>
+            </button>
+            <button
               onClick={runHealthCheck}
               disabled={checkingHealth}
               className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"

@@ -2421,20 +2421,28 @@ test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHin
   const routesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
   assert.ok(
     routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/channels") &&
+      routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/analytics") &&
       routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/channels/default") &&
       routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/publish") &&
       routesSrc.includes("/api/brand-hub/:idOrSlug/youtube/queue/:jobId") &&
       routesSrc.includes("loginHint"),
-    "brandHubRoutes must expose all YouTube Multi-Channel Hub proxies and forward loginHint"
+    "brandHubRoutes must expose all YouTube Multi-Channel Hub & analytics proxies and forward loginHint"
   );
 
   const clientSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioApiClient.ts"), "utf8");
   assert.ok(
     clientSrc.includes("getYouTubeChannels") &&
+      clientSrc.includes("getYouTubeAnalytics") &&
       clientSrc.includes("setDefaultYouTubeChannel") &&
       clientSrc.includes("removeYouTubeChannel") &&
       clientSrc.includes("channelIds?: string[]"),
-    "titoStudioApiClient must expose YouTube Multi-Channel CRUD & multi-channel publish helpers"
+    "titoStudioApiClient must expose YouTube Multi-Channel CRUD, analytics & multi-channel publish helpers"
+  );
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes('"get_youtube_analytics"') && brainSrc.includes("titoStudioApi.getYouTubeAnalytics"),
+    "jarvisBrainEngine must support real YouTube channel analytics tool calls"
   );
 
   const panelSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");

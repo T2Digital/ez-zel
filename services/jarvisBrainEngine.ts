@@ -450,7 +450,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
   {
     name: "tito_studio_omnichannel_publish",
     description:
-      "النشر الفوري على جميع المنصات المفعلة (فيسبوك، إنستجرام، تيك توك، يوتيوب شورتس، سناب شات، جوجل بزنس وخرائط جوجل Google Business & Maps، منصة X) أو جلب والرد الذكي على تعليقات ميتا وسناب شات وتقييمات خرائط جوجل.",
+      "النشر الفوري على جميع المنصات المفعلة (فيسبوك، إنستجرام، تيك توك، يوتيوب شورتس، سناب شات، جوجل بزنس وخرائط جوجل Google Business & Maps، منصة X) أو جلب تحليلات وإحصائيات قنوات يوتيوب الحقيقية (المشتركين، المشاهدات، الفيديوهات) عند السؤال عن قناة يوتيوب (استخدم get_youtube_analytics فوراً)، أو جلب والرد الذكي على تعليقات ميتا وسناب شات وتقييمات خرائط جوجل.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -459,6 +459,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
           enum: [
             "publish_tiktok",
             "publish_youtube",
+            "get_youtube_analytics",
             "publish_snapchat",
             "publish_x",
             "publish_google_business",
@@ -470,6 +471,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
           ],
         },
         brandNameOrId: { type: Type.STRING },
+        channelId: { type: Type.STRING },
         caption: { type: Type.STRING },
         title: { type: Type.STRING },
         mediaUrl: { type: Type.STRING },
@@ -1527,7 +1529,7 @@ ${conversationMemoryDirective}`;
           if (brandObj?.snapchatToken) p.push("snapchat");
           if (brandObj?.xToken) p.push("x");
           if (isVideo && brandObj?.tiktokToken) p.push("tiktok");
-          if (isVideo && brandObj?.youtubeToken) p.push("youtube");
+          if (isVideo && (brandObj?.hasYoutubeToken || brandObj?.youtubeToken || (brandObj?.youtubeChannels?.length || 0) > 0)) p.push("youtube");
           return p;
         };
 
@@ -2537,20 +2539,47 @@ ${conversationMemoryDirective}`;
 
       case "tito_studio_omnichannel_publish": {
         try {
+          let studioClinicId = String(
+            targetBrand?.titoStudioClinicId || (brandId === "tito_media" ? "brand_1779847291377" : brandId)
+          );
+          try {
+            const liveBrandsRes: any = await titoStudioApi.listBrands();
+            const liveList = Array.isArray(liveBrandsRes?.brands)
+              ? liveBrandsRes.brands
+              : Array.isArray(liveBrandsRes)
+                ? liveBrandsRes
+                : [];
+            if (liveList.length > 0) {
+              studioClinicId = resolveRealStudioClinicFromList(
+                liveList,
+                brandId,
+                targetBrand,
+                message,
+                args.brandNameOrId
+              ).clinicId;
+            }
+          } catch {}
+
           if (args.action === "publish_tiktok") {
             backendExecutionResult = await titoStudioApi.publishTikTok({
-              clinicId: brandId,
+              clinicId: studioClinicId,
               videoUrl: args.mediaUrl || "https://cdn.mybrand.com/media/reel.mp4",
               title: args.title || targetBrand.name,
               caption: args.caption || message,
             });
           } else if (args.action === "publish_youtube") {
             backendExecutionResult = await titoStudioApi.publishYouTube({
-              clinicId: brandId,
+              clinicId: studioClinicId,
+              channelId: args.channelId || undefined,
               videoUrl: args.mediaUrl || "https://cdn.mybrand.com/media/short.mp4",
               title: args.title || targetBrand.name,
               description: args.caption || message,
             });
+          } else if (args.action === "get_youtube_analytics") {
+            backendExecutionResult = await titoStudioApi.getYouTubeAnalytics(
+              studioClinicId,
+              args.channelId || undefined
+            );
           } else if (args.action === "publish_snapchat") {
             backendExecutionResult = await titoStudioApi.publishSnapchat({
               clinicId: brandId,
