@@ -1378,7 +1378,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
 
   const modelCascade = [...ACTIVE_GEMINI_TEXT_MODELS].slice(0, 3);
 
-  const withModelTimeout = <T>(p: Promise<T>, ms = 8000): Promise<T> =>
+  const withModelTimeout = <T>(p: Promise<T>, ms = 14000): Promise<T> =>
     Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`MODEL_TIMEOUT_${ms}ms`)), ms))]);
 
   let chat: any = null;
@@ -1395,7 +1395,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
           tools: [{ functionDeclarations: activeTools }],
           temperature: 0.4,
         },
-      }), 8000);
+      }), 14000);
       if (chat) break;
     } catch (err: any) {
       lastModelError = err?.message || String(err);
@@ -1414,7 +1414,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
             systemInstruction: { parts: [{ text: fullSystemInstruction }] },
             temperature: 0.5,
           },
-        }), 6000);
+        }), 12000);
         if (chat) break;
       } catch (err: any) {
         lastModelError = err?.message || String(err);
@@ -1704,12 +1704,12 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
             try {
               const generated = await withModelTimeout(
                 ai.models.generateContent({
-                  model: modelCascade[0] || "gemini-2.5-flash",
+                  model: modelCascade[0] || "gemini-3.5-flash-lite",
                   contents: `اكتب JSON فقط (بدون Markdown) لمنشور سوشيال احترافي باللهجة المصرية لبراند "${targetBrand.name}" (${targetBrand.businessType || "حلول رقمية وتسويق"}) عن الموضوع التالي: "${dynamicTopic}" (الطلب الأصلي: "${message}").
 المفاتيح المطلوبة: {"hook": "عنوان جذاب قصير من 5-8 كلمات", "caption": "نص منشور تسويقي مقنع من 2-3 سطور بدون أي ذكر لـ 25% عربون، مع دعوة للتواصل على ${targetBrand.phone || "01013372674"}"}.`,
                   config: { responseMimeType: "application/json" },
                 }),
-                8000
+                12000
               );
               if (generated?.text) {
                 const parsed = JSON.parse(String(generated.text).replace(/```json|```/gi, "").trim());

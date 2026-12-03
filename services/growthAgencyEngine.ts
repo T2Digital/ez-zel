@@ -130,6 +130,30 @@ export function validateAndBindBrandContent(brand: any, post: any) {
 }
 
 /**
+ * Normalize Egyptian and Saudi phone numbers to canonical wa.me international digits.
+ * Prevents double '2' (2201...) or missing leading '0' (21...) formatting bugs.
+ */
+export function formatCanonicalWhatsAppNumber(rawPhone: string): string {
+    let digits = String(rawPhone || '').replace(/\D/g, '').replace(/^00/, '');
+    if (/^2201\d{9}$/.test(digits)) {
+        digits = digits.slice(1);
+    } else if (/^201\d{9}$/.test(digits)) {
+        // Already canonical Egypt 201xxxxxxxxx
+    } else if (/^01\d{9}$/.test(digits)) {
+        digits = '2' + digits;
+    } else if (/^1\d{9}$/.test(digits)) {
+        digits = '20' + digits;
+    } else if (/^21\d{9}$/.test(digits)) {
+        digits = '20' + digits.slice(1);
+    } else if (/^05\d{8}$/.test(digits)) {
+        digits = '966' + digits.slice(1);
+    } else if (/^5\d{8}$/.test(digits)) {
+        digits = '966' + digits;
+    }
+    return digits;
+}
+
+/**
  * BRIDGE 2: Autonomous Content Publisher (Meta Graph & TikTok Bridge)
  */
 export async function publishBrandPost(brandId: string, postIndex = 0): Promise<{ success: boolean; post: any; message: string }> {
@@ -164,7 +188,15 @@ export async function publishBrandPost(brandId: string, postIndex = 0): Promise<
     let realMetaPostId: string | undefined = undefined;
     let metaErrorDetail = '';
     const postImageUrl = targetPost.visualUrl || targetPost.imageUrl || targetPost.mediaUrl || brand.logoUrl;
-    const fullCaption = `${targetPost.hook}\n\n${targetPost.caption}\n\n🛒 للتواصل المباشر عبر واتساب:\nhttps://wa.me/2${safePhone.replace(/^0/, '')}`;
+    const cleanHook = String(targetPost.hook || '').trim();
+    const cleanCap = String(targetPost.caption || '').trim();
+    const baseBody = cleanHook && cleanCap.startsWith(cleanHook)
+        ? cleanCap
+        : (cleanHook ? `${cleanHook}\n\n${cleanCap}` : cleanCap);
+    const canonicalWa = formatCanonicalWhatsAppNumber(safePhone);
+    const fullCaption = /wa\.me\//i.test(baseBody) || !canonicalWa
+        ? baseBody
+        : `${baseBody}\n\n🛒 للتواصل المباشر عبر واتساب:\nhttps://wa.me/${canonicalWa}`;
     const clinicId = String(brand.titoStudioClinicId || brand.id || brandId);
 
     // Delegate publishing authoritatively to Tito Studio first

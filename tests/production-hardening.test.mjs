@@ -1782,7 +1782,7 @@ test("47) Wave-3 18/18 Audit Closure: strict Brand Hub matching, tool-level bran
   );
 
   const keyPoolSrc = fs.readFileSync(path.join(process.cwd(), "services", "geminiKeyPool.ts"), "utf8");
-  assert.ok(keyPoolSrc.includes("'gemini-2.5-flash'"), "ACTIVE_GEMINI_TEXT_MODELS must prioritize gemini-2.5-flash over dead 3.5/3.1 models");
+  assert.ok(keyPoolSrc.includes("'gemini-3.5-flash-lite'"), "ACTIVE_GEMINI_TEXT_MODELS must prioritize live-verified gemini-3.5-flash-lite over 404 models");
 
   const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
   assert.ok(
@@ -2487,6 +2487,27 @@ test("Test 63: Ecosystem hardening — Meta Insights in Jarvis, TTS LRU cache, l
     const aSrc = fs.readFileSync(carApp, "utf8");
     assert.ok(vSrc.includes("manualChunks") && aSrc.includes("React.lazy"), "Car Rental template must split vendor chunks and lazy-load secondary tabs/modals");
   }
+});
+
+test("Test 64: Gemini 3.5 flash-lite priority/sanitization & canonical WhatsApp caption formatting", async () => {
+  const { ACTIVE_GEMINI_TEXT_MODELS, sanitizeGeminiTextModel } = await importTs(path.join("services", "geminiKeyPool.ts"));
+  assert.equal(ACTIVE_GEMINI_TEXT_MODELS[0], "gemini-3.5-flash-lite");
+  assert.equal(sanitizeGeminiTextModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
+  assert.equal(sanitizeGeminiTextModel("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
+  assert.equal(sanitizeGeminiTextModel("gemini-2.5-flash-preview-tts"), "gemini-2.5-flash-preview-tts");
+
+  const { formatCanonicalWhatsAppNumber } = await importTs(path.join("services", "growthAgencyEngine.ts"));
+  assert.equal(formatCanonicalWhatsAppNumber("01114474774"), "201114474774");
+  assert.equal(formatCanonicalWhatsAppNumber("201154040041"), "201154040041");
+  assert.equal(formatCanonicalWhatsAppNumber("2201154040041"), "201154040041");
+  assert.equal(formatCanonicalWhatsAppNumber("21114474774"), "201114474774");
+  assert.equal(formatCanonicalWhatsAppNumber("1040111001"), "201040111001");
+
+  const growthSrc = fs.readFileSync(path.join(process.cwd(), "services", "growthAgencyEngine.ts"), "utf8");
+  assert.ok(
+    growthSrc.includes("formatCanonicalWhatsAppNumber") && growthSrc.includes("/wa\\.me\\//i.test(baseBody)"),
+    "growthAgencyEngine must format WhatsApp links canonically and skip duplicate wa.me footers"
+  );
 });
 
 

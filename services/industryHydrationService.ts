@@ -326,7 +326,7 @@ export async function generateIndustryCatalogWithAI(input: {
   try {
     const resp = await Promise.race([
       ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
