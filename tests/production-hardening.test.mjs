@@ -2551,6 +2551,36 @@ test("Test 65: Smart TTS 20m cooldown & Arabic fallback, enriched Ecosystem Heal
   );
 });
 
+test("Test 66: BullMQ worker uses geminiKeyPool split keys & loadGeminiKeysFromEnv splits comma/space-separated keys", async () => {
+  const workerSrc = fs.readFileSync(path.join(process.cwd(), "worker.ts"), "utf8");
+  assert.ok(
+    workerSrc.includes("getNextHealthyGeminiKey") &&
+      workerSrc.includes("loadGeminiKeysFromEnv") &&
+      workerSrc.includes("markGeminiKeyFailure") &&
+      workerSrc.includes("markGeminiKeySuccess"),
+    "worker.ts must use geminiKeyPool rotation rather than raw unsplit process.env.GEMINI_API_KEY"
+  );
+  assert.equal(workerSrc.includes("const taskApiKey = process.env.GEMINI_API_KEY"), false);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  const prevPaid = process.env.GEMINI_PAID_API_KEY;
+  try {
+    process.env.GEMINI_PAID_API_KEY = "PAID_KEY_123456789012345678901";
+    process.env.GEMINI_API_KEY = "KEY_ALPHA_12345678901234567890, KEY_BETA_123456789012345678901 KEY_GAMMA_1234567890123456789";
+    const { loadGeminiKeysFromEnv } = await importTs(path.join("services", "geminiKeyPool.ts"));
+    const loaded = loadGeminiKeysFromEnv();
+    assert.equal(loaded[0], "PAID_KEY_123456789012345678901");
+    assert.ok(loaded.includes("KEY_ALPHA_12345678901234567890"));
+    assert.ok(loaded.includes("KEY_BETA_123456789012345678901"));
+    assert.ok(loaded.includes("KEY_GAMMA_1234567890123456789"));
+  } finally {
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+    if (prevPaid === undefined) delete process.env.GEMINI_PAID_API_KEY;
+    else process.env.GEMINI_PAID_API_KEY = prevPaid;
+  }
+});
+
 
 
 

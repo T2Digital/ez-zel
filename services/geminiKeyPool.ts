@@ -40,6 +40,7 @@ function maskKey(k: string): string {
 
 export function loadGeminiKeysFromEnv(): string[] {
   const rawSources = [
+    process.env.GEMINI_PAID_API_KEY,
     process.env.GEMINI_API_KEYS,
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY_1,
@@ -60,7 +61,7 @@ export function loadGeminiKeysFromEnv(): string[] {
   for (const raw of rawSources) {
     if (!raw) continue;
     const parts = String(raw)
-      .split(/[,;\n\r]+/)
+      .split(/[,;\n\r\s]+/)
       .map((s) => s.replace(/^["']|["']$/g, '').trim())
       .filter(Boolean);
     for (const p of parts) {

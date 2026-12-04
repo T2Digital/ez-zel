@@ -21,6 +21,13 @@ import { fal } from '@fal-ai/client';
 import { shadowDB } from './services/dbService';
 import { WhatsAppClient } from "@kapso/whatsapp-cloud-api";
 import { STUDIO_DELEGATION_QUEUE_NAME, processStudioDelegationJob } from './services/studioDelegationQueue';
+import {
+    ACTIVE_GEMINI_TEXT_MODELS,
+    getNextHealthyGeminiKey,
+    loadGeminiKeysFromEnv,
+    markGeminiKeyFailure,
+    markGeminiKeySuccess,
+} from './services/geminiKeyPool';
 
 dotenv.config();
 
@@ -32,12 +39,12 @@ if (process.env.REDIS_URL && process.env.REDIS_URL.startsWith('redis')) {
     connection = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
 }
 
-// 2. Global State
-let API_KEY = process.env.GEMINI_API_KEY || '';
+// 2. Global State (always pick a single clean split key from geminiKeyPool)
+let API_KEY = getNextHealthyGeminiKey(ACTIVE_GEMINI_TEXT_MODELS[0]) || '';
 let ai: GoogleGenAI;
 try {
     ai = new GoogleGenAI({
-        apiKey: API_KEY.replace(/['"]/g, ''),
+        apiKey: API_KEY,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
     });
 } catch(e) {
@@ -324,16 +331,10 @@ export async function processAgentTask(job: Job) {
     const { prompt, userId, taskId, persona } = job.data;
     console.log(`[WORKER] Received Task ${taskId}: ${prompt} with persona: ${persona || 'default'}`);
     
-    const taskApiKey = process.env.GEMINI_API_KEY || '';
-    const cleanApiKey = taskApiKey ? taskApiKey.replace(/^["']|["']$/g, '').trim() : '';
-    if (!cleanApiKey) {
+    const keys = loadGeminiKeysFromEnv();
+    if (keys.length === 0) {
          throw new Error("GEMINI_API_KEY is not configured on the server");
     }
-    
-    const taskAi = new GoogleGenAI({
-        apiKey: cleanApiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
     
     let isDone = false;
     let finalOutput = "";
@@ -352,33 +353,47 @@ export async function processAgentTask(job: Job) {
         }
         
         try {
-            const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview'];
+            const CANDIDATE_MODELS = [...ACTIVE_GEMINI_TEXT_MODELS];
             let response: any = null;
             let lastErr: any = null;
 
             for (const modelName of CANDIDATE_MODELS) {
-                try {
-                    response = await taskAi.models.generateContent({
-                        model: modelName,
-                        contents: history as any,
-                        config: {
-                            tools: [{ functionDeclarations: tools as any }],
-                            systemInstruction: { parts: [{ text: `أنت الظل (Ez-Zel Digital Shadow)، تمتلك قدرات استثنائية. 
-                            شخصيتك الحالية المكلفة بتنفيذ العمل: ${persona || 'خبير ومساعد ذكي'}. تصرف بناء على هذه الشخصية.
-                            لديك قدرة للوصول لنظامك وتعديله بأداة adk_read_source_code، وللإنترنت وبرمجة النظام. استخدم Sandbox كسجل للاختبار.
-                            قم بالتفكير كخطوات ثم استدع adk_finish بالنهاية سريعا بمجرد إنهاء المهمة ولا تكرر الكلام.` }] },
-                            temperature: 0.6
+                const maxKeyAttempts = Math.min(3, keys.length);
+                for (let kAttempt = 0; kAttempt < maxKeyAttempts; kAttempt++) {
+                    const cleanKey = getNextHealthyGeminiKey(modelName) || keys[kAttempt % keys.length];
+                    if (!cleanKey) continue;
+                    try {
+                        const taskAi = new GoogleGenAI({
+                            apiKey: cleanKey,
+                            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+                        });
+                        response = await taskAi.models.generateContent({
+                            model: modelName,
+                            contents: history as any,
+                            config: {
+                                tools: [{ functionDeclarations: tools as any }],
+                                systemInstruction: { parts: [{ text: `أنت الظل (Ez-Zel Digital Shadow)، تمتلك قدرات استثنائية. 
+                                شخصيتك الحالية المكلفة بتنفيذ العمل: ${persona || 'خبير ومساعد ذكي'}. تصرف بناء على هذه الشخصية.
+                                لديك قدرة للوصول لنظامك وتعديله بأداة adk_read_source_code، وللإنترنت وبرمجة النظام. استخدم Sandbox كسجل للاختبار.
+                                قم بالتفكير كخطوات ثم استدع adk_finish بالنهاية سريعا بمجرد إنهاء المهمة ولا تكرر الكلام.` }] },
+                                temperature: 0.6
+                            }
+                        });
+                        if (response) {
+                            markGeminiKeySuccess(cleanKey, modelName);
+                            break;
                         }
-                    });
-                    if (response) break;
-                } catch (mErr: any) {
-                    lastErr = mErr;
-                    console.warn(`[WORKER] Model ${modelName} failed: ${mErr.message}. Attempting fallback...`);
-                    // If rate-limited (429), backoff briefly before trying next model
-                    if (mErr.status === 429 || mErr.message?.includes('429') || mErr.message?.includes('quota')) {
-                        await new Promise(r => setTimeout(r, 1500));
+                    } catch (mErr: any) {
+                        lastErr = mErr;
+                        markGeminiKeyFailure(cleanKey, mErr, modelName);
+                        console.warn(`[WORKER] Model ${modelName} failed: ${mErr.message}. Attempting fallback...`);
+                        // If rate-limited (429), backoff briefly before trying next key/model
+                        if (mErr.status === 429 || mErr.message?.includes('429') || mErr.message?.includes('quota')) {
+                            await new Promise(r => setTimeout(r, 1500));
+                        }
                     }
                 }
+                if (response) break;
             }
 
             if (!response) {
