@@ -2510,6 +2510,47 @@ test("Test 64: Gemini 3.5 flash-lite priority/sanitization & canonical WhatsApp 
   );
 });
 
+test("Test 65: Smart TTS 20m cooldown & Arabic fallback, enriched Ecosystem Health HUD, and React.lazy modal splits", async () => {
+  const { getGeminiTtsHealthStatus } = await importTs(path.join("services", "edgeSpeechSynthesizer.ts"));
+  const ttsHealth = getGeminiTtsHealthStatus();
+  assert.ok(Array.isArray(ttsHealth.activeCooldowns) && typeof ttsHealth.hasPaidGeminiKey === "boolean");
+
+  const ttsSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
+  assert.ok(
+    ttsSrc.includes("geminiTtsCooldowns") &&
+      ttsSrc.includes("synthesizeWithGoogleTranslateArabicTts") &&
+      ttsSrc.includes("timeout: 4200"),
+    "edgeSpeechSynthesizer must implement 20m quota cooldown, 4.2s+ Edge timeout, and Arabic Tier-3 fallback"
+  );
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("systemResources") &&
+      serverSrc.includes("aiQuota") &&
+      serverSrc.includes("brandTokensSummary") &&
+      serverSrc.includes("getGeminiTtsHealthStatus()"),
+    "/api/system/ecosystem-health must expose systemResources, aiQuota, and brandTokensSummary"
+  );
+
+  const hudSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisDynamicWidgetHUD.tsx"), "utf8");
+  assert.ok(
+    hudSrc.includes("systemResources?.diskUsedPct") &&
+      hudSrc.includes("brandTokensSummary?.brands") &&
+      hudSrc.includes("onOpenBrandChannels"),
+    "JarvisDynamicWidgetHUD must render Disk/RAM/AI quota metrics and per-brand tokens reconnect controls"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const chatSrc = fs.readFileSync(path.join(process.cwd(), "components", "ChatInterface.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("const JarvisAutonomousAgencyDeck = React.lazy") &&
+      modalSrc.includes("const SpaceCanvas = React.lazy") &&
+      chatSrc.includes("const JarvisBattleStationModal = React.lazy") &&
+      chatSrc.includes("const SovereignOSArchitectureHub = React.lazy"),
+    "JarvisBattleStationModal and ChatInterface must lazy-load heavy decks/modals"
+  );
+});
+
 
 
 

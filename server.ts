@@ -3,6 +3,7 @@ import http from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import path from "path";
+import os from "os";
 import fs from "fs";
 import crypto from "crypto";
 import { Queue } from "bullmq";
@@ -25,7 +26,7 @@ async function loadOptionalPuppeteer(): Promise<any | null> {
   }
 }
 import { synthesizeTrack } from "./services/musicSynthesizer";
-import { synthesizeEdgeSpeech, synthesizeSpeechAudio, pcmToWavBuffer } from "./services/edgeSpeechSynthesizer";
+import { synthesizeEdgeSpeech, synthesizeSpeechAudio, pcmToWavBuffer, getGeminiTtsHealthStatus } from "./services/edgeSpeechSynthesizer";
 import { BRAND_VAULT } from "./services/brandVault";
 import { classifyBrandArchetype, getCanonicalAppUrl, buildSpecializedAdminSsoUrl } from "./services/appArchetypeClassifier";
 import { getGeneratedMediaDir } from "./services/mediaStorageService";
@@ -42,7 +43,7 @@ import {
     buildAndSendDailyCeoBrief,
 } from "./services/ecosystemWatchdogService";
 import { startOffServerBackupScheduler } from "./services/offServerBackupService";
-import { getTitoStudioBaseUrl } from "./services/titoStudioApiClient";
+import { getTitoStudioBaseUrl, titoStudioApi } from "./services/titoStudioApiClient";
 import { getT2AgentBaseUrl } from "./services/t2AgentApiClient";
 import {
     createMetaPage,
@@ -536,16 +537,97 @@ async function startServer() {
 
   app.get("/api/system/ecosystem-health", async (_req, res) => {
       try {
-          const report = await runLiveEcosystemHealthProbe(
-              getTitoStudioBaseUrl(),
-              getT2AgentBaseUrl()
-          );
+          const studioBase = getTitoStudioBaseUrl();
+          const agentBase = getT2AgentBaseUrl();
+          const fetchWithTimeout = async (url: string, timeoutMs = 3500) => {
+              const controller = new AbortController();
+              const tid = setTimeout(() => controller.abort(), timeoutMs);
+              try {
+                  const r = await fetch(url, { signal: controller.signal });
+                  if (!r.ok) return null;
+                  return await r.json().catch(() => null);
+              } catch {
+                  return null;
+              } finally {
+                  clearTimeout(tid);
+              }
+          };
+
+          const [report, studioHealth, tokenAuditRes, agentHealth] = await Promise.all([
+              runLiveEcosystemHealthProbe(studioBase, agentBase),
+              fetchWithTimeout(`${studioBase.replace(/\/+$/, "")}/api/health`),
+              titoStudioApi.getTokenAudit().catch(() => null),
+              fetchWithTimeout(`${agentBase.replace(/\/+$/, "")}/api/health`),
+          ]);
+
+          let diskUsedPct: number | null = null;
+          let diskFreeGb: number | null = null;
+          try {
+              const st = (fs as any).statfsSync?.(process.cwd());
+              if (st && st.blocks > 0) {
+                  const totalBytes = st.blocks * st.bsize;
+                  const freeBytes = st.bavail * st.bsize;
+                  diskFreeGb = Number((freeBytes / (1024 ** 3)).toFixed(1));
+                  diskUsedPct = Math.round(((totalBytes - freeBytes) / totalBytes) * 100);
+              }
+          } catch {}
+
+          const mem = process.memoryUsage();
+          const ttsHealth = getGeminiTtsHealthStatus();
+          const studioQuota = studioHealth?.quotaCooldowns || null;
           const stored = loadEcosystemConfig();
+          const auditBrands = Array.isArray((tokenAuditRes as any)?.brands)
+              ? (tokenAuditRes as any).brands.slice(0, 25).map((b: any) => ({
+                    id: b.id,
+                    name: b.name,
+                    hasMetaToken: Boolean(b.hasMetaToken),
+                    hasYoutubeToken: Boolean(b.hasYoutubeToken),
+                    hasTiktokToken: Boolean(b.hasTiktokToken),
+                    needsRotation: Boolean(b.needsRotation),
+                }))
+              : [];
+
           res.json({
               ok: true,
               ...report,
               hasStudioKey: Boolean(stored.titoStudioApiKey || process.env.TITO_STUDIO_API_KEY),
               hasAgentKey: Boolean(stored.t2AgentAdminKey || process.env.T2_AGENT_ADMIN_KEY),
+              systemResources: {
+                  memoryRssMb: Math.round(mem.rss / (1024 * 1024)),
+                  heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+                  hostFreeMemMb: Math.round(os.freemem() / (1024 * 1024)),
+                  hostTotalMemMb: Math.round(os.totalmem() / (1024 * 1024)),
+                  diskUsedPct,
+                  diskFreeGb,
+              },
+              aiQuota: {
+                  hasPaidGeminiKey: Boolean(
+                      ttsHealth.hasPaidGeminiKey ||
+                          studioQuota?.hasPaidGeminiKey ||
+                          (process.env.GEMINI_PAID_API_KEY && process.env.GEMINI_PAID_API_KEY.trim())
+                  ),
+                  tts: ttsHealth,
+                  studio: studioQuota,
+              },
+              studioHealth: studioHealth
+                  ? {
+                        firebaseAdminActive: Boolean(studioHealth.firebaseAdminActive),
+                        memoryRssMb: studioHealth.memoryRssMb ?? null,
+                        tempUploadsStats: studioHealth.tempUploadsStats || null,
+                    }
+                  : null,
+              agentHealth: agentHealth
+                  ? {
+                        brandsCount: agentHealth?.services?.brandsCount ?? null,
+                        uptimeSeconds: agentHealth?.uptimeSeconds ?? null,
+                        memoryRssMb: agentHealth?.memory?.rssMb ?? null,
+                    }
+                  : null,
+              brandTokensSummary: {
+                  totalBrands: Number((tokenAuditRes as any)?.totalBrands || auditBrands.length || 0),
+                  brandsWithTokens: Number((tokenAuditRes as any)?.brandsWithTokens || 0),
+                  brands: auditBrands,
+              },
           });
       } catch (err: any) {
           res.status(500).json({ ok: false, error: err?.message || "Health probe failed" });

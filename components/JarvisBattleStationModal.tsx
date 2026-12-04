@@ -12,9 +12,9 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying } from '../services/speechService';
 import { WakeWordEngine, playWakeChime } from '../services/wakeWordService';
-import { JarvisAutonomousAgencyDeck } from './jarvis/JarvisAutonomousAgencyDeck';
-import { ClientOnboardingModal } from './chat/ClientOnboardingModal';
-import { VisitorIntelligenceOnboarding } from './chat/VisitorIntelligenceOnboarding';
+const JarvisAutonomousAgencyDeck = React.lazy(() => import('./jarvis/JarvisAutonomousAgencyDeck').then(m => ({ default: m.JarvisAutonomousAgencyDeck })));
+const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
+const VisitorIntelligenceOnboarding = React.lazy(() => import('./chat/VisitorIntelligenceOnboarding').then(m => ({ default: m.VisitorIntelligenceOnboarding })));
 import { LiveTelemetryNotifier } from './LiveTelemetryNotifier';
 import { FluidLuminescentOrb } from './FluidLuminescentOrb';
 const ObsidianHolographicConstellation = React.lazy(() =>
@@ -22,16 +22,16 @@ const ObsidianHolographicConstellation = React.lazy(() =>
     default: m.ObsidianHolographicConstellation,
   }))
 );
-import SpaceCanvas from './SpaceCanvas';
-import { JarvisGrowthRadarDeck } from './jarvis/JarvisGrowthRadarDeck';
-import { JarvisUnifiedCatalogModal } from './jarvis/JarvisUnifiedCatalogModal';
+const SpaceCanvas = React.lazy(() => import('./SpaceCanvas'));
+const JarvisGrowthRadarDeck = React.lazy(() => import('./jarvis/JarvisGrowthRadarDeck').then(m => ({ default: m.JarvisGrowthRadarDeck })));
+const JarvisUnifiedCatalogModal = React.lazy(() => import('./jarvis/JarvisUnifiedCatalogModal').then(m => ({ default: m.JarvisUnifiedCatalogModal })));
 import { JarvisMasterVoiceDock } from './jarvis/JarvisMasterVoiceDock';
 import { JarvisContentPostCard } from './jarvis/JarvisContentPostCard';
-import { JarvisStudioCalendarDeck } from './jarvis/JarvisStudioCalendarDeck';
-import { JarvisAgentFleetDeck } from './jarvis/JarvisAgentFleetDeck';
+const JarvisStudioCalendarDeck = React.lazy(() => import('./jarvis/JarvisStudioCalendarDeck').then(m => ({ default: m.JarvisStudioCalendarDeck })));
+const JarvisAgentFleetDeck = React.lazy(() => import('./jarvis/JarvisAgentFleetDeck').then(m => ({ default: m.JarvisAgentFleetDeck })));
 import { JarvisArcReactorCore, JarvisVoicePhase } from './jarvis/JarvisArcReactorCore';
-import { JarvisDynamicWidgetHUD } from './jarvis/JarvisDynamicWidgetHUD';
-import { JarvisConnectionModals } from './jarvis/JarvisConnectionModals';
+const JarvisDynamicWidgetHUD = React.lazy(() => import('./jarvis/JarvisDynamicWidgetHUD').then(m => ({ default: m.JarvisDynamicWidgetHUD })));
+const JarvisConnectionModals = React.lazy(() => import('./jarvis/JarvisConnectionModals').then(m => ({ default: m.JarvisConnectionModals })));
 import { JarvisBrandCommandHub, resolveBrandWebUrl } from './jarvis/JarvisBrandCommandHub';
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
@@ -2778,7 +2778,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     <div className={`fixed inset-0 z-[9995] flex items-center justify-center font-['Cairo'] transition-all duration-300 ${
       isFullscreen ? 'p-0 bg-[#020510]' : 'p-2 sm:p-4 bg-[#020510]/95 backdrop-blur-md'
     }`} dir="rtl">
-      
+      <React.Suspense fallback={null}>
       {/* Opaque outer shield over ChatInterface + internal SpaceCanvas Earth/Moon/Planets backdrop */}
       <div className={`relative mx-auto w-full bg-[#020614]/45 border border-cyan-500/40 shadow-[0_0_60px_rgba(0,240,255,0.2)] flex flex-col overflow-hidden transition-all duration-300 ${
         isFullscreen ? 'h-[100dvh] rounded-none border-0' : 'max-w-6xl h-[92dvh] rounded-[28px]'
@@ -2955,7 +2955,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-emerald-500/15 text-emerald-300 border border-white/10 hover:border-emerald-400/40 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
                 >
                   <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  <span>رادار الربط</span>
+                  <span>صحة المنظومة</span>
                 </button>
 
                 <button
@@ -3528,6 +3528,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 widget={activeDynamicWidget}
                 onClose={() => setActiveDynamicWidget(null)}
                 onOpenCalendar={(bId) => { setActiveDynamicWidget(null); handleSelectBrand(bId); setActiveDeckTab('studio_calendar'); }}
+                onOpenBrandChannels={(bId) => { setActiveDynamicWidget(null); if (bId) handleSelectBrand(bId); setActiveDeckTab('brand_hub'); }}
               />
             )}
 
@@ -5093,6 +5094,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         </div>
       )}
 
+      </React.Suspense>
     </div>
   );
 };

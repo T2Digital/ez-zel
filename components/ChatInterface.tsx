@@ -33,10 +33,10 @@ import { useChatStore } from '../services/chatStore';
 const AutonomousManager = React.lazy(() => import('./AutonomousManager').then(m => ({ default: m.AutonomousManager })));
 const LocalDeepDive = React.lazy(() => import('./LocalDeepDive').then(m => ({ default: m.LocalDeepDive })));
 const ShadowMeshSync = React.lazy(() => import('./ShadowMeshSync').then(m => ({ default: m.ShadowMeshSync })));
-import { SovereignOSArchitectureHub } from './SovereignOSArchitectureHub';
-import { HumanVoiceToneModal } from './chat/HumanVoiceToneModal';
-import { JarvisBattleStationModal } from './JarvisBattleStationModal';
-import { ClientOnboardingModal } from './chat/ClientOnboardingModal';
+const SovereignOSArchitectureHub = React.lazy(() => import('./SovereignOSArchitectureHub').then(m => ({ default: m.SovereignOSArchitectureHub })));
+const HumanVoiceToneModal = React.lazy(() => import('./chat/HumanVoiceToneModal').then(m => ({ default: m.HumanVoiceToneModal })));
+const JarvisBattleStationModal = React.lazy(() => import('./JarvisBattleStationModal').then(m => ({ default: m.JarvisBattleStationModal })));
+const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
 import { resolveVoicePersona } from '../services/voicePersonaService';
 
 interface Props {

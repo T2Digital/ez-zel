@@ -17,6 +17,29 @@ export interface SynthesizeOptions {
 }
 
 const CACHE_DIR = path.join(process.cwd(), 'data', 'tts_cache');
+const geminiTtsCooldowns = new Map<string, { until: number; reason: string }>();
+
+export function getGeminiTtsHealthStatus() {
+    const now = Date.now();
+    const activeCooldowns: Array<{ target: string; model: string; remainingMinutes: number; reason: string }> = [];
+    for (const [k, v] of geminiTtsCooldowns.entries()) {
+        if (v.until <= now) {
+            geminiTtsCooldowns.delete(k);
+            continue;
+        }
+        const [model, target] = k.split('::');
+        activeCooldowns.push({
+            target,
+            model,
+            remainingMinutes: Math.max(1, Math.ceil((v.until - now) / 60000)),
+            reason: v.reason,
+        });
+    }
+    return {
+        activeCooldowns,
+        hasPaidGeminiKey: Boolean(process.env.GEMINI_PAID_API_KEY && process.env.GEMINI_PAID_API_KEY.trim()),
+    };
+}
 
 function ensureCacheDir() {
     if (!fs.existsSync(CACHE_DIR)) {
@@ -46,7 +69,9 @@ export function pcmToWavBuffer(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
 }
 
 function collectAllGeminiKeys(): string[] {
+    const paidKey = String(process.env.GEMINI_PAID_API_KEY || '').trim();
     const rawSources: (string | undefined)[] = [
+        paidKey || undefined,
         process.env.GEMINI_API_KEY,
         process.env.GEMINI_API_KEYS,
         process.env.VITE_GEMINI_API_KEY
@@ -63,7 +88,7 @@ function collectAllGeminiKeys(): string[] {
         try {
             if (fs.existsSync(p)) {
                 const content = fs.readFileSync(p, 'utf8');
-                const matches = content.match(/(?:GEMINI_API_KEY|VITE_GEMINI_API_KEY)\s*=\s*([^\r\n]+)/g);
+                const matches = content.match(/(?:GEMINI_PAID_API_KEY|GEMINI_API_KEY|VITE_GEMINI_API_KEY)\s*=\s*([^\r\n]+)/g);
                 if (matches) {
                     for (const m of matches) {
                         const val = m.split('=')[1]?.trim();
@@ -74,7 +99,11 @@ function collectAllGeminiKeys(): string[] {
         } catch {}
     }
 
-    const keys: string[] = [...loadGeminiKeysFromEnv()];
+    const keys: string[] = [];
+    if (paidKey && paidKey.length > 20) keys.push(paidKey);
+    for (const k of loadGeminiKeysFromEnv()) {
+        if (k && !keys.includes(k)) keys.push(k);
+    }
     for (const raw of rawSources) {
         if (!raw) continue;
         const parts = raw
@@ -139,11 +168,11 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
         const tts = new EdgeTTS({
             voice: edgeVoice,
             outputFormat: outputFormat || 'audio-24khz-48kbitrate-mono-mp3',
-            timeout: 1500
+            timeout: 4200
         });
         await Promise.race([
             tts.ttsPromise(cleanText, tmpMp3Path),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('EDGE_TTS_TIMEOUT')), 1600))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('EDGE_TTS_TIMEOUT')), 4500))
         ]);
         if (fs.existsSync(tmpMp3Path)) {
             const buf = fs.readFileSync(tmpMp3Path);
@@ -162,7 +191,7 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
         const universalTts = new UniversalEdgeTTS(cleanText, edgeVoice);
         const result: any = await Promise.race([
             universalTts.synthesize(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('UNIVERSAL_EDGE_TTS_TIMEOUT')), 1600))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('UNIVERSAL_EDGE_TTS_TIMEOUT')), 4500))
         ]);
         if (result?.audio) {
             const arrBuf = await result.audio.arrayBuffer();
@@ -177,6 +206,47 @@ async function synthesizeWithNodeEdgeTts(cleanText: string, isFemale: boolean, o
     }
 
     throw new Error('Node Edge TTS synthesis failed');
+}
+
+async function synthesizeWithGoogleTranslateArabicTts(cleanText: string): Promise<Buffer> {
+    const words = cleanText.split(/\s+/).filter(Boolean);
+    const chunks: string[] = [];
+    let current = '';
+    for (const w of words) {
+        if ((current + ' ' + w).trim().length > 180) {
+            if (current) chunks.push(current.trim());
+            current = w;
+            if (chunks.length >= 4) break;
+        } else {
+            current = (current + ' ' + w).trim();
+        }
+    }
+    if (current && chunks.length < 4) chunks.push(current.trim());
+
+    const buffers: Buffer[] = [];
+    for (const chunk of chunks) {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 4500);
+        try {
+            const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${encodeURIComponent(chunk)}`;
+            const resp = await fetch(url, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+                signal: controller.signal,
+            });
+            if (resp.ok) {
+                const buf = Buffer.from(await resp.arrayBuffer());
+                if (buf.length > 200) buffers.push(buf);
+            }
+        } finally {
+            clearTimeout(tid);
+        }
+    }
+    if (buffers.length === 0) {
+        throw new Error('Google Translate Arabic TTS fallback produced empty audio');
+    }
+    const merged = Buffer.concat(buffers);
+    console.log(`🎙️ [Arabic Fallback TTS]: Synthesized ${merged.length} bytes (${chunks.length} chunk(s))`);
+    return merged;
 }
 
 export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<Buffer> {
@@ -239,9 +309,16 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
     ];
 
     let lastErr: any = null;
+    let skippedByCooldown = 0;
 
     for (const ttsModel of geminiTtsModels) {
         for (const apiKey of rotatedKeys) {
+            const cdKey = `${ttsModel}::${apiKey.slice(-6)}`;
+            const activeCd = geminiTtsCooldowns.get(cdKey);
+            if (activeCd && activeCd.until > Date.now()) {
+                skippedByCooldown++;
+                continue;
+            }
             try {
                 const url = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
                 const controller = new AbortController();
@@ -281,6 +358,10 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
 
                 if (!resp.ok) {
                     const errTxt = await resp.text().catch(() => '');
+                    if (resp.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(errTxt)) {
+                        const cdMs = /limit:\s*0/i.test(errTxt) ? 30 * 60 * 1000 : 20 * 60 * 1000;
+                        geminiTtsCooldowns.set(cdKey, { until: Date.now() + cdMs, reason: `HTTP ${resp.status}` });
+                    }
                     lastErr = new Error(`HTTP ${resp.status}: ${errTxt.substring(0, 120)}`);
                     continue;
                 }
@@ -307,6 +388,10 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         }
     }
 
+    if (!lastErr && skippedByCooldown > 0) {
+        lastErr = new Error('HTTP 429: Gemini TTS cooldown active');
+    }
+
     // Enforce strict Gemini 2.5 Human TTS unless Gemini quota/service is exhausted -> failover cleanly to Egyptian Neural Edge TTS so Jarvis never goes mute
     const allowQuotaFailover = Boolean(
         lastErr && /429|quota|RESOURCE_EXHAUSTED|temporarily unavailable|EDGE_TTS|TIMEOUT/i.test(String(lastErr?.message || lastErr))
@@ -331,6 +416,15 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         }
         return edgeBuf;
     } catch (edgeErr: any) {
+        if (!wantRawPcm) {
+            try {
+                const arBuf = await synthesizeWithGoogleTranslateArabicTts(cleanText);
+                try { fs.writeFileSync(cachedMp3Path, arBuf); } catch {}
+                return arBuf;
+            } catch (arErr: any) {
+                console.warn('[Arabic Fallback TTS Error]:', arErr?.message || arErr);
+            }
+        }
         throw lastErr || edgeErr || new Error('Gemini 2.5 Human TTS temporarily unavailable');
     }
 }

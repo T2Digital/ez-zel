@@ -411,6 +411,9 @@ export const titoStudioApi = {
   getMetaPageInsights: (clinicId: string) =>
     studioRequest("GET", "/api/meta/insights", undefined, { clinicId }),
 
+  getTokenAudit: () =>
+    studioRequest("GET", "/api/security/token-audit", undefined, undefined, 4500),
+
   setDefaultYouTubeChannel: (clinicId: string, channelId: string) =>
     studioRequest("POST", "/api/youtube/channels/default", { clinicId, channelId }),
 

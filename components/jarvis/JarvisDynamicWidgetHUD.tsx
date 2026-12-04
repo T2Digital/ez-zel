@@ -9,12 +9,14 @@ export interface JarvisDynamicWidgetHUDProps {
   };
   onClose: () => void;
   onOpenCalendar?: (brandId: string) => void;
+  onOpenBrandChannels?: (brandId?: string) => void;
 }
 
 export const JarvisDynamicWidgetHUD: React.FC<JarvisDynamicWidgetHUDProps> = ({
   widget,
   onClose,
   onOpenCalendar,
+  onOpenBrandChannels,
 }) => {
   const { widgetType, data } = widget;
   const [liveData, setLiveData] = useState<any>(data);
@@ -274,6 +276,91 @@ export const JarvisDynamicWidgetHUD: React.FC<JarvisDynamicWidgetHUDProps> = ({
               </div>
             ))}
           </div>
+
+          {/* System Resources, Firebase Admin & AI Quota Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="text-[10px] text-slate-400">القرص والذاكرة</div>
+              <div className="text-[11px] font-black text-white mt-0.5">
+                {liveData?.systemResources?.diskUsedPct != null
+                  ? `القرص ${liveData.systemResources.diskUsedPct}% (متاح ${liveData.systemResources.diskFreeGb} GB)`
+                  : 'القرص: ضمن الحد الآمن'}
+              </div>
+              <div className="text-[10px] text-cyan-300">
+                RAM: {liveData?.systemResources?.memoryRssMb ?? 0} MB • Studio: {liveData?.studioHealth?.memoryRssMb ?? '--'} MB
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="text-[10px] text-slate-400">Firebase Admin SDK</div>
+              <div className={`text-[11px] font-black mt-0.5 ${liveData?.studioHealth?.firebaseAdminActive ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {liveData?.studioHealth?.firebaseAdminActive ? '🟢 مفعّل (جاهز للقواعد الصارمة)' : '🟡 بانتظار المفتاح'}
+              </div>
+              <div className="text-[10px] text-slate-400">
+                Temp: {liveData?.studioHealth?.tempUploadsStats?.fileCount ?? 0} ملف ({liveData?.studioHealth?.tempUploadsStats?.totalMb ?? 0} MB)
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="text-[10px] text-slate-400">مفتاح Gemini المدفوع & AI</div>
+              <div className={`text-[11px] font-black mt-0.5 ${liveData?.aiQuota?.hasPaidGeminiKey ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {liveData?.aiQuota?.hasPaidGeminiKey ? '💎 مفتاح مدفوع نشط' : '⚡ Free Tier + بدائل نشطة'}
+              </div>
+              <div className="text-[10px] text-slate-400">
+                تبريد AI/TTS: {(liveData?.aiQuota?.tts?.activeCooldowns?.length || 0) + (liveData?.aiQuota?.studio?.activeCooldowns?.length || 0)} نموذج
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="text-[10px] text-slate-400">وكيل الواتساب & التوكنات</div>
+              <div className="text-[11px] font-black text-emerald-300 mt-0.5">
+                {liveData?.agentHealth?.brandsCount ?? 0} براند متصل بالواتساب
+              </div>
+              <div className="text-[10px] text-slate-400">
+                السوشيال المربوط: {liveData?.brandTokensSummary?.brandsWithTokens ?? 0} / {liveData?.brandTokensSummary?.totalBrands ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {/* Brand Tokens Health Table */}
+          {Array.isArray(liveData?.brandTokensSummary?.brands) && liveData.brandTokensSummary.brands.length > 0 && (
+            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black text-white">حالة توكنات البراندات (ميتا / يوتيوب / تيك توك)</span>
+                <span className="text-[10px] text-slate-400">{liveData.brandTokensSummary.brands.length} براند</span>
+              </div>
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                {liveData.brandTokensSummary.brands.map((b: any) => (
+                  <div key={b.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/5">
+                    <span className="font-bold text-slate-200 truncate">{b.name || b.id}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${b.hasMetaToken ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>
+                        Meta {b.hasMetaToken ? '✓' : '✕'}
+                      </span>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${b.hasYoutubeToken ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>
+                        YT {b.hasYoutubeToken ? '✓' : '✕'}
+                      </span>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${b.hasTiktokToken ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>
+                        TikTok {b.hasTiktokToken ? '✓' : '✕'}
+                      </span>
+                      {(!b.hasMetaToken || !b.hasYoutubeToken || b.needsRotation) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onOpenBrandChannels) onOpenBrandChannels(b.id);
+                            else window.open('https://studio.t2os.app/settings', '_blank', 'noopener');
+                          }}
+                          className="px-2 py-0.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/35 text-[9px] font-black cursor-pointer transition"
+                        >
+                          إعادة ربط
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-cyan-500/20 flex flex-col gap-2">
             <div className="text-[11px] font-bold text-cyan-300">ربط روابط Render الحية مباشرة بدون إعادة تشغيل:</div>
