@@ -219,11 +219,14 @@ export const CommandWallTL: React.FC = () => {
 
   const eco = summary?.ecosystem || {};
   const events = Array.isArray(summary?.recentEvents) ? summary.recentEvents : [];
+  const isMatrix = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('matrix') === '1';
 
   return (
     <div
       dir="rtl"
-      className="relative h-screen w-full overflow-hidden bg-[#03060e] text-slate-100 flex flex-col justify-between p-5 sm:p-8 select-none"
+      className={`relative h-screen w-full overflow-hidden bg-[#03060e] text-slate-100 flex flex-col justify-between select-none ${
+        isMatrix ? 'p-3 sm:p-4' : 'p-5 sm:p-8'
+      }`}
       style={{ fontFamily: 'var(--t2-font-ar)' }}
     >
       <div className="absolute inset-0 t2-ambient-grid opacity-80 pointer-events-none" />
@@ -265,17 +268,19 @@ export const CommandWallTL: React.FC = () => {
               </h1>
             </div>
           </div>
-          <button
-            onClick={toggleFullscreen}
-            className="t2-obsidian-pill rounded-xl p-3 text-slate-300 hover:text-white cursor-pointer"
-            title="ملء الشاشة"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+          {!isMatrix && (
+            <button
+              onClick={toggleFullscreen}
+              className="t2-obsidian-pill rounded-xl p-3 text-slate-300 hover:text-white cursor-pointer"
+              title="ملء الشاشة"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          )}
         </div>
 
         {/* 4-Pillar Status Matrix */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto lg:min-w-[600px]">
+        <div className={`grid grid-cols-2 sm:grid-cols-4 w-full lg:w-auto lg:min-w-[600px] ${isMatrix ? 'gap-2' : 'gap-3'}`}>
           <div className="t2-obsidian-panel rounded-2xl p-3.5 border-sky-400/30">
             <div className="text-[10.5px] text-slate-400 flex items-center gap-1">
               <Radio className="w-3.5 h-3.5 text-sky-400" /> T2OS Core
@@ -306,9 +311,9 @@ export const CommandWallTL: React.FC = () => {
       </div>
 
       {/* Left Mid Panel (Visual Left in RTL = Away from Bottom-Right Core!) */}
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-4 my-auto py-4">
-        <div className="lg:col-span-6 lg:col-start-7 space-y-3">
-          <div className="t2-obsidian-panel rounded-2xl p-4 space-y-2.5 border-sky-400/25">
+      <div className={`relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3 my-auto ${isMatrix ? 'py-1.5' : 'py-4'}`}>
+        <div className="sm:col-span-7 sm:col-start-6 space-y-2.5">
+          <div className={`t2-obsidian-panel rounded-2xl border-sky-400/25 ${isMatrix ? 'p-3 space-y-1.5' : 'p-4 space-y-2.5'}`}>
             <div className="flex items-center justify-between text-xs font-black text-sky-200">
               <span className="flex items-center gap-1.5">
                 <Activity className="w-4 h-4 text-sky-400" />
@@ -318,7 +323,7 @@ export const CommandWallTL: React.FC = () => {
                 {summary?.totalBrands ?? 0} BRANDS • {summary?.diskFreeGb ?? '—'} GB FREE
               </span>
             </div>
-            <div className="space-y-1.5 max-h-48 overflow-hidden">
+            <div className="space-y-1.5 max-h-44 overflow-hidden">
               {(events.length > 0
                 ? events
                 : [
@@ -331,11 +336,11 @@ export const CommandWallTL: React.FC = () => {
                     },
                   ]
               )
-                .slice(0, 4)
+                .slice(0, isMatrix ? 2 : 4)
                 .map((ev: any) => (
                   <div
                     key={ev.id}
-                    className="t2-obsidian-pill rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                    className={`t2-obsidian-pill rounded-xl px-3 flex items-center justify-between gap-2 text-[11px] ${isMatrix ? 'py-1.5' : 'py-2'}`}
                   >
                     <span className="text-white/90 font-bold truncate">
                       <span className="text-sky-300 font-mono">[{ev.source} ➔ {ev.target}]</span> {ev.summary}
@@ -348,30 +353,32 @@ export const CommandWallTL: React.FC = () => {
             </div>
           </div>
 
-          <div className="t2-obsidian-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-black text-white flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-sky-400" />
-              الربط الرباعي للشاشات (`2×2` Matrix)
+          {!isMatrix && (
+            <div className="t2-obsidian-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-black text-white flex items-center gap-1.5">
+                <Cpu className="w-4 h-4 text-sky-400" />
+                الربط الرباعي للشاشات (`2×2` Matrix)
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                <a href="https://tech.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-indigo-300 flex items-center gap-1">
+                  TR•02 Tech <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+                <a href="https://studio.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-cyan-300 flex items-center gap-1">
+                  BL•03 Studio <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+                <a href="https://sales.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-emerald-300 flex items-center gap-1">
+                  BR•04 Sales <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 flex items-center gap-1">
+                  <Server className="w-2.5 h-2.5 text-sky-400" /> {summary?.connectedChannels ?? 0} قناة
+                </span>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-              <a href="https://tech.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-indigo-300 flex items-center gap-1">
-                TR•02 Tech <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-              <a href="https://studio.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-cyan-300 flex items-center gap-1">
-                BL•03 Studio <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-              <a href="https://sales.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-emerald-300 flex items-center gap-1">
-                BR•04 Sales <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-              <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 flex items-center gap-1">
-                <Server className="w-2.5 h-2.5 text-sky-400" /> {summary?.connectedChannels ?? 0} قناة
-              </span>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
-      <div className="relative z-10 flex items-center justify-between pt-3 border-t border-white/10 text-[11px] text-slate-400">
+      <div className={`relative z-10 flex items-center justify-between border-t border-white/10 text-[11px] text-slate-400 ${isMatrix ? 'pt-2' : 'pt-3'}`}>
         <span>نظام T2OS البيئي الذكي • T2 Digital • Powered by T2OS</span>
         <span className="font-mono text-sky-300/90">SYNC CLOCK LOCK • {Math.round(phaseDeg)}°</span>
       </div>
