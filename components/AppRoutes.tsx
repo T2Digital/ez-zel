@@ -86,6 +86,7 @@ const WorkspaceExplorer = lazy(() => import("./WorkspaceExplorer"));
 const AssistantWidget = lazy(() => import("./AssistantWidget").then(m => ({ default: m.AssistantWidget })));
 const ClientPortalView = lazy(() => import("./ClientPortalView").then(m => ({ default: m.ClientPortalView })));
 const CommandWallTL = lazy(() => import("./CommandWallTL").then(m => ({ default: m.CommandWallTL })));
+const CommandWallMatrix = lazy(() => import("./CommandWallMatrix").then(m => ({ default: m.CommandWallMatrix })));
 const JarvisBattleStationModal = lazy(() =>
   import("./JarvisBattleStationModal").then(m => ({ default: m.JarvisBattleStationModal }))
 );
@@ -462,6 +463,22 @@ export const AppRoutes: React.FC = () => {
         element={
           <Suspense fallback={<div className="min-h-screen bg-[#03060e]" />}>
             <CommandWallTL />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/wall-matrix"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[#03060e]" />}>
+            <CommandWallMatrix />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/wall-quad"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[#03060e]" />}>
+            <CommandWallMatrix />
           </Suspense>
         }
       />

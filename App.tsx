@@ -72,15 +72,21 @@ const App: React.FC = () => {
     checkSession();
   }, []);
 
+  const isWallRoute =
+    location.pathname === '/wall' ||
+    location.pathname === '/command-wall' ||
+    location.pathname === '/wall-matrix' ||
+    location.pathname === '/wall-quad';
+
   return (
     <>
       <AudioUnlocker />
       <NotificationManager />
 
-      <SpaceCanvas interactive={true} showEarth={true} />
+      {!isWallRoute && <SpaceCanvas interactive={true} showEarth={true} />}
       <div className="relative z-10 h-full w-full pointer-events-none">
         <div className="pointer-events-auto h-full w-full">
-          {location.pathname !== '/wall' && location.pathname !== '/command-wall' && (
+          {!isWallRoute && (
             <>
               <LiveTickers />
               <InstallPrompt />
@@ -98,8 +104,7 @@ const App: React.FC = () => {
           view === 'chat' ||
           location.pathname === '/' ||
           location.pathname === '/jarvis' ||
-          location.pathname === '/wall' ||
-          location.pathname === '/command-wall' ||
+          isWallRoute ||
           location.pathname === '/chat' ||
           location.pathname.startsWith('/chat/') ||
           location.pathname.startsWith('/admin')

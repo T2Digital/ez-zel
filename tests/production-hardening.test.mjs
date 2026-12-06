@@ -2683,6 +2683,10 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
   );
   assert.equal(modalSrc.includes("merged.slice(0, 12)"), false, "Local brand cache cap of 12 must be lifted");
   assert.equal(modalSrc.includes("if (!headers['Authorization']) return;"), false, "Cookie admin must load all brands without Bearer short-circuit");
+
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  const matrixPath = path.join(process.cwd(), "components", "CommandWallMatrix.tsx");
+  assert.ok(fs.existsSync(matrixPath) && routesSrc.includes("/wall-matrix"), "Unified 2x2 /wall-matrix route and CommandWallMatrix component must exist");
 });
 
 
