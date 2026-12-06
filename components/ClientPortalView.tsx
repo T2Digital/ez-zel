@@ -55,13 +55,6 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
   const [waPairBusy, setWaPairBusy] = useState(false);
   const [waPairResult, setWaPairResult] = useState<{ pairingCode?: string; qrDataUrl?: string; message?: string; ok?: boolean } | null>(null);
   const [upgradeBusy, setUpgradeBusy] = useState(false);
-  const [ownerCredentials, setOwnerCredentials] = useState<{
-    email?: string;
-    password?: string | null;
-    pin?: string | null;
-    customPasswordSet?: boolean;
-  } | null>(null);
-  const [copiedCred, setCopiedCred] = useState(false);
 
   const loadPortal = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -82,7 +75,6 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
       setPlanSpec(data.planSpec || null);
       setAppAccessMode(data.appAccessMode || 'full_app');
       setQuota(data.quota || null);
-      setOwnerCredentials(data.ownerCredentials || null);
       if (data.subscriptionStatus) setSubscriptionStatus(data.subscriptionStatus);
       setTrialDaysLeft(typeof data.trialDaysLeft === 'number' ? data.trialDaysLeft : null);
       setTrialPolicy(data.trialPolicy || null);
@@ -384,7 +376,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
           </div>
         )}
 
-        {/* Persistent Golden Access & Credentials Control Card (Always Visible Across All Tabs — CLIENT_ACCESS_CONTROL_CARD) */}
+        {/* Persistent Golden Access Control Card (Zero Credentials Displayed — CLIENT_ACCESS_CONTROL_CARD) */}
         <section className="rounded-3xl bg-gradient-to-br from-[#041b1e]/95 via-[#071527]/95 to-[#161005]/95 border border-emerald-500/40 p-4 space-y-3 shadow-[0_0_28px_rgba(16,185,129,0.16)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
@@ -406,7 +398,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>فتح تطبيقك الحي</span>
               </a>
-              {ssoAdminHref && (
+              {portalAuthValid && ssoAdminHref && (
                 <a
                   href={ssoAdminHref}
                   target="_blank"
@@ -430,31 +422,6 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
               </a>
             </div>
           </div>
-
-          {ownerCredentials?.email && (
-            <div className="p-3 rounded-2xl bg-[#1a1103]/85 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="space-y-0.5 min-w-0">
-                <div className="font-black text-amber-300">
-                  🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA):
-                </div>
-                <div className="font-mono text-white/95 text-[11px] sm:text-xs break-all" dir="ltr">
-                  Email: <span className="text-cyan-300 font-bold">{ownerCredentials.email}</span>
-                  <span className="text-emerald-300 font-['Cairo']"> • 🔒 محمي بكلمة مرور عشوائية مشفّرة (استخدم SSO أعلاه)</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(ownerCredentials.email).catch(() => {});
-                  setCopiedCred(true);
-                  setTimeout(() => setCopiedCred(false), 2000);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 text-xs font-black cursor-pointer shrink-0"
-              >
-                {copiedCred ? '✓ تم نسخ البريد' : 'نسخ البريد'}
-              </button>
-            </div>
-          )}
         </section>
 
         {/* Navigation Tabs */}
@@ -521,7 +488,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 <p className="text-xs text-slate-400 mt-1">كتالوج المنتجات والطلبات المباشرة والدخول الفوري للإدارة</p>
               </div>
               <div className="space-y-2">
-                {ssoAdminHref && (
+                {portalAuthValid && ssoAdminHref && (
                   <a
                     href={ssoAdminHref}
                     target="_blank"
@@ -531,26 +498,6 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>دخول موحد مباشر (SSO)</span>
                   </a>
-                )}
-                {ownerCredentials?.email && (
-                  <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[11px] space-y-1">
-                    <div className="flex items-center justify-between text-cyan-300 font-bold">
-                      <span>🔐 حساب مدير المتجر</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(ownerCredentials.email).catch(() => {});
-                          setCopiedCred(true);
-                          setTimeout(() => setCopiedCred(false), 2000);
-                        }}
-                        className="text-[10px] text-emerald-300 hover:underline cursor-pointer"
-                      >
-                        {copiedCred ? '✓ تم نسخ البريد' : 'نسخ البريد'}
-                      </button>
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-200 truncate" dir="ltr">{ownerCredentials.email}</div>
-                    <div className="text-[10px] text-emerald-300">🔒 كلمة مرور عشوائية مشفّرة (استخدم الدخول الموحد SSO أعلاه)</div>
-                  </div>
                 )}
                 <a
                   href={storefrontHref}

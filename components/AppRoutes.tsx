@@ -227,11 +227,13 @@ export const AppRoutes: React.FC = () => {
   const isPaidClientUser = Boolean(
     user &&
       !isAdminUser &&
+      (user as any).isTrial !== true &&
+      (user as any).subscriptionStatus !== "trial" &&
       ((user as any).isPaid === true ||
         (user as any).subscriptionStatus === "active" ||
         (user.status === "active" &&
           userTierLower !== "" &&
-          !["free", "trial", "guest", "pending"].includes(userTierLower)))
+          !["free", "trial", "guest", "pending", "lite"].includes(userTierLower)))
   );
   const resolvedHomePersona: "visitor" | "trial" | "client" | "tito" | undefined =
     isAdminUser && !adminInUserMode

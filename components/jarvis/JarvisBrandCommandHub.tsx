@@ -130,7 +130,6 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   const [activatingGrowth, setActivatingGrowth] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [copiedCreds, setCopiedCreds] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const initialSlug = initialBrand?.id || initialBrand?.slug || '';
@@ -199,8 +198,24 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   const [semanticHits, setSemanticHits] = useState<Array<{ text: string; score: number }>>([]);
   const [searchingSemantic, setSearchingSemantic] = useState(false);
 
+  const getStoredPortalToken = (): string => {
+    try {
+      const slugKey = String(brandData?.slug || activeBrandId || '').trim();
+      return (
+        String(brandData?.portalToken || '').trim() ||
+        (slugKey ? sessionStorage.getItem(`t2_portal_token_${slugKey}`) || '' : '') ||
+        (activeBrandId ? sessionStorage.getItem(`t2_portal_token_${activeBrandId}`) || '' : '')
+      );
+    } catch {
+      return '';
+    }
+  };
+
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
-    return await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+    const hdrs = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+    const pTok = getStoredPortalToken();
+    if (pTok) hdrs['x-portal-token'] = pTok;
+    return hdrs;
   };
 
   useEffect(() => {
@@ -784,8 +799,8 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
           </div>
         </div>
 
-        {/* GOLDEN BRAND ACCESS & PWA ADMIN CREDENTIALS CARD */}
-        {(scopedBrandData?.ownerCredentials?.email || effectiveAppUrl) && (
+        {/* GOLDEN BRAND ACCESS CARD (SSO & Direct Links Only — Zero Credentials Displayed) */}
+        {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl || scopedBrandData?.clientPortalUrl) && (
           <div className="p-3 rounded-2xl bg-gradient-to-r from-[#051d20]/90 via-[#071527]/90 to-[#191003]/90 border border-amber-500/35 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -810,9 +825,9 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                     <span>🎯 بوابة العميل الموحدة</span>
                   </a>
                 )}
-                {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl) && (
+                {scopedBrandData?.ssoStoreAdminUrl && (
                   <a
-                    href={scopedBrandData?.ssoStoreAdminUrl || `${effectiveAppUrl}${effectiveAppUrl.includes('?') ? '&' : '?'}admin=1`}
+                    href={scopedBrandData.ssoStoreAdminUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-[11px] font-black flex items-center gap-1"
@@ -821,29 +836,10 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                   </a>
                 )}
               </div>
-              {scopedBrandData?.ownerCredentials?.email && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(scopedBrandData.ownerCredentials.email).catch(() => {});
-                    setCopiedCreds(true);
-                    setTimeout(() => setCopiedCreds(false), 1800);
-                  }}
-                  className="px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/45 text-[11px] font-black cursor-pointer"
-                >
-                  {copiedCreds ? '✓ تم نسخ البريد' : 'نسخ البريد'}
-                </button>
-              )}
+              <span className="text-[10.5px] font-bold text-emerald-300/90">
+                🔒 الدخول محمي بـ SSO مشفّر
+              </span>
             </div>
-            {scopedBrandData?.ownerCredentials?.email && (
-              <div className="text-[11px] flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
-                <span className="font-black text-amber-300">🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA):</span>
-                <span className="font-mono text-white/95" dir="ltr">
-                  Email: <span className="text-cyan-300">{scopedBrandData.ownerCredentials.email}</span> •{' '}
-                  <span className="text-emerald-300 font-['Cairo']">🔒 محمي بكلمة مرور عشوائية مشفّرة (استخدم SSO)</span>
-                </span>
-              </div>
-            )}
           </div>
         )}
 
@@ -915,7 +911,8 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                       setTestBookingReceipt(null);
                       try {
                         const headers = await getAuthHeaders();
-                        const targetBrandId = String(brandSlug || activeBrandId || 'clean_master');
+                        const targetBrandId = String(brandSlug || activeBrandId || '');
+                        if (!targetBrandId) return;
                         const testPrice = '750 ج.م';
                         const testService = brandData?.appTemplate === 'services_booking' ? 'حجز تجربة فوري' : 'طلب تجربة فوري';
                         const res = await fetch('/api/jarvis/execute-action', {
@@ -1275,6 +1272,7 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             <BrandChannelsConnectPanel
               brandKey={scopedBrandData?.slug || activeBrandId}
               brandName={effectiveDisplayName}
+              portalToken={getStoredPortalToken() || undefined}
               defaultPhone={phone}
               onStatusUpdated={(st) => {
                 setSocialLiveStatus(st);

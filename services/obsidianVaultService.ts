@@ -1612,8 +1612,9 @@ export async function executeRealJarvisEcosystemAction(input: {
                         ssoStoreAdminUrl: buildSpecializedAdminSsoUrl(reusedFlagship, reusedTpl, ssoTok),
                         ownerCredentials: {
                             email: reusedCreds.email,
-                            password: reusedCreds.password,
-                            pin: reusedCreds.pin,
+                            password: null,
+                            pin: null,
+                            customPasswordSet: true,
                         },
                         studioPostsCount: Array.isArray(existingBrand.weekContentPlan) ? existingBrand.weekContentPlan.length : 0,
                         message: `يوجد اشتراك تجربة مجانية ساري بالفعل لهذا الرقم لبراند (${existingBrand.name}) حتى تاريخ ${existingActiveTrial.trialEndsAt}. تم استعادة نفس التجربة مباشرة!`

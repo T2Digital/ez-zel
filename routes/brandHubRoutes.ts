@@ -13,7 +13,7 @@ import { buildFlagshipTenantUrl } from "../services/tenantAppRenderer";
 import { readBookings } from "../services/microservicesGateway";
 import { areBrandIdsEquivalent, toCanonicalSlug } from "../services/brandIdentityNormalizer";
 import { classifyBrandArchetype, getArchetypeLabels, buildSpecializedAdminSsoUrl } from "../services/appArchetypeClassifier";
-import { requireAdminOrBrandOwner } from "../services/tenantAccessAuth";
+import { requireAdminOrBrandOwner, requireAdminOrServiceKey } from "../services/tenantAccessAuth";
 import { titoStudioApi } from "../services/titoStudioApiClient";
 import { getT2AgentPairingQr } from "../services/titoAgentBridgeService";
 
@@ -220,7 +220,7 @@ function findBrandAndTenant(idOrSlug: string, deps: BrandHubDeps) {
 
 export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   // 0) GET Live Fleet Overview from T2 AI Agent (agent.t2os.app)
-  app.get("/api/brand-hub/agent/fleet", async (req: Request, res: Response) => {
+  app.get("/api/brand-hub/agent/fleet", requireAdminOrServiceKey, async (req: Request, res: Response) => {
     try {
       const adminAuth = await verifyAdminRequest(req);
       const [brandsHealth, financials] = await Promise.all([
@@ -295,7 +295,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
     }
   });
 
-  app.post("/api/brand-hub/:idOrSlug/toggle-bot", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/toggle-bot", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -312,7 +312,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 1) GET Unified Brand Hub Payload (App + Social + REAL T2 AI Agent Status & Conversations + Firestore Config)
-  app.get("/api/brand-hub/:idOrSlug", async (req: Request, res: Response) => {
+  app.get("/api/brand-hub/:idOrSlug", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -491,7 +491,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 2) POST Live Health Check (App URL Ping + Cloud ERP + Real T2 AI Agent Status & Social Platforms)
-  app.post("/api/brand-hub/:idOrSlug/health-check", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/health-check", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -577,7 +577,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 3) POST Update Unified Brand Hub (Firestore + Cloud ERP + Push Training Directly to T2 AI Agent)
-  app.post("/api/brand-hub/:idOrSlug/update", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/update", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -698,7 +698,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 4) POST Send Manual Reply to a Real Customer Conversation via T2 AI Agent
-  app.post("/api/brand-hub/:idOrSlug/reply", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/reply", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -719,7 +719,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 5) POST Save Playground Correction Directly to T2 AI Agent
-  app.post("/api/brand-hub/:idOrSlug/playground-correct", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/playground-correct", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -745,7 +745,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
   });
 
   // 6) POST Test Sales Agent Response with Brand's Training + Knowledge Base + Live Catalog
-  app.post("/api/brand-hub/:idOrSlug/test-agent", async (req: Request, res: Response) => {
+  app.post("/api/brand-hub/:idOrSlug/test-agent", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "");
       const { customerMessage } = req.body || {};
@@ -757,20 +757,51 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
       const slug = normalizeSlugKey(brand?.slug || tenant?.slug || brand?.id || idOrSlug);
       const savedHub = await loadHubConfigPersistent(slug);
       const erpState = await loadTenantErpState(slug).catch(() => null);
-      const products = Array.isArray(erpState?.products) && erpState.products.length > 0
-        ? erpState.products
-        : (brand?.productsCatalog || []);
+      const mergedCatalogMap = new Map<string, any>();
+      for (const p of [
+        ...(Array.isArray(erpState?.products) ? erpState.products : []),
+        ...(Array.isArray(savedHub?.productsCatalog) ? savedHub.productsCatalog : []),
+        ...(Array.isArray(brand?.productsCatalog) ? brand.productsCatalog : []),
+      ]) {
+        const key = String(p?.name || p?.title || "").trim().toLowerCase();
+        if (key && !mergedCatalogMap.has(key)) mergedCatalogMap.set(key, p);
+      }
+      const products = Array.from(mergedCatalogMap.values());
 
       const brandName = savedHub.name || brand?.name || tenant?.businessName || slug;
       const phone = savedHub.phone || brand?.phone || tenant?.whatsappBot || "";
-      const address = savedHub.address || brand?.address || "";
+      const address = savedHub.address || erpState?.storefrontSettings?.address || brand?.address || "";
+      const branchesRaw =
+        erpState?.appCustomization?.activeBranches ||
+        savedHub.branches ||
+        brand?.branches ||
+        [];
+      const branchesStr = Array.isArray(branchesRaw)
+        ? branchesRaw
+            .map((b: any) =>
+              typeof b === "string"
+                ? b
+                : [b?.name || b?.key, b?.address || b?.location, b?.phone].filter(Boolean).join(" - ")
+            )
+            .filter(Boolean)
+            .join(" | ")
+        : String(branchesRaw || "").trim();
       const tone = savedHub.agentConfig?.tone || "ودي واحترافي بالمصري";
       const shippingPolicy = savedHub.agentConfig?.shippingPolicy || "";
-      const knowledge = savedHub.knowledgeBase || "";
+      const forbiddenTopics = savedHub.agentConfig?.forbiddenTopics || "";
+      const faq = savedHub.agentConfig?.faq || "";
+      const knowledge = savedHub.knowledgeBase || brand?.knowledgeBase || brand?.systemPrompt || "";
+
+      const formatCatalogPrice = (p: any) => {
+        const raw = p?.sellingPrice ?? p?.numericPrice ?? p?.price;
+        if (raw === undefined || raw === null || String(raw).trim() === "") return "حسب الطلب";
+        const s = String(raw).trim();
+        return /ج\.م|جنيه|egp/i.test(s) ? s : `${s} ج.م`;
+      };
 
       const catalogLines = products
-        .slice(0, 12)
-        .map((p: any) => `- ${p.name}: ${p.sellingPrice || p.numericPrice || p.price || "حسب الطلب"} ج.م`)
+        .slice(0, 50)
+        .map((p: any) => `- ${p.name || p.title}: ${formatCatalogPrice(p)}${p.description || p.details ? ` (${p.description || p.details})` : ""}`)
         .join("\n");
 
       const ai = deps.getServerAI();
@@ -780,16 +811,20 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         try {
           const prompt = `أنت وكيل المبيعات الذكي لبراند "${brandName}".
 النبرة المطلوبة: ${tone}
-العنوان: ${address || "غير محدد"} | الهاتف: ${phone || "غير محدد"}
+العنوان الرئيسي: ${address || "غير مسجل"} | الفروع: ${branchesStr || address || "غير مسجلة"} | الهاتف: ${phone || "غير محدد"}
 سياسة الشحن والبيع: ${shippingPolicy || "حسب الاتفاق"}
+الأسئلة الشائعة: ${faq || "لا توجد"}
+محظورات: ${forbiddenTopics || "لا توجد"}
 معلومات إضافية من بنك المعرفة:
 ${knowledge || "لا توجد معلومات إضافية"}
 
-المنتجات/الخدمات المتاحة حالياً:
+المنتجات/الخدمات المتاحة حالياً (التزم بهذه الأسعار حرفياً دون زيادة أو تقريب):
 ${catalogLines || "لا توجد منتجات مسجلة بعد"}
 
 رسالة العميل الآن: "${customerMessage}"
-اكتب رداً عملياً ومقنعاً بالمصري بناءً على المعلومات أعلاه فقط دون اختراع أسعار.`;
+تعليمات صارمة:
+1) التزم بالسعر المكتوب في الكتالوج حرفياً بدون اختراع أو فرض حد أدنى غير مكتوب.
+2) أجب على كل جزء في سؤال العميل (مثل السعر + عنوان الفرع أو مواعيد العمل). وإذا لم تكن بيانات الفرع مسجلة أعلاه، وضّح ذلك بلباقة واطلب منطقته للتوصيل بدلاً من تجاهل السؤال.`;
           const aiRes = await ai.models.generateContent({
             model: "gemini-3.5-flash-lite",
             contents: prompt,
@@ -801,13 +836,16 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       if (!replyText) {
         const q = String(customerMessage).toLowerCase();
         const matched = products.filter((p: any) =>
-          String(p?.name || "").toLowerCase().split(/\s+/).some((w: string) => w.length > 2 && q.includes(w))
+          String(p?.name || p?.title || "").toLowerCase().split(/\s+/).some((w: string) => w.length > 2 && q.includes(w))
         );
+        const branchNote = /(فرع|فروع|عنوان|مكان|موقع)/i.test(q)
+          ? (branchesStr || address ? ` عنواننا / فروعنا: ${branchesStr || address}.` : " لم يتم تسجيل عنوان فرع محدد بعد — اكتب منطقتك لنخبرك بأقرب تغطية أو التوصيل.")
+          : "";
         if (matched.length > 0) {
-          const itemsStr = matched.slice(0, 3).map((m: any) => `${m.name} (${m.sellingPrice || m.numericPrice || m.price} ج.م)`).join("، ");
-          replyText = `أهلاً بحضرتك في ${brandName}! متاح لدينا الآن: ${itemsStr}. ${shippingPolicy} تقدر تطلب مباشرة أو تكلمنا على ${phone}.`;
+          const itemsStr = matched.slice(0, 3).map((m: any) => `${m.name || m.title} (${formatCatalogPrice(m)})`).join("، ");
+          replyText = `أهلاً بحضرتك في ${brandName}! متاح لدينا الآن: ${itemsStr}.${branchNote} ${shippingPolicy}`.trim();
         } else {
-          replyText = `أهلاً بحضرتك في ${brandName}! ${knowledge ? knowledge.slice(0, 140) + " — " : ""}لدينا ${products.length} منتجات/خدمات جاهزة. ${shippingPolicy} للتواصل السريع: ${phone}.`;
+          replyText = `أهلاً بحضرتك في ${brandName}!${branchNote} ${knowledge ? knowledge.slice(0, 140) + " — " : ""}لدينا ${products.length} منتجات/خدمات جاهزة. للتواصل: ${phone}.`.trim();
         }
       }
 
@@ -829,7 +867,7 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
         budgetEgp = 50000,
         city = "القاهرة والجيزة",
         fulfillmentMode = "dropshipping",
-        supplierWhatsapp = "01013372674",
+        supplierWhatsapp = "",
       } = req.body || {};
       if (!niche || !String(niche).trim()) {
         return res.status(400).json({ ok: false, error: "يرجى كتابة مجال أو فكرة المشروع" });
@@ -1199,7 +1237,7 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
   });
 
   // Protected safe deletion for trial/test/custom brands from Brand Hub UI
-  app.delete("/api/brand-hub/:idOrSlug", async (req: Request, res: Response) => {
+  app.delete("/api/brand-hub/:idOrSlug", requireAdminOrBrandOwner, async (req: Request, res: Response) => {
     try {
       const idOrSlug = String(req.params.idOrSlug || "").trim();
       const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
@@ -1500,9 +1538,12 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       const clinicId = String(brand?.titoStudioClinicId || brand?.id || tenant?.id || idOrSlug).trim();
       const agentBrandId = String(brand?.agentBrandId || brand?.id || tenant?.templateId || idOrSlug).trim();
 
+      const withTimeout = <T>(p: Promise<T>, ms = 5000): Promise<T | null> =>
+        Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]).catch(() => null);
+
       const [studioStatus, agentStatus] = await Promise.all([
-        titoStudioApi.getBrandConnectionsStatus(clinicId).catch(() => null),
-        t2AgentApi.getBrandStatus(agentBrandId).catch(() => null),
+        withTimeout(titoStudioApi.getBrandConnectionsStatus(clinicId), 5000),
+        withTimeout(t2AgentApi.getBrandStatus(agentBrandId), 5000),
       ]);
 
       return res.json({

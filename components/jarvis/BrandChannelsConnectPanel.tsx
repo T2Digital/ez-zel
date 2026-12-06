@@ -85,11 +85,15 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
   const loadYouTubeHub = useCallback(async () => {
     if (!brandKey) return;
     try {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), 8000);
       const headers = await buildHeaders();
       const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/youtube/channels`, {
         credentials: 'include',
         headers,
+        signal: controller.signal,
       });
+      clearTimeout(timerId);
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
         const list = Array.isArray(data.channels) ? data.channels : [];
@@ -107,14 +111,21 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
   }, [brandKey, buildHeaders]);
 
   const loadChannelsStatus = useCallback(async (notifyParent = false) => {
-    if (!brandKey) return;
+    if (!brandKey) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), 8000);
       const headers = await buildHeaders();
       const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/channels-status`, {
         credentials: 'include',
         headers,
+        signal: controller.signal,
       });
+      clearTimeout(timerId);
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
         setStatus(data);
@@ -122,9 +133,11 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
           onStatusUpdatedRef.current?.(data);
         }
       }
-    } catch {}
-    await loadYouTubeHub();
-    setLoading(false);
+    } catch {
+    } finally {
+      await loadYouTubeHub().catch(() => {});
+      setLoading(false);
+    }
   }, [brandKey, buildHeaders, loadYouTubeHub]);
 
   useEffect(() => {

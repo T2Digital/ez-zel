@@ -237,7 +237,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [seoKeywords, setSeoKeywords] = useState<string>('');
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [copiedCreds, setCopiedCreds] = useState(false);
 
   // Admin-only Quick Activation controls (hidden cleanly from visitors/clients)
   const [activationMode, setActivationMode] = useState<'trial_7d' | 'paid_client'>('trial_7d');
@@ -249,7 +248,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [clientPortalUrl, setClientPortalUrl] = useState('');
   const [portalToken, setPortalToken] = useState('');
   const [ssoStoreAdminUrl, setSsoStoreAdminUrl] = useState('');
-  const [ownerCredentials, setOwnerCredentials] = useState<{ email: string; password: string; pin?: string } | null>(null);
   const [optionalFlagshipUrl, setOptionalFlagshipUrl] = useState('');
   const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
 
@@ -338,7 +336,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             optionalFlagshipUrl,
             clientPortalUrl,
             portalToken,
-            ownerCredentials,
             ssoStoreAdminUrl,
             socialLinks,
             hasExistingBusiness,
@@ -354,7 +351,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
     optionalFlagshipUrl,
     clientPortalUrl,
     portalToken,
-    ownerCredentials,
     ssoStoreAdminUrl,
     socialLinks,
     brandName,
@@ -378,7 +374,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         if (saved.optionalFlagshipUrl) setOptionalFlagshipUrl(saved.optionalFlagshipUrl);
         if (saved.clientPortalUrl) setClientPortalUrl(saved.clientPortalUrl);
         if (saved.portalToken) setPortalToken(saved.portalToken);
-        if (saved.ownerCredentials) setOwnerCredentials(saved.ownerCredentials);
         if (saved.ssoStoreAdminUrl) setSsoStoreAdminUrl(saved.ssoStoreAdminUrl);
         if (saved.socialLinks) setSocialLinks(saved.socialLinks);
         if (saved.brandName) setBrandName(saved.brandName);
@@ -569,17 +564,24 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         setClientPortalUrl(data.clientPortalUrl);
         try {
           const parsedTok = data.portalToken || new URL(data.clientPortalUrl, window.location.origin).searchParams.get('token') || '';
-          if (parsedTok) setPortalToken(parsedTok);
+          if (parsedTok) {
+            setPortalToken(parsedTok);
+            const slugKey = String(resolvedBrand?.slug || resolvedBrand?.id || '').trim();
+            if (slugKey) sessionStorage.setItem(`t2_portal_token_${slugKey}`, parsedTok);
+          }
         } catch {}
       } else if (data.portalToken) {
         setPortalToken(data.portalToken);
+        try {
+          const slugKey = String(resolvedBrand?.slug || resolvedBrand?.id || '').trim();
+          if (slugKey) sessionStorage.setItem(`t2_portal_token_${slugKey}`, data.portalToken);
+        } catch {}
       }
       if (data.ssoStoreAdminUrl) setSsoStoreAdminUrl(data.ssoStoreAdminUrl);
-      if (data.ownerCredentials) setOwnerCredentials(data.ownerCredentials);
 
       setStep(3);
       playShadowVoice(
-        `ألف مبروك! تم بناء وتجهيز تطبيق ${targetName} بنجاح بخصائص ${selectedEngine.title}. كل بيانات الدخول والربط جاهزة الآن.`,
+        `ألف مبروك! تم بناء وتجهيز تطبيق ${targetName} بنجاح بخصائص ${selectedEngine.title}. كل روابط التشغيل والربط جاهزة الآن.`,
         'male'
       );
     } catch (err: any) {
@@ -635,7 +637,6 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                 setGeneratedAppUrl('');
                 setClientPortalUrl('');
                 setSsoStoreAdminUrl('');
-                setOwnerCredentials(null);
                 setProvisionError('');
                 setStep(variant === 'modal' ? 4 : 1);
               }}
@@ -1128,7 +1129,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             </div>
             <div className="flex flex-col gap-1.5 shrink-0">
               <a
-                href={generatedAppUrl || `/app/${generatedBrand?.slug || 'clean_master'}`}
+                href={generatedAppUrl || (generatedBrand?.slug ? `/app/${generatedBrand.slug}` : '#')}
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center justify-center gap-1 shadow-md"
@@ -1169,34 +1170,9 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             </div>
           </div>
 
-          {ownerCredentials && (
-            <div className="p-2.5 rounded-2xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-              <div className="space-y-0.5">
-                <div className="font-black text-amber-300">🔐 حساب لوحة الإدارة الخاصة بتطبيقك:</div>
-                <div className="font-mono text-white/90" dir="ltr">
-                  Email: <span className="text-cyan-300">{ownerCredentials.email}</span> •{' '}
-                  <span className="text-emerald-300 font-['Cairo']">🔒 محمي بكلمة مرور عشوائية مشفّرة (ادخل بزر SSO)</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    navigator.clipboard?.writeText(ownerCredentials.email);
-                  } catch {}
-                  setCopiedCreds(true);
-                  setTimeout(() => setCopiedCreds(false), 2500);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold cursor-pointer"
-              >
-                {copiedCreds ? '✓ تم نسخ البريد' : 'نسخ البريد'}
-              </button>
-            </div>
-          )}
-
           {/* Real Developer OAuth & WhatsApp Pairing */}
           <BrandChannelsConnectPanel
-            brandKey={generatedBrand?.slug || generatedBrand?.id || brandName || 'clean_master'}
+            brandKey={generatedBrand?.slug || generatedBrand?.id || brandName || ''}
             brandName={generatedBrand?.name || brandName}
             portalToken={portalToken}
             defaultPhone={phone}

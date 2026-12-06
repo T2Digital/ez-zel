@@ -4760,6 +4760,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           } catch {}
 
           const { signClientPortalToken, issueOwnerSsoToken, resolveTenantOwnerCredentials } = await import("./routes/tenantErpRoutes");
+          const { generateStrongTenantPassword, setTenantPasswordRecord } = await import("./services/tenantErpStoreService");
+          const strongTenantPass = generateStrongTenantPassword();
+          await setTenantPasswordRecord(slug, strongTenantPass).catch(() => {});
           const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
           const portalToken = signClientPortalToken(slug);
           const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(slug)}?token=${encodeURIComponent(portalToken)}`;
@@ -4784,8 +4787,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               ssoStoreAdminUrl,
               ownerCredentials: {
                   email: ownerCreds.email,
-                  password: ownerCreds.password,
-                  pin: ownerCreds.pin,
+                  password: null,
+                  pin: null,
+                  customPasswordSet: true,
               },
               brand: savedBrandRecord,
               syncMatrix: syncResult.syncMatrix,

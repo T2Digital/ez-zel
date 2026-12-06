@@ -2140,16 +2140,15 @@ test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persi
   const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
   assert.ok(
     portalSrc.includes("CLIENT_ACCESS_CONTROL_CARD") &&
-      portalSrc.includes("بيانات دخول لوحة الإدارة الخاصة بتطبيقك") &&
       portalSrc.includes("دخول لوحة المتجر بضغطة واحدة (SSO)"),
-    "ClientPortalView must persistently render the Golden Access & Credentials Control Card across all tabs"
+    "ClientPortalView must persistently render the Golden Access Control Card with SSO button and ZERO exposed credentials"
   );
 
   const hubSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
   assert.ok(
-    hubSrc.includes("GOLDEN BRAND ACCESS & PWA ADMIN CREDENTIALS CARD") &&
-      hubSrc.includes("بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA)"),
-    "JarvisBrandCommandHub must render the Golden Brand Access & Credentials Card and sync strictly with top brandId"
+    hubSrc.includes("GOLDEN BRAND ACCESS CARD") &&
+      hubSrc.includes("دخول لوحة المتجر بضغطة واحدة (SSO)"),
+    "JarvisBrandCommandHub must render the Golden Brand Access Card (SSO only, ZERO credentials) and sync strictly with top brandId"
   );
 
   const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
@@ -2164,7 +2163,7 @@ test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persi
       modalSrc.includes("تطبيق الظل") &&
       modalSrc.includes("/chat") &&
       modalSrc.includes("/affiliate") &&
-      modalSrc.includes("key={currentSelectedBrand?.id || currentSelectedBrand?.slug || 'active'}"),
+      modalSrc.includes("key={currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId}"),
     "JarvisBattleStationModal must poll /channels-status, sync JarvisBrandCommandHub via key, and provide Ez-Zel Planet/Chat/Affiliate launcher"
   );
 });
@@ -2332,12 +2331,12 @@ test("Test 59: Privacy isolation, guest PIN bypass, authentic Coffee/Food/Creato
   const panelSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
   const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
   assert.ok(
-    wizSrc.includes("copiedCreds") &&
+    !wizSrc.includes("ownerCredentials.email") &&
       wizSrc.includes("done: false") &&
       dockSrc.includes("replace(/^>+\\s*/, '')") &&
       !panelSrc.includes("فيسبوك (Pages & Messenger)") &&
       pricingSrc.includes("bg-[#020817]/90 backdrop-blur-xl"),
-    "Onboarding copy feedback, step 4 done flag, JarvisReply markdown rendering, clean RTL social labels, and Pricing toggle contrast must all be present"
+    "Onboarding zero-credential shield, step 4 done flag, JarvisReply markdown rendering, clean RTL social labels, and Pricing toggle contrast must all be present"
   );
 });
 
@@ -2721,6 +2720,50 @@ test("Test 69: P0 Multi-Tenant Security — zero phone-derived/shared passwords,
   assert.equal(brainSrc.includes("targetBrand?.phone || \"01013372674\""), false, "CONFIRM_BRAND_CREATION must never bleed existing brand or merchant phone into new brands");
   assert.equal(vaultSrc.includes("normalizedPhone.slice(-6)"), false, "New brand provisioning must never derive PIN/password from phone digits");
   assert.ok(erpRoutesSrc.includes("/api/tenant-auth/admin-rotate-all"), "Bulk rotation endpoint must exist");
+});
+
+test("Test 70: BrandHub Auth Lock, Zero Clean-Master Cross-Tenant Bleed, Zero UI Credentials & 7-Day Free Trial + Email Verification + Session Wipe", () => {
+  const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  assert.ok(
+    hubRoutesSrc.includes('"/api/brand-hub/:idOrSlug", requireAdminOrBrandOwner') &&
+      hubRoutesSrc.includes('"/api/brand-hub/agent/fleet", requireAdminOrServiceKey') &&
+      hubRoutesSrc.includes('"/api/brand-hub/:idOrSlug/health-check", requireAdminOrBrandOwner') &&
+      hubRoutesSrc.includes('"/api/brand-hub/:idOrSlug/test-agent", requireAdminOrBrandOwner'),
+    "All BrandHub brand-scoped and fleet routes must enforce fail-closed authentication"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.equal(
+    modalSrc.includes("name: 'كلين ماستر لخدمات النظافة والتعقيم'"),
+    false,
+    "JarvisBattleStationModal must never fall back currentSelectedBrand to Clean Master"
+  );
+  assert.ok(modalSrc.includes("readScopedTrialBrand") && modalSrc.includes("لا يوجد براند مرتبط بحسابك بعد"));
+
+  const hubUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
+  const portalUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.equal(hubUiSrc.includes("ownerCredentials.email"), false, "JarvisBrandCommandHub must not display owner credentials");
+  assert.equal(portalUiSrc.includes("ownerCredentials.email"), false, "ClientPortalView must not display owner credentials");
+
+  const dbSrc = fs.readFileSync(path.join(process.cwd(), "services", "dbService.ts"), "utf8");
+  assert.ok(
+    dbSrc.includes("sendEmailVerification") &&
+      dbSrc.includes("subscriptionStatus: isAdmin ? 'active' : 'trial'") &&
+      dbSrc.includes("status: 'active'"),
+    "registerUser must issue Firebase email verification and grant active 7-day free trial without forcing 5000 EGP payment"
+  );
+
+  const storeSrc = fs.readFileSync(path.join(process.cwd(), "services", "store.ts"), "utf8");
+  const appSrc = fs.readFileSync(path.join(process.cwd(), "App.tsx"), "utf8");
+  assert.ok(
+    storeSrc.includes("clearAllClientSessionStorage") && appSrc.includes("clearAllClientSessionStorage"),
+    "Logout, account switch, and unauthenticated boot must clear stale session and brand state"
+  );
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
+  assert.equal(serverSrc.includes("password: ownerCreds.password"), false, "server.ts /register must not expose plaintext password");
+  assert.equal(vaultSrc.includes("password: reusedCreds.password"), false, "obsidianVaultService must not expose plaintext password");
 });
 
 

@@ -1,6 +1,8 @@
 import { create } from 'zustand';
-import { UserProfile, DBMessage, shadowDB } from './dbService';
+import { UserProfile, DBMessage, shadowDB, clearAllClientSessionStorage } from './dbService';
 import { isMasterAdminEmail } from './adminIdentity';
+
+export { clearAllClientSessionStorage };
 
 export type ViewState = 'loading' | 'pricing' | 'auth' | 'payment' | 'dashboard' | 'chat' | 'admin' | 'blocked' | 'pending_review' | 'affiliate' | 'workspace' | 'widget';
 
@@ -132,14 +134,23 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   handleAuthSuccess: (profile: UserProfile) => {
-    set({ user: profile, latestSystemMessage: null });
-    localStorage.setItem('shadow_last_user', profile.email);
-
-    if (localStorage.getItem('shadow_guest_history')) {
-        localStorage.removeItem('shadow_guest_history');
-        localStorage.removeItem('shadow_guest_active');
+    const cleanEmail = String(profile.email || '').trim().toLowerCase();
+    const prevEmail = (typeof window !== 'undefined' ? (localStorage.getItem('shadow_last_user') || '').trim().toLowerCase() : '');
+    const isAdmin = isMasterAdminEmail(cleanEmail);
+    if ((prevEmail && prevEmail !== cleanEmail) || !isAdmin) {
+        clearAllClientSessionStorage(false);
     }
-    
+    set({ user: profile, latestSystemMessage: null });
+    localStorage.setItem('shadow_last_user', cleanEmail || profile.email);
+    try {
+        if (profile.verificationEmailSent) {
+            sessionStorage.setItem('t2_verification_email_notice', JSON.stringify({
+                email: cleanEmail || profile.email,
+                sentAt: Date.now(),
+            }));
+        }
+    } catch {}
+
     // Start the proactive sentinel locally
     if (profile.email !== 'GUEST') {
         import('./autonomousAgentService').then(mod => {
@@ -149,7 +160,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const alreadyInChat = typeof window !== 'undefined' && (window.location.pathname === '/chat' || get().view === 'chat');
 
-    if (isMasterAdminEmail(profile.email)) {
+    if (isAdmin) {
         try { localStorage.setItem('tito_admin_master', 'true'); } catch {}
         set({ view: alreadyInChat ? 'chat' : 'admin', isAppLocked: false });
         // NOTE: Admin sets `isAppLocked: false`, bypassing SecurityGate
@@ -172,11 +183,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   handleLogout: () => {
-      shadowDB.logout(); 
-      localStorage.removeItem('shadow_guest_active');
-      localStorage.removeItem('shadow_last_user');
-      localStorage.removeItem('t2os_admin_token');
-      localStorage.removeItem('tito_admin_master');
+      shadowDB.logout();
+      clearAllClientSessionStorage();
       set({ user: null, latestSystemMessage: null, view: 'pricing' });
   },
 

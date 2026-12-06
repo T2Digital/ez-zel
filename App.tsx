@@ -8,8 +8,9 @@ import InstallPrompt from "./components/InstallPrompt";
 import { FloatingShadowAvatar } from "./components/FloatingShadowAvatar";
 import SpaceCanvas from "./components/SpaceCanvas";
 import { ZeroMistakeGuardrailModal } from "./components/ZeroMistakeGuardrailModal";
-import { useAppStore } from "./services/store";
+import { useAppStore, clearAllClientSessionStorage } from "./services/store";
 import { shadowDB } from "./services/dbService";
+import { isMasterAdminEmail } from "./services/adminIdentity";
 import { setupBackgroundProcessing } from "./services/backgroundTaskService";
 import { App as CapacitorApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -23,15 +24,25 @@ const App: React.FC = () => {
       setIsAuthReady(true);
       const lastEmail = localStorage.getItem("shadow_last_user");
 
-      // Preserve active local/admin/Google sessions without ever triggering window.location.reload()
-      if (!firebaseUser && lastEmail && lastEmail !== "GUEST") {
-        console.info("[Auth Sync] Operating with persistent local sovereign session for:", lastEmail);
+      // Only keep sovereign master admin local session when Firebase user is absent; clear any stale non-admin session cleanly
+      if (!firebaseUser) {
+        if (lastEmail && isMasterAdminEmail(lastEmail) && localStorage.getItem("t2os_admin_token")) {
+          console.info("[Auth Sync] Operating with persistent local sovereign session for:", lastEmail);
+          return;
+        }
+        if (lastEmail && lastEmail !== "GUEST") {
+          clearAllClientSessionStorage(true);
+          useAppStore.setState({ user: null });
+        }
         return;
       }
 
-      if (firebaseUser && firebaseUser.email && (!lastEmail || lastEmail !== firebaseUser.email)) {
+      if (firebaseUser && firebaseUser.email && (!lastEmail || lastEmail !== firebaseUser.email.toLowerCase())) {
         console.log("[Auth Sync] Cloud identity verified. Restoring session without interrupting active view...");
-        localStorage.setItem("shadow_last_user", firebaseUser.email);
+        if (!isMasterAdminEmail(firebaseUser.email) && lastEmail && lastEmail !== firebaseUser.email.toLowerCase()) {
+          clearAllClientSessionStorage(false);
+        }
+        localStorage.setItem("shadow_last_user", firebaseUser.email.toLowerCase());
         shadowDB.downloadUserCloudData(firebaseUser.email).then(() => {
           if (!useAppStore.getState().user) {
             checkSession();

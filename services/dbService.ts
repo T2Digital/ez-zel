@@ -1,8 +1,42 @@
 import { db, auth } from './firebaseConfig';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, where, getDocs, getDocsFromServer, updateDoc, addDoc, orderBy, deleteDoc, writeBatch, limit } from "firebase/firestore";
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, sendPasswordResetEmail, onAuthStateChanged, User } from "firebase/auth";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, User } from "firebase/auth";
 import { encryptData, decryptData } from './cryptoService';
 import { isMasterAdminEmail } from './adminIdentity';
+
+export function clearAllClientSessionStorage(preserveGuest = false): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const lsKeys = [
+      'shadow_last_user',
+      'shadow_active_user',
+      't2os_admin_token',
+      'tito_admin_master',
+      't2_active_trial_brand',
+      't2_active_brand_slug',
+      't2_jarvis_ui_state_v1',
+      't2_session_brands_v1',
+      'ezzel_visitor_journey_v1',
+      'ezzel_visitor_name_v1',
+    ];
+    if (!preserveGuest) {
+      lsKeys.push('shadow_guest_active', 'shadow_guest_history', 'shadow_guest_start');
+    }
+    for (const k of lsKeys) {
+      localStorage.removeItem(k);
+    }
+  } catch {}
+  try {
+    const toDelete: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && (k.startsWith('t2_portal_token_') || k === 'jarvis_battlestation_open' || k === 't2_admin_user_mode')) {
+        toDelete.push(k);
+      }
+    }
+    for (const k of toDelete) sessionStorage.removeItem(k);
+  } catch {}
+}
 
 async function exchangeAdminSession(payload: { email?: string; password?: string; idToken?: string }): Promise<boolean> {
   if (typeof window === 'undefined') return false;
@@ -97,6 +131,12 @@ export interface UserProfile {
     paymentProof?: string;
     tier: 'lite' | 'guardian' | 'sovereign';
     status: 'active' | 'pending' | 'blocked';
+    isTrial?: boolean;
+    subscriptionStatus?: 'trial' | 'active' | 'expired';
+    trialStartedAt?: number;
+    trialEndsAt?: number;
+    emailVerified?: boolean;
+    verificationEmailSent?: boolean;
     joinedAt: number;
     referredBy?: string; 
     affiliate?: AffiliateStats; 
@@ -391,41 +431,68 @@ class ShadowDB {
 
   async registerUser(email: string, password: string, name: string, isAffiliate: boolean, referralCode?: string): Promise<UserProfile> {
       if (!auth) throw new Error("Firebase Auth not initialized");
+      if (auth.currentUser) {
+          try { await signOut(auth); } catch {}
+      }
+      clearAllClientSessionStorage();
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const uid = userCredential.user.uid;
-      
+      let verificationEmailSent = false;
+      try {
+          const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth?verified=1` : 'https://t2os.app/auth?verified=1';
+          await sendEmailVerification(userCredential.user, { url: redirectUrl });
+          verificationEmailSent = true;
+      } catch (verErr) {
+          console.warn("[Auth] sendEmailVerification warning:", verErr);
+      }
+
       const cleanEmail = email.toLowerCase();
       const isAdmin = isMasterAdminEmail(cleanEmail);
-      
+      const now = Date.now();
+      const trialEndsAt = now + 7 * 24 * 60 * 60 * 1000;
+
       const newUser: UserProfile = {
           email: cleanEmail,
           phone: cleanEmail,
           uid,
-          name: isAdmin ? 'تيتو (الماستر)' : name, 
+          name: isAdmin ? 'تيتو (الماستر)' : name,
           shadowName: isAdmin ? 'الماستر' : (isAffiliate ? 'Marketer' : 'الظل'),
           shadowId: 'SHADOW-' + Math.floor(100000 + Math.random() * 900000).toString(),
           voicePreference: 'male',
-          tier: isAdmin ? 'sovereign' : (isAffiliate ? 'lite' : 'sovereign'),
-          status: isAdmin ? 'active' : (isAffiliate ? 'active' : 'pending'),
-          joinedAt: Date.now(),
+          tier: isAdmin ? 'sovereign' : 'lite',
+          status: 'active',
+          isTrial: !isAdmin && !isAffiliate,
+          subscriptionStatus: isAdmin ? 'active' : 'trial',
+          trialStartedAt: now,
+          trialEndsAt,
+          emailVerified: Boolean(userCredential.user.emailVerified),
+          verificationEmailSent,
+          joinedAt: now,
           referredBy: referralCode,
-          affiliate: isAdmin ? { 
-              isMarketer: true, 
-              referralCode: 'ADMIN_BOSS', 
-              totalEarnings: 0, 
-              referralsCount: 0, 
-              payoutHistory: [] 
-          } : { 
-              isMarketer: isAffiliate, 
-              referralCode: (name.substring(0,3) + Math.floor(1000 + Math.random() * 9000)).toUpperCase(), 
-              totalEarnings: 0, 
-              referralsCount: 0, 
-              payoutHistory: [] 
+          affiliate: isAdmin ? {
+              isMarketer: true,
+              referralCode: 'ADMIN_BOSS',
+              totalEarnings: 0,
+              referralsCount: 0,
+              payoutHistory: []
+          } : {
+              isMarketer: isAffiliate,
+              referralCode: (name.substring(0,3) + Math.floor(1000 + Math.random() * 9000)).toUpperCase(),
+              totalEarnings: 0,
+              referralsCount: 0,
+              payoutHistory: []
           },
-          subscriptionCycle: isAdmin ? 'yearly' : (isAffiliate ? undefined : 'monthly'),
+          subscriptionCycle: isAdmin ? 'yearly' : undefined,
       };
       await this.saveProfile(newUser, true);
       return newUser;
+  }
+
+  async resendVerificationEmail(): Promise<boolean> {
+      if (!auth?.currentUser) return false;
+      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth?verified=1` : 'https://t2os.app/auth?verified=1';
+      await sendEmailVerification(auth.currentUser, { url: redirectUrl });
+      return true;
   }
 
   async nukeLocalDatabase() {
@@ -658,6 +725,7 @@ class ShadowDB {
       }
 
       if (!profile) {
+          const now = Date.now();
           profile = {
               email: cleanEmail,
               phone: cleanEmail,
@@ -665,9 +733,14 @@ class ShadowDB {
               name: isMasterTito ? `${displayName} (الماستر تيتو)` : displayName,
               shadowName: isMasterTito ? 'الماستر' : 'الظل',
               shadowId: 'SHADOW-' + Math.floor(100000 + Math.random() * 900000).toString(),
-              tier: isMasterTito ? 'sovereign' : 'guardian',
+              tier: isMasterTito ? 'sovereign' : 'lite',
               status: 'active',
-              joinedAt: Date.now(),
+              isTrial: !isMasterTito && !isAffiliateRegistration,
+              subscriptionStatus: isMasterTito ? 'active' : 'trial',
+              trialStartedAt: now,
+              trialEndsAt: now + 7 * 24 * 60 * 60 * 1000,
+              emailVerified: Boolean(fbUser.emailVerified),
+              joinedAt: now,
               referredBy: referralCode,
               affiliate: (isMasterTito || isAffiliateRegistration) ? {
                   isMarketer: true,
@@ -699,10 +772,7 @@ class ShadowDB {
   }
 
   async logout() {
-      try {
-          localStorage.removeItem('t2os_admin_token');
-          localStorage.removeItem('tito_admin_master');
-      } catch {}
+      clearAllClientSessionStorage();
       try {
           if (typeof window !== 'undefined') {
               await fetch('/api/auth/admin-logout', { method: 'POST', credentials: 'include' }).catch(() => {});

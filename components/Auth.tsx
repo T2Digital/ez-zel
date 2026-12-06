@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Lock, User, Mail, ArrowLeft, Ghost, Loader2, Eye, EyeOff, Diamond, DollarSign, KeyRound, AlertTriangle, HelpCircle, CheckCircle2 } from 'lucide-react';
-import { shadowDB, UserProfile } from '../services/dbService';
+import { shadowDB, UserProfile, clearAllClientSessionStorage } from '../services/dbService';
 import { isMasterAdminEmail } from '../services/adminIdentity';
 
 interface Props {
@@ -21,6 +21,7 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [verificationSentTo, setVerificationSentTo] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [referralCode, setReferralCode] = useState<string | null>(null);
 
@@ -29,8 +30,13 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
     const lastUser = localStorage.getItem('shadow_last_user');
     if (lastUser && lastUser.includes('@') && defaultTab === 'login') {
         setEmail(lastUser);
+    } else if (defaultTab !== 'login') {
+        setEmail('');
     }
     const params = new URLSearchParams(window.location.search);
+    if (params.get('verified') === '1') {
+        setSuccessMsg('تم تأكيد بريدك الإلكتروني بنجاح! يمكنك الدخول لحسابك الآن.');
+    }
     const ref = params.get('ref');
     if (ref) setReferralCode(ref);
   }, [defaultTab]);
@@ -104,6 +110,10 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
 
         if (isLogin) {
             // --- USER LOGIN FLOW ---
+            const prevUser = (localStorage.getItem('shadow_last_user') || '').trim().toLowerCase();
+            if (prevUser && prevUser !== cleanEmail) {
+                clearAllClientSessionStorage();
+            }
             const user = await shadowDB.loginUser(email, password);
             if (user.status === 'blocked') {
                 setError('تم تجميد هذا الحساب. يرجى التواصل مع الدعم.');
@@ -112,22 +122,31 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
             }
             onAuthSuccess(user);
         } else {
-            // --- REGISTRATION FLOW ---
+            // --- REGISTRATION FLOW (7-Day Free Trial + Email Verification, Zero Stale Session Carryover) ---
             if (password.length < 6) {
                 setError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
                 setIsLoading(false);
                 return;
             }
 
+            await shadowDB.logout().catch(() => {});
+            clearAllClientSessionStorage();
+
             const newUser = await shadowDB.registerUser(
-                email, 
-                password, 
-                name, 
-                isAffiliateRegistration, 
+                email,
+                password,
+                name,
+                isAffiliateRegistration,
                 referralCode || undefined
             );
-            
-            onAuthSuccess(newUser);
+
+            setVerificationSentTo(newUser.email);
+            setSuccessMsg(
+                newUser.verificationEmailSent
+                    ? `تم تفعيل تجربتك المجانية 7 أيام وإرسال رسالة تأكيد البريد الإلكتروني إلى ${newUser.email}`
+                    : `تم تفعيل حسابك وتجربتك المجانية 7 أيام بنجاح!`
+            );
+            setTimeout(() => onAuthSuccess(newUser), 1200);
         }
     } catch (e: any) { 
         console.error("Auth System Error:", e);
@@ -213,11 +232,33 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
 
         <div className="glass rounded-[48px] p-8 border border-white/10 shadow-2xl bg-black/40 backdrop-blur-2xl">
             {error && <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold text-center flex items-center justify-center gap-2"><AlertTriangle className="w-4 h-4" /> {error}</div>}
-            {successMsg && <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold text-center flex items-center justify-center gap-2"><CheckCircle2 className="w-4 h-4" /> {successMsg}</div>}
+            {successMsg && (
+                <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold text-center flex flex-col items-center justify-center gap-2">
+                    <div className="flex items-center justify-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" /> <span>{successMsg}</span>
+                    </div>
+                    {verificationSentTo && (
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    await shadowDB.resendVerificationEmail();
+                                    setSuccessMsg(`تمت إعادة إرسال رابط التأكيد إلى ${verificationSentTo}`);
+                                } catch {
+                                    setError('تعذر إعادة إرسال رسالة التأكيد حالياً.');
+                                }
+                            }}
+                            className="text-[11px] underline text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                        >
+                            إعادة إرسال رابط تأكيد البريد
+                        </button>
+                    )}
+                </div>
+            )}
 
             <div className="flex gap-2 mb-8 bg-white/5 p-1 rounded-2xl border border-white/5">
-                <button onClick={() => setIsLogin(true)} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>دخول</button>
-                <button onClick={() => setIsLogin(false)} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${!isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>
+                <button type="button" onClick={() => { setIsLogin(true); setError(''); setSuccessMsg(''); }} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>دخول</button>
+                <button type="button" onClick={() => { setIsLogin(false); setEmail(''); setPassword(''); setError(''); setSuccessMsg(''); }} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${!isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>
                     {isAffiliateRegistration ? 'مسوق جديد' : 'عضو جديد'}
                 </button>
             </div>
@@ -266,7 +307,7 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
                 )}
 
                 <button disabled={isLoading} className={`w-full py-5 hover:bg-white/90 rounded-[24px] text-black font-black text-lg flex items-center justify-center gap-4 transition-all shadow-xl group mt-2 active:scale-95 ${isAffiliateRegistration && !isLogin ? 'bg-emerald-400 hover:bg-emerald-300' : 'bg-white'}`}>
-                    {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span>{isLogin ? 'فتح السيستم' : (isAffiliateRegistration ? 'ابدأ البيزنس' : 'إرسال الطلب')}</span>}
+                    {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span>{isLogin ? 'فتح السيستم' : (isAffiliateRegistration ? 'ابدأ البيزنس' : 'ابدأ التجربة المجانية 7 أيام')}</span>}
                 </button>
 
                 <div className="relative flex py-2 items-center">

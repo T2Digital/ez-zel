@@ -50,7 +50,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
 
   // Brands & T2 Agent Live State
   const [brands, setBrands] = useState<any[]>([]);
-  const [selectedBrandId, setSelectedBrandId] = useState<string>("clean_master");
+  const [selectedBrandId, setSelectedBrandId] = useState<string>("");
   const [brandStatus, setBrandStatus] = useState<any>(null);
   const [bookings, setBookings] = useState<any[]>([]);
   const [conversations, setConversations] = useState<any[]>([]);
