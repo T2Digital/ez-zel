@@ -164,6 +164,24 @@ let lastTtsHttpStatus = 0;
 
 export const audioStreamQueue = new AudioStreamQueue();
 
+export type ClientVoiceLockMode = 'auto' | 'edge_egyptian' | 'gemini_human';
+
+export function getLocalVoiceLockMode(): ClientVoiceLockMode {
+    try {
+        const v = localStorage.getItem('t2_voice_lock_mode');
+        if (v === 'edge_egyptian' || v === 'gemini_human' || v === 'auto') return v;
+    } catch {}
+    return 'auto';
+}
+
+export function setLocalVoiceLockMode(mode: ClientVoiceLockMode): ClientVoiceLockMode {
+    try {
+        localStorage.setItem('t2_voice_lock_mode', mode);
+    } catch {}
+    audioCache.clear();
+    return mode;
+}
+
 export const isShadowVoicePlaying = (): boolean => {
     const htmlPlaying = Boolean(currentHtmlAudio && !currentHtmlAudio.paused && !currentHtmlAudio.ended);
     const synthSpeaking = Boolean(typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis?.speaking);
@@ -570,7 +588,8 @@ export const getShadowVoice = async (text: string, voice: string, preferredEngin
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 text: cleanText.substring(0, 1200),
-                voice: geminiVoiceName
+                voice: geminiVoiceName,
+                voiceEngine: getLocalVoiceLockMode()
             }),
             signal: controller.signal
         });

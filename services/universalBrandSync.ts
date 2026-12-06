@@ -185,7 +185,7 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
             ...(payload.storeType ? { storeType: payload.storeType } : {}),
             ...(payload.heroImage ? { heroImage: payload.heroImage } : {}),
             vercelUrl: payload.vercelUrl || canonicalLiveUrl,
-            ownerEmail: payload.ownerEmail || 'admin@t2.com',
+            ownerEmail: payload.ownerEmail ? String(payload.ownerEmail).trim().toLowerCase() : (ezBrands[brandId]?.ownerEmail || ''),
             slogan: payload.slogan || `أفضل خدمات ${businessType} بضمان كامل`,
             systemPrompt: defaultSystemPrompt,
             primaryColor: payload.primaryColor || '#06b6d4',
@@ -252,7 +252,7 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
             agentBrands[brandId] = {
                 id: brandId,
                 name,
-                ownerEmail: payload.ownerEmail || 'ahm.atya@gmail.com',
+                ownerEmail: payload.ownerEmail ? String(payload.ownerEmail).trim().toLowerCase() : (agentBrands[brandId]?.ownerEmail || ''),
                 businessType,
                 dialect: 'مصرية احترافية وسريعة',
                 websiteUrl: payload.websiteUrl || `https://store.t2os.app/s/${encodeURIComponent(slug)}`,
@@ -298,7 +298,7 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
                 t2AgentApi.executeExternalAction(brandId, 'brands', 'create', {
                     brandId,
                     name,
-                    ownerEmail: payload.ownerEmail || 'ahm.atya@gmail.com',
+                    ownerEmail: payload.ownerEmail ? String(payload.ownerEmail).trim().toLowerCase() : '',
                     businessType,
                     dialect: 'مصرية احترافية وسريعة',
                     websiteUrl: canonicalLiveUrl,

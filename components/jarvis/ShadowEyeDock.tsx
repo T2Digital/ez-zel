@@ -50,8 +50,9 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
   onCloseAll,
 }) => {
   const [eyes, setEyes] = useState<ShadowEyeInstance[]>([
-    { id: 'eye-main', title: 'فورم التأسيس الثلاثي (Tech • Studio • Sales)', mode: 'tech_form', pinned: true },
+    { id: 'eye-main', title: 'عين الظل الرئيسية (Tech • Studio • Sales)', mode: 'tech_form', pinned: true },
   ]);
+  const [mobileActiveIdx, setMobileActiveIdx] = useState(0);
   const [externalInput, setExternalInput] = useState('https://studio.t2os.app/?view=spaceMonitor');
   const [formState, setFormState] = useState({
     brandName: activeBrand?.name || '',
@@ -156,8 +157,13 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
             <Eye className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs sm:text-sm font-black text-white">عين الظل المتعددة (Shadow Eye Viewport)</h4>
-            <p className="text-[10px] text-slate-400">عرض حي لإدارات Tech • Studio • Sales + الـ 3 فورمات + المواقع الخارجية</p>
+            <div className="flex items-center gap-2">
+              <h4 className="text-xs sm:text-sm font-black text-white">عين الظل — مسرح العرض والتحكم المباشر</h4>
+              <span className="hidden sm:inline-block text-[9px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-300">
+                Powered by T2OS
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-400">عرض حي لإدارات T2 Tech • T2 Studio • T2 Sales + الـ 3 فورمات حتى 4 نوافذ متزامنة</p>
           </div>
         </div>
 
@@ -177,10 +183,28 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
         </div>
       </div>
 
-      {/* Shadow Eyes Grid (1 eye full width, or 2x2 Quad Matrix on large screens) */}
+      {/* Mobile Tab Strip when >1 eye opened */}
+      {eyes.length > 1 && (
+        <div className="flex sm:hidden items-center gap-1.5 pb-1 overflow-x-auto scrollbar-none">
+          {eyes.map((eye, idx) => (
+            <button
+              key={eye.id}
+              type="button"
+              onClick={() => setMobileActiveIdx(idx)}
+              className={`px-3 py-1 rounded-full text-[10px] font-bold whitespace-nowrap cursor-pointer ${
+                mobileActiveIdx === idx ? 'bg-sky-400 text-slate-950' : 't2-obsidian-pill text-slate-300'
+              }`}
+            >
+              عين #{idx + 1}: {eye.title.slice(0, 18)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Shadow Eyes Grid (1 eye full width, or 2x2 Quad Matrix on desktop; single active tab on mobile) */}
       <div className={`grid gap-3 ${eyes.length > 1 ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}`}>
-        {eyes.map((eye) => (
-          <div key={eye.id} className="rounded-2xl bg-[#040919]/90 border border-white/10 p-3.5 flex flex-col gap-3 min-h-[280px]">
+        {eyes.map((eye, idx) => (
+          <div key={eye.id} className={`${eyes.length > 1 && idx !== mobileActiveIdx ? 'hidden sm:flex' : 'flex'} rounded-2xl bg-[#040919]/90 border border-white/10 hover:border-sky-400/30 transition-all p-3.5 flex-col gap-3 min-h-[280px]`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {(['tech_form', 'studio_form', 'sales_form', 'tech_live', 'studio_live', 'sales_live', 'external_url'] as const).map((m) => (
@@ -345,7 +369,7 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
                       : eye.mode === 'studio_live'
                       ? studioEmbedUrl || 'https://studio.t2os.app/?embed=1&view=calendar'
                       : eye.mode === 'sales_live'
-                      ? agentEmbedUrl || 'https://agent.t2os.app/embed/crm'
+                      ? agentEmbedUrl || 'https://sales.t2os.app/embed/crm'
                       : eye.url || externalInput
                   }
                   title={eye.title}

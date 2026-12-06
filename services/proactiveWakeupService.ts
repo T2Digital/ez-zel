@@ -16,11 +16,9 @@ class ProactiveWakeupService {
     private timer: any = null;
 
     public init() {
+        // Automatic unprompted voice/toast schedule checks disabled so Jarvis never interrupts active conversation
         if (this.isScheduled) return;
         this.isScheduled = true;
-        this.checkScheduleRoutine();
-        // Check every 15 minutes for proactive opportunities
-        this.timer = setInterval(() => this.checkScheduleRoutine(), 15 * 60 * 1000);
     }
 
     private async checkScheduleRoutine() {
@@ -160,10 +158,12 @@ class ProactiveWakeupService {
                 detail: { type, title, text, timestamp: Date.now() }
             }));
             
-            // 5. Proactive Spoken Interruption (Jarvis Voice Announcement)
+            // Speak only if Jarvis is not currently speaking and audio is explicitly permitted
             try {
-                const voicePref = (user as any)?.voicePreference || 'male';
-                speakNative(text.substring(0, 140), voicePref);
+                if (!(window as any).__T2_JARVIS_SPEAKING__ && type === 'morning') {
+                    const voicePref = (user as any)?.voicePreference || 'male';
+                    speakNative(text.substring(0, 140), voicePref);
+                }
             } catch (e) {
                 console.warn("[Proactive Spoken Warning]", e);
             }

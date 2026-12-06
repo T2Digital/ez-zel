@@ -10,7 +10,7 @@ import {
   Calendar, CalendarDays, Clock, Megaphone
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying } from '../services/speechService';
+import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying, getLocalVoiceLockMode, setLocalVoiceLockMode, type ClientVoiceLockMode } from '../services/speechService';
 import { WakeWordEngine, playWakeChime } from '../services/wakeWordService';
 const JarvisAutonomousAgencyDeck = React.lazy(() => import('./jarvis/JarvisAutonomousAgencyDeck').then(m => ({ default: m.JarvisAutonomousAgencyDeck })));
 const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
@@ -539,6 +539,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     return initialPersona === 'client' || !isMasterAdmin ? 'brand_hub' : 'obsidian_graph';
   });
   const [qaMonitorData, setQaMonitorData] = useState<{ loading: boolean; items: any[]; avgScore: number; passCount: number; publishedCount: number; scheduledCount: number; draftCount: number }>({ loading: false, items: [], avgScore: 0, passCount: 0, publishedCount: 0, scheduledCount: 0, draftCount: 0 });
+  const [voiceLockMode, setVoiceLockMode] = useState<ClientVoiceLockMode>(() => getLocalVoiceLockMode());
+  const [showAllEcosystemBrands, setShowAllEcosystemBrands] = useState<boolean>(true);
+  const [isRecoverModalOpen, setIsRecoverModalOpen] = useState<boolean>(false);
+  const [recoverQueryInput, setRecoverQueryInput] = useState<string>('');
+  const [recoverBusy, setRecoverBusy] = useState<boolean>(false);
   const [isRunningQaCycle, setIsRunningQaCycle] = useState<boolean>(false);
   const [adPerfData, setAdPerfData] = useState<any>(null);
   const [isOptimizingAds, setIsOptimizingAds] = useState<boolean>(false);
@@ -768,7 +773,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const merged = Array.from(byKey.values()).filter((b: any) => Boolean((b?.id || b?.slug) && String(b?.name || '').trim()));
     if (persistSession) {
       try {
-        localStorage.setItem('t2_session_brands_v1', JSON.stringify(merged.slice(0, 12)));
+        const slimCached = merged.slice(0, 80).map((b: any) => ({
+          id: b.id,
+          slug: b.slug,
+          name: b.name,
+          businessType: b.businessType,
+          phone: b.phone,
+          ownerEmail: b.ownerEmail,
+          logo: b.logo || b.logoUrl,
+          primaryColor: b.primaryColor,
+          metaConnected: b.metaConnected,
+          whatsappConnected: b.whatsappConnected,
+        }));
+        localStorage.setItem('t2_session_brands_v1', JSON.stringify(slimCached));
       } catch {}
     }
     return merged;
@@ -1245,7 +1262,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       (async () => {
         const headers = await getAdminAuthHeaders();
         if (!headers['Authorization']) return;
-        fetch('/api/cloner/brands', { credentials: 'include', headers })
+        fetch('/api/cloner/brands?includeAll=1', { credentials: 'include', headers })
           .then(r => (r.ok ? r.json() : null))
           .then(d => {
             if (d?.success && Array.isArray(d.brands) && d.brands.length > 0) {
@@ -2204,11 +2221,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     if (activeP === 'tito') {
       text = 'أهلاً يا تيتو، تحب نعمل إيه؟';
     } else if (activeP === 'trial' || activeP === 'client') {
-      text = `أهلاً يا ${activeBrandName}، تحب نعمل إيه؟`;
+      text = visitorName
+        ? `أهلاً يا ${visitorName}، براند ${activeBrandName} جاهز معاك — تحب نعمل إيه؟`
+        : `أهلاً يا ${activeBrandName}، تحب نعمل إيه؟`;
     } else if (savedJourney?.generatedBrand?.name) {
       text = `أهلاً يا ${savedJourney.generatedBrand.name}، تحب نعمل إيه؟`;
     } else {
-      text = visitorName ? `أهلاً يا ${visitorName}، تحب نعمل إيه؟` : 'أهلاً بيك في منظومة T2OS، تحب نعمل إيه؟';
+      text = visitorName
+        ? `أهلاً يا ${visitorName} في منظومة T2OS من تيتو ديجيتال! أنا جارفس مديرك التنفيذي، ومعانا 3 إدارات متكاملة: التقنية (T2 Tech)، التسويق (T2 Studio)، والمبيعات (T2 Sales). تحب نبدأ بفكرة جديدة ولا نطوّر بيزنسك الحالي؟`
+        : 'أهلاً بيك في منظومة T2OS من تيتو ديجيتال! أنا جارفس مديرك التنفيذي، ومعانا 3 إدارات متكاملة بتشتغل ليك 24/7: إدارة التقنية (T2 Tech)، إدارة التسويق (T2 Studio)، وإدارة المبيعات (T2 Sales). تحب نبدأ بفكرة جديدة ولا نطوّر بيزنسك الحالي؟';
     }
 
     setTranscript(text);
@@ -3101,6 +3122,53 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 )}
               </div>
+            {(!isMasterAdmin || adminPreviewVisitor) && (
+              <button
+                type="button"
+                onClick={() => setIsRecoverModalOpen((v) => !v)}
+                className="px-2.5 py-1.5 rounded-xl t2-obsidian-pill text-[10px] sm:text-[11px] font-black text-sky-200 whitespace-nowrap cursor-pointer"
+                title="استرجاع براندك وقنواتك من أي جهاز بالإيميل أو رقم الموبايل"
+              >
+                🔄 استرجاع براندي
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={async () => {
+                const next: ClientVoiceLockMode =
+                  voiceLockMode === 'auto'
+                    ? 'edge_egyptian'
+                    : voiceLockMode === 'edge_egyptian'
+                    ? 'gemini_human'
+                    : 'auto';
+                setLocalVoiceLockMode(next);
+                setVoiceLockMode(next);
+                try {
+                  await fetch('/api/tts/voice-mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: next }),
+                  });
+                } catch {}
+                toast.success(
+                  next === 'edge_egyptian'
+                    ? 'تم قفل الصوت على النبرة المصرية الموحدة (سريع ومستقر 100%)'
+                    : next === 'gemini_human'
+                    ? 'تم اختيار صوت Gemini البشري المتطور'
+                    : 'الوضع التلقائي (Gemini البشري + ثبات مصري)'
+                );
+              }}
+              className="px-2 sm:px-2.5 py-1.5 rounded-xl t2-obsidian-pill text-[10px] font-bold text-indigo-200 whitespace-nowrap cursor-pointer"
+              title="قفل وتثبيت محرك صوت جارفس"
+            >
+              {voiceLockMode === 'edge_egyptian'
+                ? '🔊 صوت: مصري موحد'
+                : voiceLockMode === 'gemini_human'
+                ? '🔊 صوت: Gemini بشري'
+                : '🔊 صوت: ذكي تلقائي'}
+            </button>
+
             {isMasterAdmin && (
               <button
                 type="button"
@@ -3199,6 +3267,139 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </button>
             </div>
 
+            {/* CROSS-DEVICE WORKSPACE RECOVERY PANEL */}
+            {isRecoverModalOpen && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!recoverQueryInput.trim()) return;
+                  setRecoverBusy(true);
+                  try {
+                    const val = recoverQueryInput.trim();
+                    const payload = val.includes('@') ? { email: val } : { phone: val };
+                    const res = await fetch('/api/client/recover-workspace', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(payload),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data?.ok && Array.isArray(data.brands) && data.brands.length > 0) {
+                      const primary = data.primaryBrand || data.brands[0];
+                      try { localStorage.setItem('t2_active_trial_brand', JSON.stringify(primary)); } catch {}
+                      setAllBrandsList((prev) => mergeBrandsDeduped(prev, data.brands, true));
+                      setSelectedBrandId(primary.id);
+                      setPersona(primary.subscriptionStatus === 'active' ? 'client' : 'trial');
+                      setAdminPreviewVisitor(false);
+                      setIsRecoverModalOpen(false);
+                      toast.success(`تم استرجاع "${primary.name}" وربطه على هذا الجهاز بنجاح!`);
+                    } else {
+                      toast.error(data?.error || 'لم يتم العثور على براند بهذه البيانات');
+                    }
+                  } catch {
+                    toast.error('تعذر الاتصال بخادم الاسترجاع');
+                  } finally {
+                    setRecoverBusy(false);
+                  }
+                }}
+                className="w-full max-w-xl t2-obsidian-panel rounded-2xl p-3 flex flex-wrap items-center gap-2 border-sky-400/35"
+                dir="rtl"
+              >
+                <input
+                  type="text"
+                  value={recoverQueryInput}
+                  onChange={(e) => setRecoverQueryInput(e.target.value)}
+                  placeholder="أدخل الإيميل أو رقم الموبايل لاسترجاع براندك وقنواتك من أي جهاز..."
+                  className="flex-1 min-w-[210px] px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400"
+                />
+                <button
+                  type="submit"
+                  disabled={recoverBusy}
+                  className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer"
+                >
+                  {recoverBusy ? 'جاري البحث...' : 'استرجاع الآن'}
+                </button>
+              </form>
+            )}
+
+            {/* ADMIN OBSIDIAN LIVING CORE HERO (ALWAYS TOP — TRUE VISIONOS LAYOUT) */}
+            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
+              <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right shrink-0`}>
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-sky-200">
+                    <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+                    <span>النواة المركزية 360° • {allBrandsList.length} براند</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllEcosystemBrands((v) => !v)}
+                    className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-cyan-200 cursor-pointer"
+                  >
+                    {showAllEcosystemBrands ? `🌐 عرض كل البراندات (${allBrandsList.length})` : '⚡ عرض النشطة فقط'}
+                  </button>
+                </div>
+                <div className="w-full relative overflow-hidden rounded-3xl h-[230px] sm:h-[290px] shrink-0 t2-obsidian-panel border-sky-400/20">
+                  <React.Suspense fallback={null}>
+                    <ObsidianHolographicConstellation
+                      compact={false}
+                      showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
+                      isFullscreen={isConstellationFullscreen}
+                      onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
+                      brands={(showAllEcosystemBrands
+                        ? allBrandsList
+                        : allBrandsList.filter((b: any) => b?.metaConnected || b?.whatsappConnected || b?.youtubeConnected || b?.lifecycleStage !== 'paused_archive')
+                      ).map((b: any) => ({
+                        id: b.id,
+                        slug: b.slug,
+                        name: b.name,
+                        businessType: b.businessType,
+                        sourceApp: b.sourceApp,
+                        phone: b.phone,
+                        logoUrl: b.logo || b.logoUrl || '',
+                        primaryColor: b.primaryColor,
+                        postsCount: Number((b as any).studioPostsCount ?? (Array.isArray(b.weekContentPlan) ? b.weekContentPlan.length : 0)),
+                        conversationsCount: Number((b as any).liveWhatsappMessagesCount ?? 0),
+                        hasWhatsApp: Boolean((b as any).whatsappConnected),
+                        hasMeta: Boolean((b as any).metaConnected || (b as any).metaPageId),
+                      }))}
+                      selectedBrandId={selectedBrandId}
+                      onSelectBrand={(id) => {
+                        handleSelectBrand(id);
+                        handleInspectObsidianNode(id);
+                      }}
+                      onOpenStore={(slug) => {
+                        const matched = allBrandsList.find((item: any) => item.slug === slug || item.id === slug);
+                        const u = resolveBrandWebUrl(matched || { slug });
+                        if (u) window.open(u, '_blank', 'noopener,noreferrer');
+                      }}
+                      onOpenChat={(bId) => {
+                        openRealAgentUnderCore('crm', bId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
+                      }}
+                      onOpenStudio={(bId) => {
+                        openRealStudioUnderCore('calendar', bId || currentSelectedBrand?.titoStudioClinicId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
+                      }}
+                      centerCore={
+                        <button
+                          type="button"
+                          onClick={handleToggleListening}
+                          title="اضغط على النواة للتحدث مع جارفس"
+                          className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
+                        >
+                          <JarvisArcReactorCore
+                            isListening={isListening}
+                            isPlayingVoice={isPlayingVoice}
+                            isThinking={isThinking}
+                            audioLevel={audioLevel}
+                            voicePhase={voicePhase}
+                          />
+                        </button>
+                      }
+                      className="!bg-transparent !border-transparent !shadow-none"
+                    />
+                  </React.Suspense>
+                </div>
+              </div>
+            )}
+
             {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
             {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
               <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} sm:min-h-[230px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
@@ -3228,6 +3429,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                             name: b.name,
                             businessType: b.businessType,
                             postsCount: Number((b as any).studioPostsCount ?? 1),
+                            logoUrl: b.logo || b.logoUrl || '',
                             hasWhatsApp: Boolean((b as any).whatsappConnected),
                             hasMeta: Boolean((b as any).metaConnected),
                           }));
@@ -3536,64 +3738,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               />
             )}
 
-            {/* SINGLE OBSIDIAN HERO CORE (ALWAYS ON TOP FOR ADMIN; SUB-WINDOWS RENDER CLEANLY UNDERNEATH WITH ZERO OVERLAP) */}
+            {/* SINGLE OBSIDIAN BRAND HUD INSPECTOR FOR ADMIN */}
             {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
-              <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right ${activeDeckTab === 'obsidian_graph' ? 'flex-1 min-h-0' : 'shrink-0'}`}>
-                <div className={`w-full relative overflow-hidden rounded-3xl ${activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open ? 'flex-1 min-h-[410px] sm:min-h-[440px]' : 'h-[155px] sm:h-[220px] shrink-0'}`}>
-                  <React.Suspense fallback={null}>
-                    <ObsidianHolographicConstellation
-                    compact={activeDeckTab !== 'obsidian_graph'}
-                    showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
-                    isFullscreen={isConstellationFullscreen}
-                    onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
-                    brands={allBrandsList.map((b) => ({
-                      id: b.id,
-                      slug: b.slug,
-                      name: b.name,
-                      businessType: b.businessType,
-                      sourceApp: b.sourceApp,
-                      phone: b.phone,
-                      postsCount: Number((b as any).studioPostsCount ?? (Array.isArray(b.weekContentPlan) ? b.weekContentPlan.length : 0)),
-                      conversationsCount: Number((b as any).liveWhatsappMessagesCount ?? 0),
-                      hasWhatsApp: Boolean((b as any).whatsappConnected),
-                      hasMeta: Boolean((b as any).metaConnected || (b as any).metaPageId),
-                    }))}
-                    selectedBrandId={selectedBrandId}
-                    onSelectBrand={(id) => {
-                      handleSelectBrand(id);
-                      handleInspectObsidianNode(id);
-                    }}
-                    onOpenStore={(slug) => {
-                      const matched = allBrandsList.find((item: any) => item.slug === slug || item.id === slug);
-                      const u = resolveBrandWebUrl(matched || { slug });
-                      if (u) window.open(u, '_blank', 'noopener,noreferrer');
-                    }}
-                    onOpenChat={(bId) => {
-                      openRealAgentUnderCore('crm', bId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
-                    }}
-                    onOpenStudio={(bId) => {
-                      openRealStudioUnderCore('calendar', bId || currentSelectedBrand?.titoStudioClinicId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
-                    }}
-                    centerCore={
-                      <button
-                        type="button"
-                        onClick={handleToggleListening}
-                        title="اضغط على النواة للتحدث مع جارفس"
-                        className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
-                      >
-                        <JarvisArcReactorCore
-                          isListening={isListening}
-                          isPlayingVoice={isPlayingVoice}
-                          isThinking={isThinking}
-                          audioLevel={audioLevel}
-                          voicePhase={voicePhase}
-                        />
-                      </button>
-                    }
-                    className="!bg-transparent !border-cyan-400/15 !shadow-none"
-                  />
-                  </React.Suspense>
-                </div>
+              <div className="w-full flex flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right shrink-0">
 
                 {/* 2026 SPATIAL BRAND HUD INSPECTOR (SLEEK SINGLE FLOATING DOCK — ZERO DUPLICATE POPOVER) */}
                 {selectedBrand && activeDeckTab !== 'brand_hub' && (
@@ -4003,7 +4150,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 )}
 
-                {activeDeckTab === 'shadow_eye' && (
+                {(activeDeckTab === 'shadow_eye' || (activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open && !activeDynamicWidget)) && (
                   <div className="relative z-20 w-full mt-1">
                     <ShadowEyeDock
                       activeBrand={currentSelectedBrand}
@@ -4012,9 +4159,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       onDispatchCommand={(cmd) => handleSendLiveCommand(cmd)}
                       studioEmbedUrl={studioEmbed?.embedUrl}
                       agentEmbedUrl={agentEmbed?.embedUrl}
+                      techEmbedUrl={`https://tech.t2os.app/?embed=1&brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}`}
                       onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
                       onOpenSales={(w) => openRealAgentUnderCore(w || 'crm')}
-                      onCloseAll={() => setActiveDeckTab('obsidian_graph')}
+                      onCloseAll={() => setActiveDeckTab('brand_hub')}
                     />
                   </div>
                 )}

@@ -317,10 +317,10 @@ export function generateBrandedPostSvgDataUrl(params: {
     const [rawL1, rawL2] = wrapArabicWords(rawHook, 36);
     const hookLine1 = escapeXml(rawL1);
     const hookLine2 = escapeXml(rawL2);
-    const ctaBadge = escapeXml(params.ctaBadge || (params.isProductsStore ? 'اطلب الآن من المتجر بخصم 10%' : 'احجز الآن بخصم 10% فوري'));
+    const ctaBadge = escapeXml(params.ctaBadge || (params.isProductsStore ? 'اطلب الآن من المتجر الرسمي' : 'احجز موعدك إلكترونيًا'));
     const subBenefit = params.isProductsStore
-        ? 'منتجات أصلية • شحن سريع لجميع المحافظات • دفع عند الاستلام أو أونلاين'
-        : 'متابعة فورية بالذكاء الاصطناعي • ضمان معتمد • خصم 10% للحجز الإلكتروني';
+        ? 'منتجات أصلية • شحن سريع لجميع المحافظات • دفع آمن عند الاستلام أو أونلاين'
+        : 'متابعة فورية بالذكاء الاصطناعي • جودة معتمدة • حجز مواعيد سهل وسريع';
     const phone = escapeXml(params.phone || '01013373634');
     const dayBadge = escapeXml(`${params.day} • ${params.contentType}`);
 
@@ -466,7 +466,7 @@ export async function generateBrandMarketingStrategy(brand: {
       "id": "product_marketing",
       "title": "تسويق الخدمات والعروض المباشرة (تحويل للتطبيق والمتجر)",
       "percentage": 45,
-      "objective": "تحقيق حجوزات ومبيعات فورية من متجر البراند وتطبيقه بخصم 10%",
+      "objective": "تحقيق حجوزات ومبيعات حقيقية عبر القيمة والجودة والوضوح دون اختراع أي خصومات غير فعلية",
       "sampleAngles": ["زاوية 1", "زاوية 2", "زاوية 3"]
     },
     {
@@ -536,9 +536,9 @@ export async function generateBrandMarketingStrategy(brand: {
                     id: 'product_marketing',
                     title: 'تسويق الخدمات والعروض المباشرة (تحويل لمتجر وتطبيق البراند)',
                     percentage: 45,
-                    objective: 'تحويل المشاهدين إلى حجوزات مؤكدة داخل تطبيق البراند بخصم 10% فوري',
+                    objective: 'تحويل المشاهدين إلى عملاء فعليين عبر إبراز القيمة وجودة الخدمة في تطبيق البراند',
                     sampleAngles: [
-                        `عرض الحجز المبكر من تطبيق ${brand.name} بخصم 10%`,
+                        `تجربة عميل متكاملة داخل تطبيق ${brand.name}`,
                         `مقارنة الباقات والأسعار الشفافة لـ ${brand.name}`,
                         `تجربة عميل حقيقية قبل وبعد مع ${brand.name}`
                     ]
@@ -566,13 +566,13 @@ export async function generateBrandMarketingStrategy(brand: {
             ],
             weeklyMixSummary: '4 تصميمات صور في تيتو ستوديو + 3 فيديوهات ريلز سينمائية في Google Flow عبر إضافة Turbo Flow',
             keyHooks: [
-                `احجز خدمتك الآن من تطبيق ${brand.name} الرسمي بخصم 10% فوري بدون انتظار!`,
-                `عندك استفسار؟ وكيل ${brand.name} الذكي يرد عليك بصوت بشري في 3 ثوانٍ على واتساب!`,
-                `اكتب كلمة "عرض" في تعليق وهيوصلك كتالوج أسعار ${brand.name} وكود الخصم في رسالة فوراً!`,
-                `شوف النتيجة بنفسك مع ${brand.name} — ثبت موعدك الآن من التطبيق بعربون 25%!`,
-                `3 أسرار ذهبية من خبراء ${brand.name} توفر عليك نص التكلفة والوقت!`,
-                `اكتب "تفاصيل" في الكومنتات وهنبعتلك هدية نهاية الأسبوع من ${brand.name} حالاً!`,
-                `عرض الجمعة الحصري من ${brand.name} — أول 10 حجوزات اليوم بخصم إضافي وأولوية تنفيذ!`
+                `اكتشف تجربة ${brand.name} الاحترافية واطلب أو احجز مباشرة عبر تطبيقنا الرسمي!`,
+                `عندك استفسار؟ فريق ${brand.name} الذكي يرد عليك فورياً على واتساب لتحديد الأنسب لك!`,
+                `اكتب كلمة "كتالوج" في تعليق وهيوصلك دليل الخدمات والأسعار من ${brand.name} في رسالة فوراً!`,
+                `شوف النتيجة بنفسك مع ${brand.name} — اختر موعدك المناسب عبر التطبيق في 30 ثانية!`,
+                `3 نصائح ذهبية من خبراء ${brand.name} تساعدك في اختيار القرار الأصح وتجنب الأخطاء الشائعة!`,
+                `اكتب "تفاصيل" في الكومنتات وهنبعتلك شرح مفصل للباقات المتاحة في ${brand.name} حالاً!`,
+                `تجربة مميزة من ${brand.name} — تصفح أعمالنا واحجز استشارتك الميدانية الآن!`
             ]
         };
     }
@@ -636,8 +636,8 @@ export function buildOmniChannelWeekPlan(brand: {
     const storePath = getCanonicalAppUrl(slug, brand.appTemplate || (isProductsStore ? 'products_erp' : 'services_booking'));
     const fullStoreUrl = `${storePath}?utm_source=content_studio`;
     const waLink = isProductsStore
-        ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(`أهلاً ${brand.name}، شفت عرض السوشيال وعاوز أطلب من المتجر وأستفيد بالعرض الحصري`)}`
-        : `https://wa.me/${intlPhone}?text=${encodeURIComponent(`أهلاً ${brand.name}، شفت عرض السوشيال وعاوز أحجز وأستفيد بخصم 10% الفوري`)}`;
+        ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(`أهلاً ${brand.name}، شفت منشوركم وحابب أستفسر عن الطلب من المتجر`)}`
+        : `https://wa.me/${intlPhone}?text=${encodeURIComponent(`أهلاً ${brand.name}، شفت منشوركم وحابب أستفسر عن المواعيد والخدمات`)}`;
     const customHooks = brand.strategy?.keyHooks || [];
 
     const baseDays: Array<{
@@ -662,10 +662,10 @@ export function buildOmniChannelWeekPlan(brand: {
             pillarLabel: isProductsStore ? 'تسويق المنتجات والعروض' : 'تسويق الخدمات والباقات',
             contentType: 'تصميم سوشيال احترافي (Feed 1:1)',
             defaultHook: customHooks[0] || (isProductsStore
-                ? `اطلب الآن من متجر ${brand.name} الرسمي بخصم 10% فوري وتوصيل سريع لباب البيت!`
-                : `احجز خدمتك الآن من تطبيق ${brand.name} الرسمي بخصم 10% فوري بدون انتظار!`),
+                ? `تصفح تشكيلة ${brand.name} الأصلية واطلب أونلاين بسهولة مع شحن سريع لباب البيت!`
+                : `استكشف خدمات ${brand.name} الاحترافية واحجز موعدك المناسب في 30 ثانية!`),
             ctaType: 'APP_CONVERSION',
-            ctaBadge: isProductsStore ? '🛒 اطلب من المتجر بخصم 10% فوري' : '🛒 احجز من التطبيق بخصم 10% فوري',
+            ctaBadge: isProductsStore ? '🛒 تصفح المتجر الرسمي' : '📅 احجز موعدك أونلاين',
             ctaActionText: isProductsStore ? `افتح المتجر وأضف للسلة في 30 ثانية: ${storePath}` : `افتح التطبيق واحجز في 30 ثانية: ${storePath}`,
             ctaTargetUrl: storePath,
             bestTime: '8:00 مساءً',
@@ -678,10 +678,10 @@ export function buildOmniChannelWeekPlan(brand: {
             pillarLabel: isProductsStore ? 'تسويق المنتجات والعروض (Feed 1:1)' : 'تسويق الخدمات والباقات (Feed 1:1)',
             contentType: 'تصميم سوشيال احترافي (Feed 1:1)',
             defaultHook: customHooks[0] || (isProductsStore
-                ? `تشكيلة ${brand.name} الأصلية متاحة الآن — اطلب أونلاين بخصم 10% وشحن سريع لجميع المحافظات!`
-                : `احجز خدمتك الآن من تطبيق ${brand.name} الرسمي بخصم 10% فوري بدون انتظار!`),
+                ? `تشكيلة ${brand.name} الأصلية متاحة الآن — اطلب أونلاين مع شحن موثوق لجميع المحافظات!`
+                : `جودة وخبرة ${brand.name} بين يديك — احجز موعدك مباشرة بدون انتظار!`),
             ctaType: 'APP_CONVERSION',
-            ctaBadge: isProductsStore ? '🛒 اطلب من المتجر بخصم 10% فوري' : '🛒 احجز من التطبيق بخصم 10% فوري',
+            ctaBadge: isProductsStore ? '🛒 تصفح واطلب أونلاين' : '📅 احجز الآن من التطبيق',
             ctaActionText: isProductsStore ? `افتح المتجر واطلب في 30 ثانية: ${storePath}` : `افتح المتجر واحجز في 30 ثانية: ${storePath}`,
             ctaTargetUrl: storePath,
             bestTime: '8:00 مساءً',
@@ -693,7 +693,7 @@ export function buildOmniChannelWeekPlan(brand: {
             pillar: 'educational_loyalty',
             pillarLabel: 'تفاعل وولاء (Auto-DM)',
             contentType: 'تصميم تفاعلي احترافي (Auto-DM)',
-            defaultHook: customHooks[1] || `اكتب كلمة "عرض" في تعليق وهيوصلك كتالوج أسعار ${brand.name} وكود الخصم في رسالة فوراً!`,
+            defaultHook: customHooks[1] || `اكتب كلمة "كتالوج" في تعليق وهيوصلك دليل خدمات وأسعار ${brand.name} في رسالة فوراً!`,
             ctaType: 'COMMENT_TO_MESSENGER',
             ctaBadge: '🤖 اكتب "عرض" في تعليق لاستلام الكتالوج',
             ctaActionText: 'رد تلقائي على التعليق + رسالة ماسنجر فورية بالكتالوج',
@@ -756,13 +756,13 @@ export function buildOmniChannelWeekPlan(brand: {
             pillarLabel: 'ريلز عرض الجمعة الحصري',
             contentType: 'فيديو ريلز VIP (Reels 9:16)',
             defaultHook: customHooks[6] || (isProductsStore
-                ? `عرض الجمعة الحصري من ${brand.name} — أول 10 طلبات اليوم بخصم إضافي وشحن سريع!`
-                : `عرض الجمعة الحصري من ${brand.name} — أول 10 حجوزات اليوم بخصم إضافي وأولوية تنفيذ!`),
+                ? `لماذا يثق عملاؤنا في ${brand.name}؟ اكتشف المواصفات الفعلية وجودة الخامات قبل الشراء!`
+                : `لقطات حية من كواليس العمل في ${brand.name} — شوف مستوى الدقة قبل ما تحجز!`),
             ctaType: 'WHATSAPP_VOICE_AGENT',
-            ctaBadge: isProductsStore ? '🔥 اطلب الآن عبر واتساب أو المتجر' : '🔥 اقفل حجزك الآن عبر واتساب أو التطبيق',
+            ctaBadge: isProductsStore ? '💬 تواصل معنا أو اطلب أونلاين' : '💬 اسألنا عبر واتساب أو احجز أونلاين',
             ctaActionText: isProductsStore
-                ? `طلب فوري عبر واتساب (${brand.phone || '01013373634'}) أو المتجر (${storePath})`
-                : `حجز فوري عبر واتساب (${brand.phone || '01013373634'}) أو المتجر (${storePath})`,
+                ? `طلب فوري عبر المتجر (${storePath})${brand.phone ? ` أو واتساب (${brand.phone})` : ''}`
+                : `حجز فوري عبر التطبيق (${storePath})${brand.phone ? ` أو واتساب (${brand.phone})` : ''}`,
             ctaTargetUrl: waLink,
             bestTime: '5:00 مساءً',
             omniPrompt: `Vertical 9:16 high-energy weekend VIP commercial for ${brand.name} (${brand.businessType || 'flagship brand'}), dramatic cinematic lighting, fast-paced luxury b-roll cuts, shot on Arri Alexa Mini LF, Veo 3.1 photorealistic quality, no text.`
@@ -790,8 +790,8 @@ export function buildOmniChannelWeekPlan(brand: {
         if (!strategicCaption || strategicCaption.length < 40) {
             if (ctaType === 'APP_CONVERSION') {
                 strategicCaption = isProductsStore
-                    ? `${hook}\n\n✅ تصفح المنتجات والأسعار وأضف للسلة مباشرة من متجر البراند في 30 ثانية:\n${fullStoreUrl}\n🎁 خصم 10% فوري عند الطلب أونلاين مع شحن سريع وخيارات دفع متنوعة (كاش عند الاستلام / إنستاباي / فودافون كاش).\n📞 للتواصل السريع: ${brand.phone || '01013373634'}`
-                    : `${hook}\n\n✅ تصفح الباقات والأسعار واحجز موعدك مباشرة من متجر وتطبيق البراند في 30 ثانية:\n${fullStoreUrl}\n🎁 خصم 10% فوري عند تأكيد الحجز بعربون 25% عبر إنستاباي أو فودافون كاش.\n📞 للتواصل السريع: ${brand.phone || '01013373634'}`;
+                    ? `${hook}\n\n✅ تصفح المنتجات والمواصفات والأسعار وأضف للسلة مباشرة من متجر البراند:\n${fullStoreUrl}\n🚚 شحن منظم لجميع المحافظات وخيارات دفع متنوعة (كاش عند الاستلام / إنستاباي / فودافون كاش).${brand.phone ? `\n📞 للتواصل السريع: ${brand.phone}` : ''}`
+                    : `${hook}\n\n✅ تصفح الخدمات والتفاصيل واختر الموعد المناسب مباشرة من تطبيق البراند:\n${fullStoreUrl}\n✨ تأكيد سريع ومتابعة منظمة خطوة بخطوة.${brand.phone ? `\n📞 للتواصل السريع: ${brand.phone}` : ''}`;
             } else if (ctaType === 'WHATSAPP_VOICE_AGENT') {
                 strategicCaption = isProductsStore
                     ? `${hook}\n\n💬 اضغط على رابط واتساب للتحدث فوراً مع مستشار المبيعات وطلب منتجك في ثوانٍ:\n${waLink}\n🛒 أو اطلب مباشرة من متجرنا الرسمي: ${fullStoreUrl}`
@@ -799,8 +799,8 @@ export function buildOmniChannelWeekPlan(brand: {
             } else {
                 const kw = slot.commentKeyword || 'عرض';
                 strategicCaption = isProductsStore
-                    ? `${hook}\n\n👇 اكتب كلمة (${kw}) في التعليقات الآن، وهنبعتلك قائمة المنتجات والأسعار ورابط الطلب المباشر في رسائل الصفحة فوراً!\n📞 واتساب مباشر: ${brand.phone || '01013373634'}`
-                    : `${hook}\n\n👇 اكتب كلمة (${kw}) في التعليقات الآن، وسيقوم نظام ${brand.name} الذكي بالرد عليك وإرسال تفاصيل الباقات ورابط الحجز المباشر في رسائل الصفحة فوراً!\n📞 واتساب مباشر: ${brand.phone || '01013373634'}`;
+                    ? `${hook}\n\n👇 اكتب كلمة (${kw}) في التعليقات الآن، وهنبعتلك قائمة المنتجات والأسعار ورابط الطلب المباشر في رسائل الصفحة فوراً!${brand.phone ? `\n📞 واتساب مباشر: ${brand.phone}` : ''}`
+                    : `${hook}\n\n👇 اكتب كلمة (${kw}) في التعليقات الآن، وسيقوم نظام ${brand.name} الذكي بالرد عليك وإرسال تفاصيل الخدمات ورابط الحجز المباشر في رسائل الصفحة فوراً!${brand.phone ? `\n📞 واتساب مباشر: ${brand.phone}` : ''}`;
             }
         }
 
@@ -901,9 +901,9 @@ export function generateFullMonthOmniPlan(brand: {
         {
             weekName: 'الأسبوع 1: إطلاق وجذب الاهتمام (Launch & Hook)',
             hooks: [
-                `أقوى انطلاقة لـ ${brand.name} في عالم ${brand.businessType || 'الخدمات'}! احجز الآن بخصم 10% فوري.`,
+                `أقوى انطلاقة لـ ${brand.name} في عالم ${brand.businessType || 'الخدمات'} — جودة معتمدة وخدمة فورية!`,
                 `ليه تضيع وقتك؟ شاهد كفاءة وسرعة تنفيذ ${brand.name} في 30 ثانية!`,
-                `عرض الويك إند الاستثنائي من ${brand.name}: حجز مؤكد بعربون 25% فقط عبر إنستاباي.`
+                `تجربة الحجز السريع مع ${brand.name} — اختر موعدك مباشرة عبر التطبيق.`
             ]
         },
         {
@@ -919,7 +919,7 @@ export function generateFullMonthOmniPlan(brand: {
             hooks: [
                 `تعرف على باقة VIP الحصرية من ${brand.name} — حل متكامل لأصحاب الذوق الرفيع.`,
                 `سر نجاح عملائنا مع ${brand.name}: دقة متناهية وسرعة رد صوتي في 3 ثوانٍ!`,
-                `الحجز المسبق لباقات VIP من ${brand.name} متاح الآن بخصم 15% للدفع الإلكتروني.`
+                `التفاصيل الكاملة لباقة VIP من ${brand.name} متاحة الآن للحجز الإلكتروني المباشر.`
             ]
         },
         {
@@ -955,10 +955,10 @@ export function generateFullMonthOmniPlan(brand: {
                 pillarLabel: isOffer ? 'عرض نهاية الأسبوع المباشر' : isVideo ? 'ريلز سينمائي Turbo Flow' : 'تسويق المنتجات والخدمات (Feed 1:1)',
                 contentType: isVideo ? 'فيديو ريلز Google Flow (9:16)' : 'تصميم تيتو ستوديو (Feed 1:1)',
                 hook,
-                caption: `${hook}\n\n${isOffer ? `🛒 احجز الآن مباشرة من المتجر الرسمي بخصم 10%:\n${fullStoreUrl}\n🎁 سداد 25% عربون عبر إنستاباي أو فودافون كاش.` : isVideo ? `💬 تواصل واتساب فوري مع وكيلنا الذكي:\n${waLink}\n📞 خط الدعم: ${brand.phone || '01013373634'}` : `👇 اكتب "عرض" في التعليقات وسنرسل لك تفاصيل الباقات وكود الخصم فوراً!`}`,
+                caption: `${hook}\n\n${isOffer ? `🛒 تصفح التفاصيل واحجز مباشرة من المتجر الرسمي:\n${fullStoreUrl}\n✨ تأكيد فوري ومتابعة دقيقة خطوة بخطوة.` : isVideo ? `💬 تواصل واتساب فوري مع وكيلنا الذكي:\n${waLink}${brand.phone ? `\n📞 خط الدعم: ${brand.phone}` : ''}` : `👇 اكتب "كتالوج" في التعليقات وسنرسل لك تفاصيل الباقات فوراً!`}`,
                 ctaType,
-                ctaBadge: isOffer ? '🛒 احجز من التطبيق بخصم 10%' : isVideo ? '💬 تواصل واتساب فوري' : '🤖 اكتب عرض في تعليق',
-                ctaActionText: isOffer ? `افتح المتجر واحجز: ${storePath}` : `تواصل واتساب: ${brand.phone || '01013373634'}`,
+                ctaBadge: isOffer ? '📅 احجز الآن من التطبيق' : isVideo ? '💬 تواصل واتساب فوري' : '🤖 اكتب كتالوج في تعليق',
+                ctaActionText: isOffer ? `افتح المتجر واحجز: ${storePath}` : `تواصل واتساب${brand.phone ? `: ${brand.phone}` : ''}`,
                 ctaTargetUrl: isOffer ? storePath : waLink,
                 bestTime: '8:00 مساءً',
                 status: postIndex === 1 ? 'draft' : 'scheduled',
@@ -1090,7 +1090,7 @@ export async function upsertBrandToTitoStudioFirestore(brand: any): Promise<bool
         primaryColor: brand.primaryColor || '#06b6d4',
         logo: brand.logo || 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=300&auto=format&fit=crop&q=80',
         address: brand.address || 'القاهرة، جمهورية مصر العربية',
-        slogan: brand.directKnowledge || `أفضل خدمات ${brand.businessType || ''} في مصر بخصم 10% للحجز الفوري`,
+        slogan: brand.directKnowledge || `أفضل خدمات ${brand.businessType || ''} في مصر بمعايير جودة موثقة`,
         priceList: priceListText,
         servicesDetails: brand.knowledgeText || brand.systemPrompt || '',
         ownerUid: brand.ownerUid || 'system_jarvis_os',
@@ -1100,7 +1100,7 @@ export async function upsertBrandToTitoStudioFirestore(brand: any): Promise<bool
             brandSlug: brand.slug || docId,
             heroTitle: brand.name,
             heroSubtitle: brand.directKnowledge || `مرحباً بك في ${brand.name}`,
-            ctaButtonText: 'احجز الآن بخصم 10%',
+            ctaButtonText: 'احجز موعدك الآن',
             whatsappCtaText: 'تحدث مع المستشار الذكي',
             catalogItems
         }

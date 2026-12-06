@@ -233,7 +233,7 @@ export async function generateBrandingAndSocialKit(input: BrandingForgeInput): P
       "caption": "نص الكابشن الكامل مقنع وسلس وينتهي بدعوة واضحة للحجز عبر واتساب أو التطبيق",
       "visualPrompt": "برومبت إنجليزي لتوليد تصميم الصورة في تيتو ستوديو",
       "bestTime": "8:00 مساءً",
-      "callToAction": "احجز الآن عبر واتساب واستفد من خصم التجربة"
+      "callToAction": "تصفح الباقات أو احجز موعدك الآن عبر التطبيق أو واتساب"
     },
     {
       "day": "الثلاثاء",

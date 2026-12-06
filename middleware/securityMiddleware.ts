@@ -75,6 +75,8 @@ const PUBLIC_API_PREFIXES = [
   "/api/al-genedy/",
   "/api/telemetry/ai-usage",
   "/api/tts/",
+  "/api/wall/",
+  "/api/client/recover-workspace",
 ];
 
 function isTrustedSameOrigin(req: Request): boolean {

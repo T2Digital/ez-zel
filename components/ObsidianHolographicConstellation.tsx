@@ -11,6 +11,7 @@ export interface ConstellationBrandNode {
   phone?: string;
   primaryColor?: string;
   accentColor?: string;
+  logoUrl?: string;
   postsCount?: number;
   conversationsCount?: number;
   hasMeta?: boolean;
@@ -66,8 +67,9 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     autoRotateRef.current = autoRotate;
   }, [autoRotate]);
   const [pulseMode, setPulseMode] = useState<'ALL' | 'TX' | 'RX' | 'SYNC'>('ALL');
-  const [liveTelemetrySummary, setLiveTelemetrySummary] = useState<string>('النبض الحي متصل بين النواة والركائز الثلاث (الاستوديو • الأجنت • المصنع) والبراندات النشطة');
+  const [liveTelemetrySummary, setLiveTelemetrySummary] = useState<string>('النبض الحي متصل بين النواة والإدارات الثلاث (T2 Studio • T2 Sales • T2 Tech) والبراندات النشطة');
   const burstMultiplierRef = useRef<number>(1);
+  const brandLogoCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const realPulseMapRef = useRef<Record<string, { hasRx: boolean; hasSync: boolean; hasTx: boolean; lastEventAt: number }>>({});
 
   // Poll /api/telemetry/live every 12s for real live pulse status (scoped to selectedBrandId when active)
@@ -372,11 +374,23 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     let animId: number;
     let t = 0;
 
+    // Preload circular brand logos for orbiting nodes (zero-allocation cached)
+    brands.forEach((b) => {
+      const url = String(b?.logoUrl || '').trim();
+      if (!url || brandLogoCacheRef.current.has(url)) return;
+      try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = url;
+        brandLogoCacheRef.current.set(url, img);
+      } catch {}
+    });
+
     // Core Sovereign Architecture Pillars in Inner Ring spaced cleanly away from JARVIS CORE
     const coreSystemPlanets = [
-      { id: 'pillar_studio', label: 'الاستوديو', sub: 'المحتوى والإعلانات', angleOffset: 0, r: 205, color: '#a855f7', glow: 'rgba(168,85,247,0.65)', signalType: 'SYNC' as const },
-      { id: 'pillar_agent', label: 'الأجنت', sub: 'الواتساب والمبيعات', angleOffset: (Math.PI * 2) / 3, r: 205, color: '#10b981', glow: 'rgba(16,185,129,0.65)', signalType: 'RX' as const },
-      { id: 'pillar_factory', label: 'المصنع', sub: 'المتاجر والـ ERP', angleOffset: (Math.PI * 4) / 3, r: 205, color: '#00f0ff', glow: 'rgba(0,240,255,0.65)', signalType: 'TX' as const },
+      { id: 'pillar_studio', label: 'T2 Studio', sub: 'التسويق والمحتوى', angleOffset: 0, r: 205, color: '#a855f7', glow: 'rgba(168,85,247,0.65)', signalType: 'SYNC' as const },
+      { id: 'pillar_agent', label: 'T2 Sales', sub: 'المبيعات والواتساب', angleOffset: (Math.PI * 2) / 3, r: 205, color: '#10b981', glow: 'rgba(16,185,129,0.65)', signalType: 'RX' as const },
+      { id: 'pillar_factory', label: 'T2 Tech', sub: 'التقنية والتطبيقات', angleOffset: (Math.PI * 4) / 3, r: 205, color: '#00f0ff', glow: 'rgba(0,240,255,0.65)', signalType: 'TX' as const },
     ];
 
     const getBrandPillarIndices = (
@@ -793,6 +807,31 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         ctx.arc(node.px, node.py, radius, 0, Math.PI * 2);
         ctx.fill();
 
+        // Circular Brand Logo inside node when loaded (or crisp brand initial monogram)
+        const logoUrl = String(node.brand.logoUrl || '').trim();
+        const cachedLogo = logoUrl ? brandLogoCacheRef.current.get(logoUrl) : null;
+        if (cachedLogo && cachedLogo.complete && cachedLogo.naturalWidth > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(node.px, node.py, Math.max(4, radius - 1.5), 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(
+            cachedLogo,
+            node.px - radius + 1.5,
+            node.py - radius + 1.5,
+            Math.max(8, (radius - 1.5) * 2),
+            Math.max(8, (radius - 1.5) * 2)
+          );
+          ctx.restore();
+        } else if (radius >= 9) {
+          const initial = String(node.brand.name || 'T').trim().slice(0, 2);
+          ctx.font = `bold ${Math.max(7, Math.round(radius * 0.72))}px Cairo, sans-serif`;
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(initial, node.px, node.py + 0.5);
+        }
+
         // Rim Light
         ctx.strokeStyle = node.isSelected ? '#00f0ff' : 'rgba(255, 255, 255, 0.65)';
         ctx.lineWidth = node.isSelected ? 2.5 : 1.2;
@@ -913,19 +952,19 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
             onClick={() => setActiveFilter('studio')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'studio' ? 'bg-fuchsia-500 text-white font-black' : 'text-white/60 hover:text-white'}`}
           >
-            الاستوديو
+            T2 Studio
           </button>
           <button
             onClick={() => setActiveFilter('agent')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'agent' ? 'bg-emerald-500 text-black font-black' : 'text-white/60 hover:text-white'}`}
           >
-            الأجنت
+            T2 Sales
           </button>
           <button
             onClick={() => setActiveFilter('factory')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'factory' ? 'bg-cyan-400 text-black font-black' : 'text-white/60 hover:text-white'}`}
           >
-            المصنع
+            T2 Tech
           </button>
           <button
             onClick={() => setActiveFilter('medical')}

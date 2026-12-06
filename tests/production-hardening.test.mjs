@@ -1544,9 +1544,9 @@ test("42) Final touches: Jarvis Home route on /, 4-persona greetings, Tito Digit
   assert.ok(
     modalSrc.includes("autoGreetedKeyRef") &&
       modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
-      modalSrc.includes("أهلاً بيك في منظومة T2OS، تحب نعمل إيه؟") &&
+      modalSrc.includes("أهلاً بيك في منظومة T2OS من تيتو ديجيتال!") &&
       modalSrc.includes("أهلاً يا ${activeBrandName}، تحب نعمل إيه؟"),
-    "JarvisBattleStationModal must support concise 1-line auto-greeting across all 4 personas"
+    "JarvisBattleStationModal must deliver T2OS system intro for visitors and concise greeting for registered/trial brands"
   );
 
   const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
@@ -2625,6 +2625,55 @@ test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, ShadowEyeDock, TL
     viteSrc.includes("StaleWhileRevalidate") && viteSrc.includes("globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}']"),
     "vite.config.ts must keep initial PWA precache slim"
   );
+});
+
+test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & summary cache, 47-brand includeAll, Voice Lock, cross-device recovery, clean CTAs, and VisionOS Hero", () => {
+  const proSrc = fs.readFileSync(path.join(process.cwd(), "components", "ProactiveNotification.tsx"), "utf8");
+  assert.equal(proSrc.includes("إشعار استباقي"), false, "ProactiveNotification must disable random toast popup");
+
+  const appSrc = fs.readFileSync(path.join(process.cwd(), "App.tsx"), "utf8");
+  assert.ok(appSrc.includes("location.pathname === '/wall'") && !appSrc.includes("<ProactiveNotification"));
+
+  const bridgeSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioFirestoreBridge.ts"), "utf8");
+  const crawlerSrc = fs.readFileSync(path.join(process.cwd(), "services", "appClonerCrawlerService.ts"), "utf8");
+  assert.equal(bridgeSrc.includes("خصم 10%"), false, "titoStudioFirestoreBridge must not inject hardcoded 10% discount filler");
+  assert.equal(crawlerSrc.includes("عربون 25% مع خصم فوري 10%"), false, "appClonerCrawlerService must not inject hardcoded 10%/25% filler");
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("/api/wall/summary") &&
+      serverSrc.includes("/api/client/recover-workspace") &&
+      serverSrc.includes("includeAllRemote"),
+    "server.ts must expose fast /api/wall/summary, cross-device workspace recovery, and includeAll=1 47-brand merge"
+  );
+
+  const ecoSrc = fs.readFileSync(path.join(process.cwd(), "services", "ecosystemConfigService.ts"), "utf8");
+  assert.ok(ecoSrc.includes("t2Tech"), "ecosystemConfigService must probe T2 Tech health");
+
+  const ttsSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
+  const proxySrc = fs.readFileSync(path.join(process.cwd(), "routes", "proxyAndSystemRoutes.ts"), "utf8");
+  assert.ok(
+    ttsSrc.includes("edge_egyptian") &&
+      ttsSrc.includes("setVoiceEngineMode") &&
+      proxySrc.includes("/api/tts/voice-mode"),
+    "TTS system must support Voice Lock mode endpoints"
+  );
+
+  const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
+  assert.ok(
+    constellSrc.includes("T2 Tech") && constellSrc.includes("T2 Sales") && constellSrc.includes("logoUrl"),
+    "ObsidianHolographicConstellation must use T2 Tech / T2 Sales / T2 Studio pillars and support logoUrl"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("ADMIN OBSIDIAN LIVING CORE HERO") &&
+      modalSrc.includes("/api/cloner/brands?includeAll=1") &&
+      modalSrc.includes("استرجاع براندي") &&
+      modalSrc.includes("setLocalVoiceLockMode"),
+    "JarvisBattleStationModal must render VisionOS Hero Core at top, fetch all brands, and wire Voice Lock & recovery"
+  );
+  assert.equal(modalSrc.includes("merged.slice(0, 12)"), false, "Local brand cache cap of 12 must be lifted");
 });
 
 

@@ -423,7 +423,7 @@ export function getUnifiedGrowthBrands(): any[] {
             caption: cnt.caption || cnt.content || '',
             bestTime: '8:30 مساءً',
             ctaType: cnt.ctaType || (idx % 3 === 0 ? 'APP_CONVERSION' : idx % 3 === 1 ? 'WHATSAPP_VOICE_AGENT' : 'COMMENT_TO_MESSENGER'),
-            ctaBadge: cnt.ctaBadge || '🛒 احجز الآن بخصم 10%',
+            ctaBadge: cnt.ctaBadge || '✨ احجز أو اعرف التفاصيل الآن',
             ctaTargetUrl: cnt.ctaTargetUrl || `/store/${existing.slug || mappedKey}`,
             visualUrl: cnt.visualUrl || '',
             videoUrl: cnt.videoUrl || '',

@@ -7,7 +7,6 @@ import LiveTickers from "./components/LiveTickers";
 import InstallPrompt from "./components/InstallPrompt";
 import { FloatingShadowAvatar } from "./components/FloatingShadowAvatar";
 import SpaceCanvas from "./components/SpaceCanvas";
-import { ProactiveNotification } from "./components/ProactiveNotification";
 import { ZeroMistakeGuardrailModal } from "./components/ZeroMistakeGuardrailModal";
 import { useAppStore } from "./services/store";
 import { shadowDB } from "./services/dbService";
@@ -81,8 +80,12 @@ const App: React.FC = () => {
       <SpaceCanvas interactive={true} showEarth={true} />
       <div className="relative z-10 h-full w-full pointer-events-none">
         <div className="pointer-events-auto h-full w-full">
-          <LiveTickers />
-          <InstallPrompt />
+          {location.pathname !== '/wall' && location.pathname !== '/command-wall' && (
+            <>
+              <LiveTickers />
+              <InstallPrompt />
+            </>
+          )}
           <AppRoutes />
         </div>
       </div>
@@ -95,12 +98,13 @@ const App: React.FC = () => {
           view === 'chat' ||
           location.pathname === '/' ||
           location.pathname === '/jarvis' ||
+          location.pathname === '/wall' ||
+          location.pathname === '/command-wall' ||
           location.pathname === '/chat' ||
           location.pathname.startsWith('/chat/') ||
           location.pathname.startsWith('/admin')
         } 
       />
-      <ProactiveNotification />
       <ZeroMistakeGuardrailModal />
     </>
   );

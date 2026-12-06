@@ -134,11 +134,13 @@ async function probeServiceEndpoint(
 
 export async function runLiveEcosystemHealthProbe(
   studioUrl: string,
-  agentUrl: string
+  agentUrl: string,
+  techUrl: string = process.env.T2_TECH_URL || "https://tech.t2os.app"
 ) {
-  const [studio, agent] = await Promise.all([
+  const [studio, agent, tech] = await Promise.all([
     probeServiceEndpoint("Tito Studio", studioUrl, "/api/health"),
     probeServiceEndpoint("T2 AI Agent", agentUrl, "/api/system/health"),
+    probeServiceEndpoint("T2 Tech", techUrl, "/api/health"),
   ]);
 
   return {
@@ -152,5 +154,6 @@ export async function runLiveEcosystemHealthProbe(
     },
     titoStudio: studio,
     t2Agent: agent,
+    t2Tech: tech,
   };
 }

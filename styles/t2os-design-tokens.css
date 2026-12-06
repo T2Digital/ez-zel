@@ -1,11 +1,11 @@
 /* T2OS Obsidian Deep Glass Design Charter (Unified Visual Identity — Core) */
 :root {
   --t2-bg-obsidian: #03060e;
-  --t2-bg-elevated: rgba(9, 15, 32, 0.72);
+  --t2-bg-elevated: rgba(9, 15, 32, 0.74);
   --t2-glass-surface: rgba(255, 255, 255, 0.035);
-  --t2-glass-hover: rgba(255, 255, 255, 0.065);
+  --t2-glass-hover: rgba(255, 255, 255, 0.075);
   --t2-border-hairline: rgba(148, 163, 184, 0.16);
-  --t2-border-luminous: rgba(56, 189, 248, 0.36);
+  --t2-border-luminous: rgba(56, 189, 248, 0.4);
   --t2-accent-core: #38bdf8;
   --t2-accent-tech: #818cf8;
   --t2-accent-studio: #22d3ee;
@@ -17,15 +17,16 @@
 
 .t2-obsidian-panel {
   background: var(--t2-bg-elevated);
-  backdrop-filter: blur(24px) saturate(135%);
-  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid var(--t2-border-hairline);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 50px rgba(2, 6, 23, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 60px rgba(2, 6, 23, 0.65);
+  transition: border-color 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .t2-obsidian-pill {
   background: var(--t2-glass-surface);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px);
   border: 1px solid var(--t2-border-hairline);
   transition: all 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -38,8 +39,8 @@
 
 .t2-ambient-grid {
   background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
@@ -56,4 +57,18 @@
 
 .t2-caption-ticker {
   animation: t2TickerSlide 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes t2PacketFlowX {
+  0% { transform: translateX(-10%); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+
+@keyframes t2PacketFlowY {
+  0% { transform: translateY(-10%); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateY(110%); opacity: 0; }
 }

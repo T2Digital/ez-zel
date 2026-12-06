@@ -6,6 +6,7 @@ import { exec } from "child_process";
 import { GoogleGenAI } from "@google/genai";
 import { getTitoStudioBaseUrl } from "../services/titoStudioApiClient";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
+import { getGeminiTtsHealthStatus, getVoiceEngineMode, setVoiceEngineMode, type VoiceEngineMode } from "../services/edgeSpeechSynthesizer";
 
 async function loadOptionalPuppeteer(): Promise<any | null> {
   try {
@@ -19,7 +20,7 @@ async function loadOptionalPuppeteer(): Promise<any | null> {
 
 export interface ProxySystemDeps {
   getServerAI: () => GoogleGenAI;
-  synthesizeSovereignSpeech: (text: string, voice?: string) => Promise<Buffer>;
+  synthesizeSovereignSpeech: (text: string, voice?: string, voiceEngine?: VoiceEngineMode) => Promise<Buffer>;
   getCleanServerGeminiKey: () => string;
 }
 
@@ -120,15 +121,30 @@ export function registerProxyAndSystemRoutes(
   // 60-entry in-memory LRU cache (6h TTL) so repeated Jarvis phrases serve instantly without hitting Gemini TTS limits
   const ttsResponseCache = new Map<string, { buffer: Buffer; contentType: string; engine: string; expiresAt: number }>();
 
+  app.get("/api/tts/voice-mode", (_req, res) => {
+      res.json({ ok: true, mode: getVoiceEngineMode(), ttsHealth: getGeminiTtsHealthStatus() });
+  });
+
+  app.post("/api/tts/voice-mode", (req, res) => {
+      const requested = String(req.body?.mode || "").trim() as VoiceEngineMode;
+      const mode = setVoiceEngineMode(requested);
+      ttsResponseCache.clear();
+      res.json({ ok: true, mode });
+  });
+
   app.post(["/api/tts/google", "/api/tts/gemini", "/api/tts/edge-proxy", "/api/tts/edge"], async (req, res) => {
       try {
-          const { text, voice } = req.body || {};
+          const { text, voice, voiceEngine } = req.body || {};
           if (!text) return res.status(400).json({ error: "Text is required" });
 
           const geminiVoice = (voice === "female" || String(voice).toLowerCase().includes("kore") || String(voice).toLowerCase().includes("salma"))
               ? "Kore"
               : "Puck";
-          const cacheKey = `${geminiVoice}:${String(text).trim().slice(0, 600)}`;
+          const effectiveMode: VoiceEngineMode =
+              voiceEngine === "edge_egyptian" || voiceEngine === "gemini_human" || voiceEngine === "auto"
+                  ? voiceEngine
+                  : getVoiceEngineMode();
+          const cacheKey = `${effectiveMode}:${geminiVoice}:${String(text).trim().slice(0, 600)}`;
           const cached = ttsResponseCache.get(cacheKey);
           if (cached && cached.expiresAt > Date.now()) {
               ttsResponseCache.delete(cacheKey);
@@ -144,7 +160,7 @@ export function registerProxyAndSystemRoutes(
           }
 
           const audioBuffer = await Promise.race([
-              synthesizeSovereignSpeech(text, geminiVoice),
+              synthesizeSovereignSpeech(text, geminiVoice, effectiveMode),
               new Promise<never>((_, reject) =>
                   setTimeout(() => reject(new Error("TTS_ENDPOINT_TIMEOUT_32S")), 32000)
               )
@@ -152,7 +168,7 @@ export function registerProxyAndSystemRoutes(
 
           const isWav = audioBuffer.toString('ascii', 0, 4) === 'RIFF';
           const contentType = isWav ? "audio/wav" : "audio/mp3";
-          const engine = isWav ? "gemini-2.5-human" : "edge-fallback";
+          const engine = effectiveMode === "edge_egyptian" ? "edge-egyptian-locked" : isWav ? "gemini-2.5-human" : "edge-fallback";
 
           ttsResponseCache.set(cacheKey, {
               buffer: audioBuffer,

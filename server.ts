@@ -44,7 +44,7 @@ import {
 } from "./services/ecosystemWatchdogService";
 import { startOffServerBackupScheduler } from "./services/offServerBackupService";
 import { getTitoStudioBaseUrl, titoStudioApi } from "./services/titoStudioApiClient";
-import { getT2AgentBaseUrl } from "./services/t2AgentApiClient";
+import { getT2AgentBaseUrl, t2AgentApi } from "./services/t2AgentApiClient";
 import {
     createMetaPage,
     getMetaAdAccounts,
@@ -535,6 +535,149 @@ async function startServer() {
       return res.json({ ok: true, isAdmin: true, email: check.email, role: "MASTER_ADMIN" });
   });
 
+  // Fast in-memory Wall Summary Cache (<50ms response for /wall Quadrant TL • 01)
+  let coreWallSummaryCache: {
+      ecosystem: any;
+      totalBrands: number;
+      studioBrandsCount: number;
+      salesBrandsCount: number;
+      connectedChannels: number;
+      diskFreeGb: number | null;
+      recentEvents: Array<{ id: string; source: string; target: string; summary: string; timestamp: string }>;
+      cachedAt: string;
+  } = {
+      ecosystem: null,
+      totalBrands: 0,
+      studioBrandsCount: 0,
+      salesBrandsCount: 0,
+      connectedChannels: 0,
+      diskFreeGb: null,
+      recentEvents: [
+          {
+              id: "core_boot",
+              source: "T2OS Core",
+              target: "Tech • Studio • Sales",
+              summary: "المنظومة الرباعية متصلة وتبث الإشارات لحظيًا",
+              timestamp: new Date().toISOString(),
+          },
+      ],
+      cachedAt: new Date().toISOString(),
+  };
+
+  let refreshingCoreWall = false;
+  async function refreshCoreWallSummaryCache() {
+      if (refreshingCoreWall) return;
+      refreshingCoreWall = true;
+      try {
+          const studioBase = getTitoStudioBaseUrl();
+          const agentBase = getT2AgentBaseUrl();
+          const [report, tokenAuditRes, agentHealth] = await Promise.all([
+              runLiveEcosystemHealthProbe(studioBase, agentBase).catch(() => null),
+              titoStudioApi.getTokenAudit().catch(() => null),
+              t2AgentApi.getAllBrandsHealth().catch(() => null),
+          ]);
+          const localBrands = getUnifiedGrowthBrands();
+          const studioBrands = Array.isArray((tokenAuditRes as any)?.brands) ? (tokenAuditRes as any).brands : [];
+          const salesBrands = Array.isArray((agentHealth as any)?.brands)
+              ? (agentHealth as any).brands
+              : Array.isArray(agentHealth)
+              ? agentHealth
+              : [];
+          const uniq = new Set<string>();
+          for (const b of [...localBrands, ...studioBrands, ...salesBrands]) {
+              const k = String(b?.slug || b?.id || b?.name || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+              if (k) uniq.add(k);
+          }
+          let freeGb: number | null = null;
+          try {
+              const st = (fs as any).statfsSync?.(process.cwd());
+              if (st && st.blocks > 0) freeGb = Number(((st.bavail * st.bsize) / (1024 ** 3)).toFixed(1));
+          } catch {}
+          const connectedChannels = studioBrands.filter(
+              (b: any) => b?.hasMetaToken || b?.hasYoutubeToken || b?.hasTiktokToken
+          ).length;
+
+          coreWallSummaryCache = {
+              ecosystem: report,
+              totalBrands: uniq.size || localBrands.length,
+              studioBrandsCount: studioBrands.length,
+              salesBrandsCount: salesBrands.length,
+              connectedChannels,
+              diskFreeGb: freeGb,
+              recentEvents: [
+                  {
+                      id: `mesh_${Date.now().toString(36)}`,
+                      source: "T2OS Core",
+                      target: "Tech • Studio • Sales",
+                      summary: `مزامنة ${uniq.size || localBrands.length} براند (${connectedChannels} قناة سوشيال • Studio ${report?.titoStudio?.latencyMs ?? "—"}ms • Tech ${report?.t2Tech?.latencyMs ?? "—"}ms)`,
+                      timestamp: new Date().toISOString(),
+                  },
+                  ...coreWallSummaryCache.recentEvents.slice(0, 6),
+              ],
+              cachedAt: new Date().toISOString(),
+          };
+      } catch {
+          // Preserve last snapshot
+      } finally {
+          refreshingCoreWall = false;
+      }
+  }
+
+  if (process.env.NODE_ENV !== "test") {
+      setTimeout(() => { void refreshCoreWallSummaryCache(); }, 2500).unref();
+      setInterval(() => { void refreshCoreWallSummaryCache(); }, 45000).unref();
+  }
+
+  app.get("/api/wall/summary", (_req, res) => {
+      const mem = process.memoryUsage();
+      res.json({
+          ok: true,
+          service: "t2os-core",
+          quadrant: "TL • 01",
+          memoryRssMb: Math.round(mem.rss / (1024 * 1024)),
+          uptimeSeconds: Math.round(process.uptime()),
+          ...coreWallSummaryCache,
+      });
+  });
+
+  app.post("/api/client/recover-workspace", (req, res) => {
+      try {
+          const email = String(req.body?.email || "").trim().toLowerCase();
+          const phone = String(req.body?.phone || "").replace(/[^\d]/g, "");
+          if (!email && !phone) {
+              return res.status(400).json({ ok: false, error: "أدخل البريد الإلكتروني أو رقم الهاتف لاسترجاع براندك" });
+          }
+          const matched = getUnifiedGrowthBrands().filter((b: any) => {
+              const bMail = String(b?.ownerEmail || b?.email || "").trim().toLowerCase();
+              const bPhone = String(b?.phone || b?.whatsapp || "").replace(/[^\d]/g, "");
+              const emailMatch = Boolean(email && bMail && bMail === email);
+              const phoneMatch = Boolean(phone.length >= 8 && bPhone && (bPhone.endsWith(phone.slice(-9)) || phone.endsWith(bPhone.slice(-9))));
+              return emailMatch || phoneMatch;
+          });
+          if (matched.length === 0) {
+              return res.status(404).json({ ok: false, error: "لم يتم العثور على براند مرتبط بهذه البيانات حتى الآن" });
+          }
+          const sanitized = matched.map((b: any) => ({
+              id: b.id,
+              slug: b.slug || b.id,
+              name: b.name,
+              businessType: b.businessType,
+              phone: b.phone || "",
+              ownerEmail: b.ownerEmail || email || "",
+              appUrl: b.appUrl || "",
+              primaryColor: b.primaryColor || "#38bdf8",
+              logo: b.logo || "",
+              metaConnected: Boolean(b.metaConnected),
+              whatsappConnected: Boolean(b.whatsappConnected),
+              subscriptionStatus: b.subscriptionStatus || "trial",
+              lifecycleStage: b.lifecycleStage || "trial",
+          }));
+          return res.json({ ok: true, count: sanitized.length, brands: sanitized, primaryBrand: sanitized[0] });
+      } catch (err: any) {
+          return res.status(500).json({ ok: false, error: err?.message || "Workspace recovery failed" });
+      }
+  });
+
   app.get("/api/system/ecosystem-health", async (_req, res) => {
       try {
           const studioBase = getTitoStudioBaseUrl();
@@ -793,12 +936,68 @@ async function startServer() {
               await setCachedJson(cacheKey, body, 20);
               return res.json(body);
           }
-          const adminCacheKey = `t2os:brands:all:${wantFull ? "full" : "slim"}`;
+          const includeAllRemote = req.query.includeAll === "1";
+          const adminCacheKey = `t2os:brands:all:${wantFull ? "full" : "slim"}:${includeAllRemote ? "47" : "local"}`;
           if (!forceRefresh) {
               const cachedAll = await getCachedJson<any>(adminCacheKey);
               if (cachedAll) return res.json(cachedAll);
           }
-          const brands = normalizeSwitcherBrandsList(getUnifiedGrowthBrands());
+          let brands = normalizeSwitcherBrandsList(getUnifiedGrowthBrands());
+          if (includeAllRemote) {
+              try {
+                  const [tokenAuditRes, agentHealth] = await Promise.all([
+                      titoStudioApi.getTokenAudit().catch(() => null),
+                      t2AgentApi.getAllBrandsHealth().catch(() => null),
+                  ]);
+                  const existingKeys = new Set(
+                      brands.flatMap((b: any) => [
+                          String(b?.id || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ""),
+                          String(b?.slug || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ""),
+                          String(b?.titoStudioClinicId || "").toLowerCase(),
+                          String(b?.name || "").trim().toLowerCase(),
+                      ]).filter(Boolean)
+                  );
+                  const studioList = Array.isArray((tokenAuditRes as any)?.brands) ? (tokenAuditRes as any).brands : [];
+                  for (const sb of studioList) {
+                      const kId = String(sb?.id || "").toLowerCase();
+                      const kNorm = String(sb?.name || sb?.id || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+                      const kName = String(sb?.name || "").trim().toLowerCase();
+                      if (!existingKeys.has(kId) && !existingKeys.has(kNorm) && !(kName && existingKeys.has(kName))) {
+                          existingKeys.add(kId);
+                          existingKeys.add(kNorm);
+                          if (kName) existingKeys.add(kName);
+                          brands.push({
+                              id: sb.id,
+                              slug: sb.id,
+                              titoStudioClinicId: sb.id,
+                              titoStudioSynced: true,
+                              name: sb.name || sb.id,
+                              businessType: "براند في تيتو ستوديو",
+                              metaConnected: Boolean(sb.hasMetaToken),
+                              youtubeConnected: Boolean(sb.hasYoutubeToken),
+                              tiktokConnected: Boolean(sb.hasTiktokToken),
+                              status: "شغال",
+                          });
+                      }
+                  }
+                  const salesList = Array.isArray((agentHealth as any)?.brands) ? (agentHealth as any).brands : [];
+                  for (const ab of salesList) {
+                      const kId = String(ab?.id || ab?.brandId || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+                      const kName = String(ab?.name || "").trim().toLowerCase();
+                      if (kId && !existingKeys.has(kId) && !(kName && existingKeys.has(kName))) {
+                          existingKeys.add(kId);
+                          brands.push({
+                              id: ab.id || ab.brandId,
+                              slug: ab.id || ab.brandId,
+                              name: ab.name || ab.id,
+                              businessType: ab.businessType || "براند مبيعات وواتساب",
+                              whatsappConnected: ab.status === "CONNECTED" || ab.whatsappConnected === true,
+                              status: "شغال",
+                          });
+                      }
+                  }
+              } catch {}
+          }
           const payload = wantFull ? brands : stripLargeInlineStrings(brands);
           const body = { success: true, count: brands.length, brands: payload };
           await setCachedJson(adminCacheKey, body, 15);
@@ -4670,12 +4869,13 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       });
   }
 
-  async function synthesizeSovereignSpeech(text: string, voice = "Puck"): Promise<Buffer> {
+  async function synthesizeSovereignSpeech(text: string, voice = "Puck", voiceEngine?: any): Promise<Buffer> {
       return synthesizeEdgeSpeech({
           text: text.substring(0, 1200),
           voice,
           outputFormat: "audio/wav",
-          strictNeural: true
+          strictNeural: true,
+          voiceEngine
       });
   }
 

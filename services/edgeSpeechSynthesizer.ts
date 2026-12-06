@@ -7,6 +7,8 @@ import { EdgeTTS } from 'node-edge-tts';
 import { EdgeTTS as UniversalEdgeTTS } from 'edge-tts-universal';
 import { loadGeminiKeysFromEnv } from './geminiKeyPool';
 
+export type VoiceEngineMode = 'auto' | 'edge_egyptian' | 'gemini_human';
+
 export interface SynthesizeOptions {
     text: string;
     voice?: string;
@@ -14,10 +16,26 @@ export interface SynthesizeOptions {
     pitch?: string;
     outputFormat?: string;
     strictNeural?: boolean;
+    voiceEngine?: VoiceEngineMode;
 }
 
 const CACHE_DIR = path.join(process.cwd(), 'data', 'tts_cache');
 const geminiTtsCooldowns = new Map<string, { until: number; reason: string }>();
+let globalVoiceEngineMode: VoiceEngineMode =
+    (process.env.T2_VOICE_LOCK_MODE === 'edge_egyptian' || process.env.T2_VOICE_LOCK_MODE === 'gemini_human')
+        ? (process.env.T2_VOICE_LOCK_MODE as VoiceEngineMode)
+        : 'auto';
+
+export function getVoiceEngineMode(): VoiceEngineMode {
+    return globalVoiceEngineMode;
+}
+
+export function setVoiceEngineMode(mode: VoiceEngineMode): VoiceEngineMode {
+    if (mode === 'edge_egyptian' || mode === 'gemini_human' || mode === 'auto') {
+        globalVoiceEngineMode = mode;
+    }
+    return globalVoiceEngineMode;
+}
 
 export function getGeminiTtsHealthStatus() {
     const now = Date.now();
@@ -37,6 +55,7 @@ export function getGeminiTtsHealthStatus() {
     }
     return {
         activeCooldowns,
+        voiceEngineMode: globalVoiceEngineMode,
         hasPaidGeminiKey: Boolean(process.env.GEMINI_PAID_API_KEY && process.env.GEMINI_PAID_API_KEY.trim()),
     };
 }
@@ -273,6 +292,27 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         .digest('hex')
         .substring(0, 28);
     const cachedWavPath = path.join(CACHE_DIR, `${hash}.wav`);
+
+    const effectiveEngine: VoiceEngineMode =
+        options.voiceEngine === 'edge_egyptian' || options.voiceEngine === 'gemini_human' || options.voiceEngine === 'auto'
+            ? options.voiceEngine
+            : globalVoiceEngineMode;
+
+    // Locked Egyptian Neural Mode: bypass Gemini TTS completely -> zero credit drain & 100% consistent speaker voice
+    if (effectiveEngine === 'edge_egyptian') {
+        const edgeCachePath = path.join(CACHE_DIR, `${hash}_edge.mp3`);
+        if (!wantRawPcm && fs.existsSync(edgeCachePath)) {
+            try {
+                const cachedMp3 = fs.readFileSync(edgeCachePath);
+                if (cachedMp3.length > 200) return cachedMp3;
+            } catch {}
+        }
+        const edgeBuf = await synthesizeWithNodeEdgeTts(cleanText, isFemale, wantRawPcm ? 'raw-24khz-16bit-mono-pcm' : undefined);
+        if (!wantRawPcm && edgeBuf.length > 200) {
+            try { fs.writeFileSync(edgeCachePath, edgeBuf); } catch {}
+        }
+        return edgeBuf;
+    }
 
     if (fs.existsSync(cachedWavPath)) {
         try {
