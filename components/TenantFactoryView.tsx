@@ -24,8 +24,8 @@ export const TenantFactoryView: React.FC = () => {
   // Form State
   const [clientName, setClientName] = useState('');
   const [businessName, setBusinessName] = useState('');
-  const [phone, setPhone] = useState('01013373634');
-  const [whatsapp, setWhatsapp] = useState('01013373634');
+  const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
   const [subdomain, setSubdomain] = useState('');
   const [pricingNotes, setPricingNotes] = useState('');
 

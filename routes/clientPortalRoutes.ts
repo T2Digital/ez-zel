@@ -218,6 +218,45 @@ export function registerClientPortalRoutes(
         }
         return p;
       });
+      if (!accessCheck.ok) {
+        return res.json({
+          ok: true,
+          brand: {
+            id: brand.id || brandKey,
+            slug: brandKey,
+            name: brand.name || brandKey,
+            businessType: brand.businessType || "",
+            appTemplate: brand.appTemplate || "",
+            logoUrl: brand.logoUrl || brand.avatar || "",
+            primaryColor: brand.primaryColor || "#06b6d4",
+            storefrontUrl,
+            dedicatedLiveUrl: brand.dedicatedLiveUrl || storefrontUrl,
+            subscriptionStatus: subWindow.subscriptionStatus,
+            status: brand.status || subWindow.subscriptionStatus,
+            metaConnected: Boolean(brand.metaPageId || brand.metaToken),
+          },
+          planSpec,
+          appAccessMode,
+          quota,
+          subscriptionStatus: subWindow.subscriptionStatus,
+          trialEndsAt: subWindow.trialEndsAt,
+          trialDaysLeft: subWindow.trialDaysLeft,
+          expiresAt: subWindow.expiresAt,
+          portalAuthValid: false,
+          ssoStoreAdminUrl: null,
+          ownerCredentials: null,
+          upgradeUrl: `${publicBase}/pricing?brandId=${encodeURIComponent(brandKey)}`,
+          portals: {
+            studioShowroomUrl: null,
+            agentDashboardUrl: null,
+            agentFullDashboardUrl: null,
+            storefrontUrl,
+            ssoStoreAdminUrl: null,
+            studioLandingPageUrl,
+          },
+        });
+      }
+
       const {
         metaToken: _mt,
         adminPin: _ap,

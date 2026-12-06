@@ -261,6 +261,16 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
+      const hasExplicitAuth = Boolean(
+        headers['Authorization'] ||
+        headers['x-admin-token'] ||
+        headers['x-portal-token'] ||
+        headers['x-client-portal-token']
+      );
+      if (!isMasterAdmin && !hasExplicitAuth) {
+        if (reqSeq === loadReqSeqRef.current) setLoading(false);
+        return;
+      }
       const res = await fetch(`/api/brand-hub/${encodeURIComponent(activeBrandId)}`, {
         credentials: 'include',
         headers,

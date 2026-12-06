@@ -21,7 +21,7 @@ export const AdkVentureArchitectModal: React.FC<AdkVentureArchitectModalProps> =
   const [budgetEgp, setBudgetEgp] = useState('50000');
   const [city, setCity] = useState('القاهرة والجيزة');
   const [fulfillmentMode, setFulfillmentMode] = useState<'dropshipping' | 'own_inventory'>('dropshipping');
-  const [supplierWhatsapp, setSupplierWhatsapp] = useState('01013372674');
+  const [supplierWhatsapp, setSupplierWhatsapp] = useState('');
   const [loading, setLoading] = useState(false);
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [error, setError] = useState('');
@@ -51,7 +51,7 @@ export const AdkVentureArchitectModal: React.FC<AdkVentureArchitectModalProps> =
           tagline: blueprint.slogan || targetItem.description,
           sellingPriceEgp: targetItem.numericPrice || 690,
           supplierCostPerUnitEgp: targetItem.supplierCostEgp || 260,
-          supplierWhatsapp: supplierWhatsapp || '01013372674',
+          supplierWhatsapp: supplierWhatsapp || '',
         }),
       });
       const data = await res.json();
@@ -95,7 +95,7 @@ export const AdkVentureArchitectModal: React.FC<AdkVentureArchitectModalProps> =
           budgetEgp: Number(budgetEgp) || 50000,
           city: city.trim() || 'مصر',
           fulfillmentMode,
-          supplierWhatsapp: supplierWhatsapp.trim() || '01013372674',
+          supplierWhatsapp: supplierWhatsapp.trim() || '',
         }),
       });
       const data = await res.json();

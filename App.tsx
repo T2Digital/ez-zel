@@ -94,7 +94,13 @@ const App: React.FC = () => {
       <AudioUnlocker />
       <NotificationManager />
 
-      {!isWallRoute && <SpaceCanvas interactive={true} showEarth={true} />}
+      {!isWallRoute && (
+        <SpaceCanvas
+          interactive={true}
+          showEarth={location.pathname !== '/auth'}
+          cleanAmbient={location.pathname === '/auth'}
+        />
+      )}
       <div className="relative z-10 h-full w-full pointer-events-none">
         <div className="pointer-events-auto h-full w-full">
           {!isWallRoute && (

@@ -26,7 +26,7 @@ export const CommandWallMatrix: React.FC = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [focusedQuad, setFocusedQuad] = useState<QuadKey>('all');
-  const [showHud, setShowHud] = useState(true);
+  const [showHud, setShowHud] = useState(false);
   const [pulseBurst, setPulseBurst] = useState(false);
   const [liveToast, setLiveToast] = useState<{ source: string; target: string; summary: string } | null>(null);
   const lastEventIdRef = useRef<string | null>(null);
@@ -63,7 +63,6 @@ export const CommandWallMatrix: React.FC = () => {
 
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
 
-    bumpHud();
     window.addEventListener('mousemove', bumpHud);
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('fullscreenchange', onFsChange);
@@ -188,10 +187,10 @@ export const CommandWallMatrix: React.FC = () => {
         </div>
       )}
 
-      {/* Auto-Hiding Bottom Cinema HUD Bar (Includes 1-Click Quadrant Focus) */}
+      {/* Auto-Hiding Top-Center Cinema HUD Bar (Zero bottom-card overlap + 1-Click Quadrant Focus) */}
       <div
         dir="rtl"
-        className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3 py-2 rounded-2xl bg-[#040919]/92 border border-sky-400/35 backdrop-blur-2xl shadow-[0_16px_45px_rgba(0,0,0,0.8)] flex flex-wrap items-center justify-center gap-1.5 transition-opacity duration-300 ${
+        className={`fixed top-3 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1.5 rounded-2xl bg-[#040919]/88 border border-sky-400/35 backdrop-blur-2xl shadow-[0_16px_45px_rgba(0,0,0,0.8)] flex flex-wrap items-center justify-center gap-1.5 transition-opacity duration-300 ${
           showHud ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         style={{ fontFamily: 'var(--t2-font-ar)' }}

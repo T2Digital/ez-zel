@@ -2766,6 +2766,40 @@ test("Test 70: BrandHub Auth Lock, Zero Clean-Master Cross-Tenant Bleed, Zero UI
   assert.equal(vaultSrc.includes("password: reusedCreds.password"), false, "obsidianVaultService must not expose plaintext password");
 });
 
+test("Test 71: Public portal redaction, cleanAmbient auth canvas, zero wheretheiss fetch, loadHub auth guard & zero personal phone defaults", () => {
+  const portalRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "clientPortalRoutes.ts"), "utf8");
+  assert.ok(
+    portalRoutesSrc.includes("if (!accessCheck.ok)") && portalRoutesSrc.includes("portalAuthValid: false"),
+    "GET /api/client-portal/:slug must return compact redacted preview when !accessCheck.ok"
+  );
+
+  const spaceSrc = fs.readFileSync(path.join(process.cwd(), "components", "SpaceCanvas.tsx"), "utf8");
+  assert.equal(spaceSrc.includes("wheretheiss.at"), false, "SpaceCanvas must not call failing external wheretheiss.at API");
+  assert.ok(spaceSrc.includes("cleanAmbient"), "SpaceCanvas must support cleanAmbient mode for /auth");
+
+  const appSrc = fs.readFileSync(path.join(process.cwd(), "App.tsx"), "utf8");
+  assert.ok(appSrc.includes("cleanAmbient={location.pathname === '/auth'}"), "App.tsx must enable cleanAmbient on /auth");
+
+  const hubUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
+  assert.ok(hubUiSrc.includes("if (!isMasterAdmin && !hasExplicitAuth)"), "JarvisBrandCommandHub loadHub must guard against unauthenticated requests");
+
+  const matrixSrc = fs.readFileSync(path.join(process.cwd(), "components", "CommandWallMatrix.tsx"), "utf8");
+  assert.ok(matrixSrc.includes("useState(false)") && matrixSrc.includes("fixed top-3"), "CommandWallMatrix HUD must start hidden and dock at top without overlapping bottom metrics");
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.equal(modalSrc.includes("customerPhone: '01013373634'"), false, "JarvisBattleStationModal must not hardcode customerPhone 01013373634");
+
+  for (const rel of [
+    path.join("components", "TenantFactoryView.tsx"),
+    path.join("components", "jarvis", "AdkVentureArchitectModal.tsx"),
+    path.join("components", "jarvis", "JarvisConnectionModals.tsx"),
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.equal(src.includes("01013373634"), false, `${rel} must not contain 01013373634`);
+    assert.equal(src.includes("01013372674"), false, `${rel} must not contain 01013372674`);
+  }
+});
+
 
 
 

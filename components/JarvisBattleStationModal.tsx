@@ -3224,21 +3224,23 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               {isPlayingVoice ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
 
+            {!isHomePage && (
             <button
               type="button"
               onClick={() => {
                 stopAllJarvisAudio();
                 onClose();
-                if (!isHomePage && typeof window !== 'undefined' && window.location.pathname === '/jarvis') {
+                if (typeof window !== 'undefined' && window.location.pathname === '/jarvis') {
                   window.history.replaceState({}, '', '/pricing');
                 }
               }}
-              title={isHomePage ? 'عرض الباقات والأسعار' : 'إغلاق المحطة'}
-              aria-label={isHomePage ? 'عرض الباقات والأسعار' : 'إغلاق المحطة'}
+              title="إغلاق المحطة"
+              aria-label="إغلاق المحطة"
               className="p-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 border border-white/10 hover:border-rose-500/40 transition-all cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
+            )}
             </div>
           </div>
         </div>
@@ -4589,7 +4591,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                             data: {
                               id: testId,
                               customerName: 'تجربة حية - ماستر تيتو',
-                              customerPhone: '01013373634',
+                              customerPhone: currentSelectedBrand?.phone || '',
                               service: 'تنظيف عميق بالبخار',
                               price: '650 ج.م',
                               status: 'CONFIRMED',

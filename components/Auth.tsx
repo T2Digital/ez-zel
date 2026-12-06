@@ -209,28 +209,28 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-transparent font-['Cairo'] relative overflow-y-auto overflow-x-hidden">
+    <div className="min-h-screen w-full flex items-center justify-center py-4 px-4 bg-transparent font-['Cairo'] relative overflow-y-auto overflow-x-hidden">
       
-      <div className="w-full max-w-md relative z-10 animate-in fade-in slide-in-from-bottom-8 duration-700">
-        <button onClick={onBack} className="mb-8 flex items-center gap-2 text-white/30 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest group">
+      <div className="w-full max-w-md relative z-10 animate-in fade-in slide-in-from-bottom-8 duration-700 my-auto">
+        <button onClick={onBack} className="mb-3 flex items-center gap-2 text-white/40 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest group">
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" /> العودة
         </button>
 
-        <div className="text-center mb-10">
-            <div className={`relative inline-flex p-1 rounded-[32px] border shadow-2xl mb-6 ${isAffiliateRegistration ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
-                <img src="https://i.ibb.co/fYp5VRYb/1000053833.jpg" alt="Logo" className="w-24 h-24 rounded-[28px] object-cover shadow-inner" />
+        <div className="text-center mb-4">
+            <div className={`relative inline-flex p-1 rounded-[24px] border shadow-2xl mb-3 ${isAffiliateRegistration ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-white/5 border-white/10'}`}>
+                <img src="https://i.ibb.co/fYp5VRYb/1000053833.jpg" alt="Logo" className="w-16 h-16 rounded-[20px] object-cover shadow-inner" />
                 {isAffiliateRegistration && <div className="absolute -bottom-2 -right-2 bg-emerald-500 text-black p-1.5 rounded-full border border-black"><DollarSign className="w-4 h-4" /></div>}
             </div>
-            <h1 className="text-3xl font-black italic text-white mb-2 tracking-tighter">
+            <h1 className="text-2xl font-black italic text-white mb-1 tracking-tighter">
                 {isLogin ? 'العودة للظل' : (isAffiliateRegistration ? 'تسجيل مسوق' : 'بوابة الأعضاء')}
             </h1>
-            <p className="text-white/30 text-xs font-bold uppercase tracking-[0.2em]">
+            <p className="text-white/30 text-[11px] font-bold uppercase tracking-[0.2em]">
                 {isLogin ? 'Welcome Back, Sovereign' : (isAffiliateRegistration ? 'Join The Family Business' : 'Secure Access Point')}
             </p>
-            {referralCode && <p className="text-emerald-400 text-xs mt-2 font-bold animate-pulse">دعوة خاصة مفعلة ✅</p>}
+            {referralCode && <p className="text-emerald-400 text-xs mt-1.5 font-bold animate-pulse">دعوة خاصة مفعلة ✅</p>}
         </div>
 
-        <div className="glass rounded-[48px] p-8 border border-white/10 shadow-2xl bg-black/40 backdrop-blur-2xl">
+        <div className="glass rounded-[32px] p-6 border border-white/10 shadow-2xl bg-black/50 backdrop-blur-2xl">
             {error && <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold text-center flex items-center justify-center gap-2"><AlertTriangle className="w-4 h-4" /> {error}</div>}
             {successMsg && (
                 <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold text-center flex flex-col items-center justify-center gap-2">
@@ -256,14 +256,14 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
                 </div>
             )}
 
-            <div className="flex gap-2 mb-8 bg-white/5 p-1 rounded-2xl border border-white/5">
+            <div className="flex gap-2 mb-5 bg-white/5 p-1 rounded-2xl border border-white/5">
                 <button type="button" onClick={() => { setIsLogin(true); setError(''); setSuccessMsg(''); }} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>دخول</button>
                 <button type="button" onClick={() => { setIsLogin(false); setEmail(''); setPassword(''); setError(''); setSuccessMsg(''); }} className={`flex-1 py-3 rounded-xl text-[11px] font-black transition-all ${!isLogin ? 'bg-white text-black shadow-lg' : 'text-white/30 hover:text-white/60'}`}>
                     {isAffiliateRegistration ? 'مسوق جديد' : 'عضو جديد'}
                 </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
                 {!isLogin && (
                     <>
                         <div className="relative group animate-in slide-in-from-right-2">
@@ -306,11 +306,11 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
                     </div>
                 )}
 
-                <button disabled={isLoading} className={`w-full py-5 hover:bg-white/90 rounded-[24px] text-black font-black text-lg flex items-center justify-center gap-4 transition-all shadow-xl group mt-2 active:scale-95 ${isAffiliateRegistration && !isLogin ? 'bg-emerald-400 hover:bg-emerald-300' : 'bg-white'}`}>
-                    {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span>{isLogin ? 'فتح السيستم' : (isAffiliateRegistration ? 'ابدأ البيزنس' : 'ابدأ التجربة المجانية 7 أيام')}</span>}
+                <button disabled={isLoading} className={`w-full py-3.5 hover:bg-white/90 rounded-[20px] text-black font-black text-base flex items-center justify-center gap-3 transition-all shadow-xl group mt-1 active:scale-95 ${isAffiliateRegistration && !isLogin ? 'bg-emerald-400 hover:bg-emerald-300' : 'bg-white'}`}>
+                    {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <span>{isLogin ? 'فتح السيستم' : (isAffiliateRegistration ? 'ابدأ البيزنس' : 'ابدأ التجربة المجانية 7 أيام')}</span>}
                 </button>
 
-                <div className="relative flex py-2 items-center">
+                <div className="relative flex py-1.5 items-center">
                     <div className="flex-grow border-t border-white/10"></div>
                     <span className="flex-shrink mx-3 text-white/30 text-[10px] font-bold">أو المتابعة السريعة عبر</span>
                     <div className="flex-grow border-t border-white/10"></div>
@@ -320,7 +320,7 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
                     type="button"
                     onClick={handleGoogleLogin}
                     disabled={isLoading}
-                    className="w-full py-4 rounded-[24px] bg-[#04091a] hover:bg-[#081230] border border-cyan-500/40 text-white font-black text-sm flex items-center justify-center gap-3 transition-all shadow-[0_0_25px_rgba(6,182,212,0.2)] active:scale-95"
+                    className="w-full py-3 rounded-[20px] bg-[#04091a] hover:bg-[#081230] border border-cyan-500/40 text-white font-black text-sm flex items-center justify-center gap-3 transition-all shadow-[0_0_25px_rgba(6,182,212,0.2)] active:scale-95"
                 >
                     <svg className="w-5 h-5" viewBox="0 0 24 24">
                         <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
@@ -331,7 +331,7 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
                     <span>تسجيل الدخول بحساب Google</span>
                 </button>
             </form>
-            <p className="text-center text-white/10 text-[8px] mt-6 font-black tracking-widest uppercase">Secured by Firebase Auth • Encrypted</p>
+            <p className="text-center text-white/20 text-[9px] mt-4 font-black tracking-widest uppercase">Secured by Firebase Auth • Encrypted</p>
         </div>
       </div>
     </div>

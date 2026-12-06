@@ -202,7 +202,7 @@ export const JarvisConnectionModals: React.FC<JarvisConnectionModalsProps> = ({
                     type="tel"
                     value={waPhoneInput}
                     onChange={(e) => setWaPhoneInput(e.target.value)}
-                    placeholder="01013373634"
+                    placeholder="010XXXXXXXX"
                     className="flex-1 bg-black/60 border border-cyan-500/40 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-400"
                   />
                   <button
@@ -426,7 +426,7 @@ export const JarvisConnectionModals: React.FC<JarvisConnectionModalsProps> = ({
                   type="tel"
                   value={brandingForm.phone}
                   onChange={(e) => setBrandingForm({ ...brandingForm, phone: e.target.value })}
-                  placeholder="01013372674"
+                  placeholder="010XXXXXXXX"
                   className="w-full bg-black/60 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-400"
                 />
               </div>

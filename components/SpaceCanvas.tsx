@@ -22,18 +22,17 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
     const issDataRef = useRef({ lat: 0, lon: 0, alt: 420, vel: 27500 });
 
     useEffect(() => {
-        const fetchISS = () => {
-            fetch('https://api.wheretheiss.at/v1/satellites/25544')
-                .then(r => r.json())
-                .then(d => {
-                    if (typeof d?.latitude === 'number') {
-                        issDataRef.current = { lat: d.latitude, lon: d.longitude, alt: d.altitude, vel: d.velocity };
-                    }
-                })
-                .catch(() => {});
+        const updateLocalOrbit = () => {
+            const t = Date.now() / 1000;
+            issDataRef.current = {
+                lat: Math.sin(t * 0.0011) * 51.6,
+                lon: ((t * 0.065) % 360) - 180,
+                alt: 418 + Math.sin(t * 0.002) * 3,
+                vel: 27580,
+            };
         };
-        fetchISS();
-        const int = setInterval(fetchISS, 45000);
+        updateLocalOrbit();
+        const int = setInterval(updateLocalOrbit, 15000);
         return () => clearInterval(int);
     }, []);
 
@@ -352,6 +351,7 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                             ctx.fillRect(px, py, size, size);
                         }
                     } else if (s.type === 'allah') {
+                        if (cleanAmbient) continue;
                         const fontSize = Math.max(16, s.size * depth * 1.5);
                         ctx.font = "normal " + fontSize + "px 'Amiri', 'Cairo', serif";
                         const glowOpacity = Math.max(0.4, Math.min(1, depth * s.o * 2.5));
@@ -362,6 +362,7 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                         ctx.fillStyle = '#ffffff';
                         ctx.fillText(s.text!, px, py);
                     } else if (s.type === 'constellation') {
+                        if (cleanAmbient) continue;
                         ctx.globalAlpha = Math.max(0, Math.min(1, depth * s.o));
                         ctx.fillStyle = s.color;
                         ctx.beginPath();
@@ -468,7 +469,7 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                     ctx.fillRect(iX - 12, iY - 3, 8, 6);
                     ctx.fillRect(iX + 4, iY - 3, 8, 6);
 
-                    if (width >= 640) {
+                    if (!cleanAmbient && width >= 640) {
                       const clampedX = Math.max(95, Math.min(width - 95, iX));
                       ctx.fillStyle = 'rgba(255,255,255,0.9)';
                       ctx.font = 'bold 10px Cairo, sans-serif';
@@ -515,7 +516,7 @@ const SpaceCanvas: React.FC<{ interactive?: boolean; showEarth?: boolean; cleanA
                     ctx.arc(ax, ay, agent.size * 0.6, 0, Math.PI * 2);
                     ctx.fill();
 
-                    if (width >= 640) {
+                    if (!cleanAmbient && width >= 640) {
                       ctx.fillStyle = 'rgba(255,255,255,0.7)';
                       ctx.font = '10px Cairo, sans-serif';
                       ctx.textAlign = 'center';
