@@ -399,18 +399,18 @@ export const FluidLuminescentOrb: React.FC<FluidLuminescentOrbProps> = ({
       />
 
       {/* Floating Fiber-Optic Core Status Badge */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none z-10">
-        <span className="text-[11px] font-mono font-black text-white tracking-[0.22em] drop-shadow-[0_0_14px_rgba(0,240,255,1)]">
-          JARVIS CORE
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none z-10 font-['Cairo']">
+        <span className="text-[12px] font-black text-white drop-shadow-[0_0_14px_rgba(0,240,255,1)]">
+          نواة جارفس
         </span>
-        <span className={`text-[8.5px] font-mono font-bold tracking-wider px-2.5 py-0.5 rounded-full mt-1 border backdrop-blur-md transition-all ${
+        <span className={`text-[9px] font-bold px-2.5 py-0.5 rounded-full mt-1 border backdrop-blur-md transition-all ${
           isPlayingVoice
             ? 'bg-cyan-500/25 text-cyan-100 border-cyan-300/80 shadow-[0_0_16px_rgba(0,240,255,0.8)] animate-pulse'
             : isListening
             ? 'bg-sky-500/25 text-sky-200 border-sky-400/70 shadow-[0_0_14px_rgba(56,189,248,0.75)] animate-pulse'
             : 'bg-[#01030a]/85 text-cyan-300/80 border-cyan-500/35 shadow-[0_0_10px_rgba(0,240,255,0.25)]'
         }`}>
-          {isPlayingVoice ? '• FIBER VOICE ACTIVE •' : isListening ? '• LISTENING (24kHz) •' : 'SECOND BRAIN READY'}
+          {isPlayingVoice ? '• الصوت نشط الآن •' : isListening ? '• جاري الاستماع •' : 'العقل الذكي جاهز'}
         </span>
       </div>
     </div>

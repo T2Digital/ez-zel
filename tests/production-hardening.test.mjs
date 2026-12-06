@@ -2830,6 +2830,15 @@ test("Test 72: Google-bound trials (zero recovery button), live section triggers
   const constSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
   assert.ok(constSrc.includes("نواة جارفس") && !constSrc.includes("'JARVIS CORE'"), "ObsidianHolographicConstellation core label must be Arabic");
 
+  const orbSrc = fs.readFileSync(path.join(process.cwd(), "components", "FluidLuminescentOrb.tsx"), "utf8");
+  assert.ok(
+    orbSrc.includes("نواة جارفس") &&
+      orbSrc.includes("العقل الذكي جاهز") &&
+      !orbSrc.includes("JARVIS CORE") &&
+      !orbSrc.includes("SECOND BRAIN READY"),
+    "FluidLuminescentOrb must render Arabic labels ('نواة جارفس' & 'العقل الذكي جاهز')"
+  );
+
   const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
   assert.equal(rendererSrc.includes("01013373634"), false, "tenantAppRenderer must not contain personal phone fallback");
   assert.ok(rendererSrc.includes("onerror="), "tenantAppRenderer logo image must gracefully fall back to monogram on error");
