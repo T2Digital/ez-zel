@@ -19,7 +19,8 @@ export interface DedicatedDeployResult {
     agentQrUrl: string;
     clientPortalUrl: string;
     adminEmail: string;
-    adminPin: string;
+    adminPin?: string;
+    customPasswordSet?: boolean;
   };
   missingEnv?: string[];
   message: string;
@@ -246,8 +247,9 @@ export async function provisionDedicatedRepoAndVercel(input: {
     }
 
     const asciiSlug = String(brand.slug || slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || slug;
-    const phoneDigits = String(brand.phone || '').replace(/\D/g, '');
-    const adminPin = String((brand as any).adminPin || phoneDigits.slice(-6) || '373634');
+    const { generateStrongTenantPassword, setTenantPasswordRecord } = await import('./tenantErpStoreService');
+    const adminPassword = generateStrongTenantPassword();
+    await setTenantPasswordRecord(asciiSlug, adminPassword).catch(() => {});
     const adminEmail = String((brand as any).adminEmail || `owner@${asciiSlug}.t2.app`).toLowerCase();
     const resolvedPrimaryColor = input.primaryColor || (brand as any).primaryColor || '#06b6d4';
     const rawCatalog =
@@ -297,7 +299,6 @@ export async function provisionDedicatedRepoAndVercel(input: {
           phone: input.phone || brand.phone || '',
           whatsapp: (brand as any).whatsapp || input.phone || brand.phone || '',
           adminEmail,
-          adminPin,
           primaryColor: resolvedPrimaryColor,
           accentColor: (brand as any).accentColor || '#0f172a',
           commercialRegister: (brand as any).commercialRegister || '',
@@ -418,7 +419,7 @@ export async function provisionDedicatedRepoAndVercel(input: {
     const envVarsToInject: Array<{ key: string; value: string }> = [
       { key: 'VITE_EZZEL_API_URL', value: process.env.PUBLIC_BASE_URL || 'https://t2os.app' },
       { key: 'VITE_TENANT_BRAND_ID', value: String(brand.slug || brand.id) },
-      { key: 'TENANT_ADMIN_PASSWORD', value: `T2@${adminPin}` },
+      { key: 'TENANT_ADMIN_PASSWORD', value: adminPassword },
       ...(sharedTenantSecret
         ? [{ key: 'TENANT_AUTH_SECRET', value: sharedTenantSecret }]
         : []),
@@ -491,8 +492,7 @@ export async function provisionDedicatedRepoAndVercel(input: {
       dedicatedLiveUrl,
       appUrl: dedicatedLiveUrl,
       productsCatalog: resolvedCatalog,
-      adminEmail,
-      adminPin
+      adminEmail
     } as any);
     upsertBrandRegistryEntry(brand.id, {
       slug: brand.slug || brand.id,
@@ -536,7 +536,7 @@ export async function provisionDedicatedRepoAndVercel(input: {
       agentQrUrl: `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(agentSlotId)}`,
       clientPortalUrl: `${ezBaseUrl}/portal/${encodeURIComponent(brand.slug || brand.id)}`,
       adminEmail,
-      adminPin,
+      customPasswordSet: true,
     };
 
     // Zero-Touch Onboarding notification (WhatsApp + Telegram)
@@ -548,8 +548,7 @@ export async function provisionDedicatedRepoAndVercel(input: {
         brandName: brand.name,
         phone: brand.phone || '',
         liveAppUrl: dedicatedLiveUrl,
-        adminEmail,
-        tempPassword: `T2@${adminPin}`
+        adminEmail
       });
     } catch {}
 

@@ -5,6 +5,7 @@ import {
   saveTenantErpState,
   getTenantPasswordRecord,
   setTenantPasswordRecord,
+  generateStrongTenantPassword,
   hashPassword,
   verifyPasswordHash,
   normalizeSlugKey,
@@ -121,7 +122,7 @@ export function resolveTenantOwnerCredentials(
   email: string;
   pin: string;
   password: string;
-  source: "adminPin" | "phone" | "deterministic";
+  source: "adminPin" | "hmac_v2";
 } {
   const asciiSlug =
     String(brand?.slug || brand?.englishName || brand?.id || fallbackSlug || "brand")
@@ -130,24 +131,20 @@ export function resolveTenantOwnerCredentials(
       .replace(/^-+|-+$/g, "") || normalizeSlugKey(fallbackSlug || "brand");
   const email = String(brand?.adminEmail || `owner@${asciiSlug}.t2.app`).trim().toLowerCase();
 
+  // Reject weak/legacy 6-digit phone-derived PINs; only honor explicit strong (>= 12 chars) non-phone secrets
   const explicitPin = String(brand?.adminPin || "").trim();
-  if (explicitPin.length > 0) {
-    return { asciiSlug, email, pin: explicitPin, password: `T2@${explicitPin}`, source: "adminPin" };
+  if (explicitPin.length >= 12) {
+    return { asciiSlug, email, pin: explicitPin, password: explicitPin, source: "adminPin" };
   }
 
-  const phoneDigits = String(brand?.phone || brand?.whatsapp || "").replace(/\D/g, "");
-  if (phoneDigits.length >= 6) {
-    const phonePin = phoneDigits.slice(-6);
-    return { asciiSlug, email, pin: phonePin, password: `T2@${phonePin}`, source: "phone" };
-  }
-
-  const digest = crypto
+  // Server-secret keyed HMAC password (unique per brand slug, unguessable without TENANT_AUTH_SECRET, never derived from phone numbers)
+  const hmacSecret = crypto
     .createHmac("sha256", getTenantAuthSecret())
-    .update(`tenant-owner-pin:${asciiSlug}`)
-    .digest();
-  const num = digest.readUInt32BE(0);
-  const detPin = String(100000 + (num % 900000));
-  return { asciiSlug, email, pin: detPin, password: `T2@${detPin}`, source: "deterministic" };
+    .update(`tenant-owner-v2:${asciiSlug}`)
+    .digest("base64url")
+    .slice(0, 16);
+  const strongPassword = `T2!${hmacSecret}`;
+  return { asciiSlug, email, pin: strongPassword, password: strongPassword, source: "hmac_v2" };
 }
 
 export function applyTenantCors(req: Request, res: Response): void {
@@ -232,8 +229,8 @@ export function registerTenantErpRoutes(
           slug: dropshipStore.slug,
           englishName: dropshipStore.slug,
           name: dropshipStore.brandName,
-          phone: dropshipStore.storeTheme?.phone || "01013372674",
-          whatsapp: dropshipStore.storeTheme?.whatsapp || "01013372674",
+          phone: dropshipStore.storeTheme?.phone || "",
+          whatsapp: dropshipStore.storeTheme?.whatsapp || "",
           adminEmail: `owner@${dropshipStore.slug}.t2.app`,
         };
       }
@@ -478,6 +475,57 @@ export function registerTenantErpRoutes(
   app.post("/api/tenant-auth/change-password", async (req: Request, res: Response) => {
     applyTenantCors(req, res);
     return handleTenantChangePassword(req, res);
+  });
+
+  // Bulk security rotation endpoint: assigns a unique cryptographic scrypt password to every brand across the ecosystem
+  app.post("/api/tenant-auth/admin-rotate-all", async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyAdminRequest(req);
+      if (!adminAuth.ok) {
+        return res.status(401).json({ ok: false, error: "Master Admin authentication required" });
+      }
+
+      const slugSet = new Set<string>();
+      const pushSlug = (raw: any) => {
+        const s = normalizeSlugKey(String(raw || "").trim());
+        if (s && s !== "default") slugSet.add(s);
+      };
+
+      for (const b of getUnifiedGrowthBrands()) pushSlug(b?.slug || b?.id);
+      for (const d of loadDropshippingFunnels()) pushSlug(d?.slug);
+
+      try {
+        const { titoStudioApi } = await import("../services/titoStudioApiClient");
+        const liveRes: any = await titoStudioApi.listBrands();
+        const list = Array.isArray(liveRes?.brands) ? liveRes.brands : Array.isArray(liveRes) ? liveRes : [];
+        for (const sb of list) pushSlug(sb?.slug || sb?.id);
+      } catch {}
+
+      // Also strip legacy plaintext adminPin from persistent brands & registry
+      try {
+        const { persistBrandUpdateAcrossEcosystem } = await import("../services/obsidianVaultService");
+        for (const b of getUnifiedGrowthBrands()) {
+          if (b && ("adminPin" in b || "tempPassword" in b) && (b.id || b.slug)) {
+            persistBrandUpdateAcrossEcosystem(String(b.id || b.slug), { adminPin: undefined, tempPassword: undefined } as any);
+          }
+        }
+      } catch {}
+
+      const rotatedSlugs: string[] = [];
+      for (const slug of slugSet) {
+        await setTenantPasswordRecord(slug, generateStrongTenantPassword());
+        rotatedSlugs.push(slug);
+      }
+
+      return res.json({
+        ok: true,
+        rotatedCount: rotatedSlugs.length,
+        slugs: rotatedSlugs,
+        message: `تم تدوير وتشفير كلمات المرور العشوائية المستقلة لـ ${rotatedSlugs.length} براند بنجاح.`,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed to rotate passwords" });
+    }
   });
 
   // Vercel-style query-param compatibility bridge for Battah frontend

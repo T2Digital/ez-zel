@@ -192,12 +192,11 @@ export function registerClientPortalRoutes(
       }
       if (accessCheck.ok) {
         const creds = resolveTenantOwnerCredentials(brand, brandKey);
-        const customRec = await getTenantPasswordRecord(creds.asciiSlug).catch(() => null);
         ownerCredentials = {
           email: creds.email,
-          password: customRec ? null : creds.password,
-          pin: customRec ? null : creds.pin,
-          customPasswordSet: Boolean(customRec),
+          password: null,
+          pin: null,
+          customPasswordSet: true,
         };
       }
 

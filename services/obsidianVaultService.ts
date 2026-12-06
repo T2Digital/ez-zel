@@ -8,6 +8,7 @@ import { applyRegistryToBrands } from './brandRegistryService';
 import { readBookings, saveBooking, broadcastGatewayEvent } from './microservicesGateway';
 import { publishBrandPost, launchAdCampaign, getPublishedLogs, validateAndBindBrandContent } from './growthAgencyEngine';
 import { cloneOrSynthesizeBrand } from './appClonerCrawlerService';
+import { generateStrongTenantPassword, setTenantPasswordRecord } from './tenantErpStoreService';
 import {
     readTitoStudioCacheSync,
     syncFromTitoStudioFirestore,
@@ -248,8 +249,8 @@ export function getUnifiedGrowthBrands(): any[] {
             name: b.name,
             englishName: b.englishName || b.id,
             businessType: b.category || 'نشاط تجاري',
-            phone: b.phone || b.whatsapp || '01013373634',
-            whatsapp: b.whatsapp || b.phone || '01013373634',
+            phone: b.phone || b.whatsapp || '',
+            whatsapp: b.whatsapp || b.phone || '',
             status: b.status || 'شغال',
             conversationsCount: b.conversationsCount || 0,
             metaConnected: !!(b.metaPageId || b.metaToken),
@@ -326,7 +327,7 @@ export function getUnifiedGrowthBrands(): any[] {
                 slug: cb.slug || key,
                 name: cb.name || existing.name || key,
                 businessType: cb.businessType || existing.businessType || 'نشاط تجاري',
-                phone: cb.phone || existing.phone || '01013373634',
+                phone: cb.phone || existing.phone || '',
                 appUrl: resolveBrandExternalOrStoreUrl(
                     cb.slug || key,
                     cb.dedicatedLiveUrl,
@@ -357,7 +358,7 @@ export function getUnifiedGrowthBrands(): any[] {
                     slug: existing.slug || ab.id,
                     name: ab.name || existing.name || ab.id,
                     businessType: ab.businessType || existing.businessType || 'نشاط تجاري',
-                    phone: ab.notificationWhatsApp || ab.bookingReceiverPhone || existing.phone || '01013373634',
+                    phone: ab.notificationWhatsApp || ab.bookingReceiverPhone || existing.phone || '',
                     status: ab.status || existing.status || 'شغال',
                     appUrl: resolveBrandExternalOrStoreUrl(existing.slug || ab.id, existing.dedicatedLiveUrl, existing.appUrl),
                     productsCatalog: existing.productsCatalog || [],
@@ -1681,10 +1682,9 @@ export async function executeRealJarvisEcosystemAction(input: {
             const finalLogoUrl = logoUrl || (cloned as any).logoUrl || siteMeta?.ogImage || '';
             const finalHeroImage = (cloned as any).heroImage || getIndustryHeroImage(industry, cloned.name);
 
-            const adminPin = normalizedPhone.slice(-6) || String(Math.floor(100000 + Math.random() * 900000));
             const asciiSlug = transliterateArabicToSlug(cloned.slug || cloned.id || name, '') || `brand-${Date.now().toString().slice(-4)}`;
             const adminEmail = `owner@${asciiSlug}.t2.app`;
-            const adminPassword = `T2@${adminPin}`;
+            const adminPassword = generateStrongTenantPassword();
 
             const industryPalette: Array<{ match: RegExp; primary: string; accent: string }> = [
                 { match: /قطع غيار|سيار|أوتو|اوتو|auto|car/i, primary: '#dc2626', accent: '#111827' },
@@ -1746,7 +1746,6 @@ export async function executeRealJarvisEcosystemAction(input: {
                     ...((cloned as any).socialLinks || {}),
                     ...socialLinks
                 },
-                adminPin,
                 adminEmail,
                 weekContentPlan: omniPlan,
                 vercelUrl: (appMode === 'existing_site' && websiteUrl) ? websiteUrl : generatedFlagshipUrl,
@@ -1947,7 +1946,10 @@ export async function executeRealJarvisEcosystemAction(input: {
             const ownerSsoToken = issueOwnerSsoToken(enrichedBrand, storeSlug);
             const ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(flagshipUrl, resolvedTemplate, ownerSsoToken);
 
-            // Non-blocking WhatsApp welcome + Magic Link so visitor never loses access across devices
+            const storeSlugFinal = cloned.slug || asciiSlug || cloned.id;
+            await setTenantPasswordRecord(storeSlugFinal, adminPassword).catch(() => {});
+
+            // Non-blocking WhatsApp welcome + Magic Link so visitor never loses access across devices (NEVER includes plaintext password)
             const cleanWaPhone = String(phone || '').replace(/\D/g, '');
             if (cleanWaPhone.length >= 10 && process.env.NODE_ENV !== 'test') {
                 const agentBase = (process.env.T2_AGENT_API_URL || 'https://agent.t2os.app').replace(/\/+$/, '');
@@ -1956,8 +1958,8 @@ export async function executeRealJarvisEcosystemAction(input: {
                     `أهلاً بك في منظومة T2OS! 🚀`,
                     `تم تجهيز تطبيق براند "${cloned.name}" وتفعيل أسبوع التجربة المجانية.`,
                     `🌐 تطبيقك الحي: ${flagshipUrl}`,
-                    `🎯 بوابة العميل والمحتوى (احفظ هذا الرابط للدخول من أي جهاز): ${clientPortalUrl}`,
-                    `🔐 بيانات لوحة متجرك: ${adminEmail} / ${adminPassword}`,
+                    `🎯 بوابة العميل والمحتوى والدخول المباشر SSO (احفظ هذا الرابط للدخول من أي جهاز): ${clientPortalUrl}`,
+                    `🔐 بريد الإدارة: ${adminEmail} (محمي بكلمة مرور عشوائية مشفّرة — استخدم الدخول الموحد SSO من رابط البوابة)`,
                 ].join('\n');
                 fetch(`${agentBase}/api/whatsapp/send`, {
                     method: 'POST',
@@ -1998,8 +2000,9 @@ export async function executeRealJarvisEcosystemAction(input: {
                 ...(dedicatedResult?.dedicatedRepoUrl ? { dedicatedRepoUrl: dedicatedResult.dedicatedRepoUrl } : {}),
                 ownerCredentials: {
                     email: adminEmail,
-                    password: adminPassword,
-                    pin: adminPin
+                    password: null,
+                    pin: null,
+                    customPasswordSet: true,
                 },
                 appTemplate: resolvedTemplate,
                 appMode,

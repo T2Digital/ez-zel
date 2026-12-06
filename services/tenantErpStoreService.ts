@@ -40,6 +40,14 @@ export function normalizeSlugKey(slug: string): string {
     .replace(/^-+|-+$/g, '') || 'default';
 }
 
+/**
+ * Generates an independent high-entropy random password per tenant/brand.
+ * Never derived from phone numbers, brand slugs, or shared defaults.
+ */
+export function generateStrongTenantPassword(): string {
+  return `T2!${crypto.randomBytes(12).toString('base64url')}`;
+}
+
 export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
   const s = salt || crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, s, 64).toString('hex');
@@ -303,7 +311,7 @@ export async function sendZeroTouchOnboardingPacket(input: {
   phone?: string;
   liveAppUrl: string;
   adminEmail: string;
-  tempPassword: string;
+  tempPassword?: string;
 }): Promise<{ whatsappSent: boolean; telegramSent: boolean }> {
   const { signClientPortalToken } = await import('../routes/tenantErpRoutes');
   const portalToken = signClientPortalToken(input.brandId);
@@ -312,12 +320,11 @@ export async function sendZeroTouchOnboardingPacket(input: {
   const unifiedPortalUrl = `https://t2os.app/client/${encodeURIComponent(input.brandId)}?token=${encodeURIComponent(portalToken)}`;
   const message =
     `🎉 *تم تفعيل وإطلاق منظومة ${input.brandName} بالكامل!*\n\n` +
-    `🧭 *بوابة العميل الموحدة (الشوروم + الأيجنت + مدير الحساب):*\n${unifiedPortalUrl}\n\n` +
+    `🧭 *بوابة العميل الموحدة (الدخول المباشر SSO + الشوروم + الأيجنت):*\n${unifiedPortalUrl}\n\n` +
     `🌐 *رابط المتجر وتطبيق الإدارة:*\n${input.liveAppUrl}\n\n` +
-    `🔐 *بيانات دخول الإدارة الموثقة:*\n` +
+    `🔐 *حساب الإدارة الموثّق:*\n` +
     `• البريد الإلكتروني: \`${input.adminEmail}\`\n` +
-    `• كلمة المرور المؤقتة: \`${input.tempPassword}\`\n` +
-    `_(يُنصح بتغيير كلمة المرور فور الدخول من إعدادات النظام)_\n\n` +
+    `• 🔒 محمي بكلمة مرور عشوائية مشفّرة (ادخل مباشرة بضغطة واحدة عبر زر SSO في بوابة العميل أعلاه، أو عيّن كلمة مرورك الخاصة من إعدادات اللوحة).\n\n` +
     `🎨 *صالة العرض والاعتماد (Showroom):* ${studioPortalUrl}\n` +
     `🤖 *لوحة الوكيل الذكي:* ${agentPortalUrl}`;
 

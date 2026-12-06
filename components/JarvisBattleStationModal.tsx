@@ -557,7 +557,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [obsidianNodeMarkdown, setObsidianNodeMarkdown] = useState<string>('');
   const [isWaConnectModalOpen, setIsWaConnectModalOpen] = useState<boolean>(false);
   const [waPairingInfo, setWaPairingInfo] = useState<any>(null);
-  const [waPhoneInput, setWaPhoneInput] = useState<string>('01013373634');
+  const [waPhoneInput, setWaPhoneInput] = useState<string>('');
   const [isConnectingChannel, setIsConnectingChannel] = useState<boolean>(false);
   const [isMetaConnectModalOpen, setIsMetaConnectModalOpen] = useState<boolean>(false);
   const [metaConnectInfo, setMetaConnectInfo] = useState<any>(null);
@@ -887,7 +887,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   const handleOpenWhatsAppConnectModal = async (phoneOverride?: string) => {
     const targetId = currentSelectedBrand.id || 'clean_master';
-    const targetPhone = phoneOverride || waPhoneInput || currentSelectedBrand.phone || '01013373634';
+    const targetPhone = phoneOverride || waPhoneInput || currentSelectedBrand.phone || '';
     setWaPhoneInput(targetPhone);
     setIsWaConnectModalOpen(true);
     setIsConnectingChannel(true);
@@ -1399,7 +1399,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     id: 'clean_master',
     name: 'كلين ماستر لخدمات النظافة والتعقيم',
     businessType: 'خدمات نظافة وتعقيم',
-    phone: '01013373634',
+    phone: '',
     weekContentPlan: []
   };
 
@@ -2489,7 +2489,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         });
       }
       if (data.action?.type === 'CONFIRM_BRAND_CREATION' && data.action.proposedBrand) {
-        setPendingBrandCreation(data.action.proposedBrand);
+        const pb = data.action.proposedBrand;
+        const cleanRawPhone = String(pb.phone || '').replace(/\D+/g, '');
+        const curBrandPhone = String(currentSelectedBrand?.phone || '').replace(/\D+/g, '');
+        const isLeakedOtherPhone =
+          /^(2?01013372674|2?01013373634)$/.test(cleanRawPhone) ||
+          (curBrandPhone && cleanRawPhone && curBrandPhone === cleanRawPhone);
+        setPendingBrandCreation({
+          ...pb,
+          phone: isLeakedOtherPhone ? '' : (pb.phone || ''),
+        });
       }
       if (data.success && data.replyText) {
         const activeIsClean = /clean/i.test(String(currentSelectedBrand?.id || currentSelectedBrand?.slug || ''));
@@ -4894,7 +4903,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 </div>
                 <div className="p-2 rounded-xl bg-black/60 border border-white/10">
                   <span className="text-white/40 block text-[8.5px]">واتساب المبيعات</span>
-                  <span className="text-cyan-400 font-bold block">{currentSelectedBrand.phone || '01013373634'}</span>
+                  <span className="text-cyan-400 font-bold block">{currentSelectedBrand.phone || 'غير محدد'}</span>
                 </div>
                 <div className="p-2 rounded-xl bg-black/60 border border-white/10">
                   <span className="text-white/40 block text-[8.5px]">عناصر الكتالوج</span>

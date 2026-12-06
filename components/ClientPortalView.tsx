@@ -439,26 +439,19 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 </div>
                 <div className="font-mono text-white/95 text-[11px] sm:text-xs break-all" dir="ltr">
                   Email: <span className="text-cyan-300 font-bold">{ownerCredentials.email}</span>
-                  {(ownerCredentials.password || ownerCredentials.pin) ? (
-                    <>
-                      {' '}• Pass: <span className="text-emerald-300 font-bold">{ownerCredentials.password || ownerCredentials.pin}</span>
-                    </>
-                  ) : ownerCredentials.customPasswordSet ? (
-                    <span className="text-emerald-300 font-['Cairo']"> • تم تعيين كلمة مرور مخصصة (استخدم SSO أعلاه)</span>
-                  ) : null}
+                  <span className="text-emerald-300 font-['Cairo']"> • 🔒 محمي بكلمة مرور عشوائية مشفّرة (استخدم SSO أعلاه)</span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  const txt = `Email: ${ownerCredentials.email}\nPassword: ${ownerCredentials.password || ownerCredentials.pin || ''}`;
-                  navigator.clipboard?.writeText(txt).catch(() => {});
+                  navigator.clipboard?.writeText(ownerCredentials.email).catch(() => {});
                   setCopiedCred(true);
                   setTimeout(() => setCopiedCred(false), 2000);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 text-xs font-black cursor-pointer shrink-0"
               >
-                {copiedCred ? '✓ تم النسخ' : 'نسخ البيانات'}
+                {copiedCred ? '✓ تم نسخ البريد' : 'نسخ البريد'}
               </button>
             </div>
           )}
@@ -542,26 +535,21 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 {ownerCredentials?.email && (
                   <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[11px] space-y-1">
                     <div className="flex items-center justify-between text-cyan-300 font-bold">
-                      <span>🔐 بيانات دخول المدير</span>
+                      <span>🔐 حساب مدير المتجر</span>
                       <button
                         type="button"
                         onClick={() => {
-                          const txt = `البريد: ${ownerCredentials.email}\nكلمة المرور: ${ownerCredentials.password || ownerCredentials.pin || ''}`;
-                          navigator.clipboard?.writeText(txt).catch(() => {});
+                          navigator.clipboard?.writeText(ownerCredentials.email).catch(() => {});
                           setCopiedCred(true);
                           setTimeout(() => setCopiedCred(false), 2000);
                         }}
                         className="text-[10px] text-emerald-300 hover:underline cursor-pointer"
                       >
-                        {copiedCred ? '✓ تم النسخ' : 'نسخ'}
+                        {copiedCred ? '✓ تم نسخ البريد' : 'نسخ البريد'}
                       </button>
                     </div>
                     <div className="font-mono text-[10px] text-slate-200 truncate" dir="ltr">{ownerCredentials.email}</div>
-                    {(ownerCredentials.password || ownerCredentials.pin) ? (
-                      <div className="font-mono text-[10px] text-amber-300" dir="ltr">Pass: {ownerCredentials.password || ownerCredentials.pin}</div>
-                    ) : ownerCredentials.customPasswordSet ? (
-                      <div className="text-[10px] text-emerald-300">تم تغيير كلمة المرور بواسطة المدير (يمكنك الدخول بـ SSO أعلاه)</div>
-                    ) : null}
+                    <div className="text-[10px] text-emerald-300">🔒 كلمة مرور عشوائية مشفّرة (استخدم الدخول الموحد SSO أعلاه)</div>
                   </div>
                 )}
                 <a

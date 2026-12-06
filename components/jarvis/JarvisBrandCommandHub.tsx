@@ -825,14 +825,13 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const creds = scopedBrandData.ownerCredentials;
-                    navigator.clipboard?.writeText(`Email: ${creds.email}\nPassword: ${creds.password || creds.pin || ''}`).catch(() => {});
+                    navigator.clipboard?.writeText(scopedBrandData.ownerCredentials.email).catch(() => {});
                     setCopiedCreds(true);
                     setTimeout(() => setCopiedCreds(false), 1800);
                   }}
                   className="px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/45 text-[11px] font-black cursor-pointer"
                 >
-                  {copiedCreds ? '✓ تم النسخ' : 'نسخ البيانات'}
+                  {copiedCreds ? '✓ تم نسخ البريد' : 'نسخ البريد'}
                 </button>
               )}
             </div>
@@ -840,8 +839,8 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
               <div className="text-[11px] flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
                 <span className="font-black text-amber-300">🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك (PWA):</span>
                 <span className="font-mono text-white/95" dir="ltr">
-                  Email: <span className="text-cyan-300">{scopedBrandData.ownerCredentials.email}</span> • Pass:{' '}
-                  <span className="text-emerald-300">{scopedBrandData.ownerCredentials.password || scopedBrandData.ownerCredentials.pin}</span>
+                  Email: <span className="text-cyan-300">{scopedBrandData.ownerCredentials.email}</span> •{' '}
+                  <span className="text-emerald-300 font-['Cairo']">🔒 محمي بكلمة مرور عشوائية مشفّرة (استخدم SSO)</span>
                 </span>
               </div>
             )}

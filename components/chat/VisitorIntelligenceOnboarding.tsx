@@ -1172,24 +1172,24 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           {ownerCredentials && (
             <div className="p-2.5 rounded-2xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-[10px]">
               <div className="space-y-0.5">
-                <div className="font-black text-amber-300">🔐 بيانات دخول لوحة الإدارة الخاصة بتطبيقك:</div>
+                <div className="font-black text-amber-300">🔐 حساب لوحة الإدارة الخاصة بتطبيقك:</div>
                 <div className="font-mono text-white/90" dir="ltr">
-                  Email: <span className="text-cyan-300">{ownerCredentials.email}</span> • Pass:{' '}
-                  <span className="text-emerald-300">{ownerCredentials.password}</span>
+                  Email: <span className="text-cyan-300">{ownerCredentials.email}</span> •{' '}
+                  <span className="text-emerald-300 font-['Cairo']">🔒 محمي بكلمة مرور عشوائية مشفّرة (ادخل بزر SSO)</span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   try {
-                    navigator.clipboard?.writeText(`Email: ${ownerCredentials.email}\nPassword: ${ownerCredentials.password}`);
+                    navigator.clipboard?.writeText(ownerCredentials.email);
                   } catch {}
                   setCopiedCreds(true);
                   setTimeout(() => setCopiedCreds(false), 2500);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold cursor-pointer"
               >
-                {copiedCreds ? '✓ تم النسخ' : 'نسخ البيانات'}
+                {copiedCreds ? '✓ تم نسخ البريد' : 'نسخ البريد'}
               </button>
             </div>
           )}

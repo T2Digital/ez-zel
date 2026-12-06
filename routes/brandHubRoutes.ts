@@ -443,9 +443,9 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         portalToken: portalTok,
         ownerCredentials: {
           email: ownerCreds.email,
-          password: ownerCreds.password,
-          pin: ownerCreds.pin,
-          source: ownerCreds.source,
+          password: null,
+          pin: null,
+          customPasswordSet: true,
         },
         agentPortalUrl: `${getT2AgentBaseUrl()}/embed/crm?brandId=${encodeURIComponent(brand?.slug || slug)}&embed=1`,
         catalogCount: catalog.length,

@@ -267,7 +267,7 @@ export async function crawlUrlContent(targetUrl: string): Promise<string> {
 export async function cloneOrSynthesizeBrand(input: CloneBrandInput): Promise<ClonedBrandOutput> {
     const name = (input.name || input.businessName || 'براند رائد').trim();
     const industry = (input.industry || input.category || 'خدمات وأعمال عامة').trim();
-    const phone = input.phone?.trim() || '01013373634';
+    const phone = input.phone?.trim() || '';
     const ownerEmail = input.ownerEmail?.trim() || 'client@t2digital.com';
     const websiteUrl = input.websiteUrl?.trim() || '';
 

@@ -962,6 +962,7 @@ test("25) Ecosystem watchdog handles Agent disconnect webhooks & Daily Brief; Fa
 
 test("26) Multi-user tenant sync hashes staff/secondary owner passwords, strips them on GET, and allows login", async () => {
   const { registerTenantErpRoutes } = await importTs(path.join("routes", "tenantErpRoutes.ts"));
+  const { setTenantPasswordRecord, generateStrongTenantPassword } = await importTs(path.join("services", "tenantErpStoreService.ts"));
   const routes = {};
   const mockApp = {
     get(p, h) { routes[`GET ${p}`] = h; },
@@ -969,6 +970,8 @@ test("26) Multi-user tenant sync hashes staff/secondary owner passwords, strips 
     options() {},
   };
   const testSlug = `multiuser-test-${Date.now()}`;
+  const seededOwnerPass = generateStrongTenantPassword();
+  await setTenantPasswordRecord(testSlug, seededOwnerPass);
   registerTenantErpRoutes(mockApp, {
     getUnifiedGrowthBrands: () => [
       { id: testSlug, slug: testSlug, name: "متجر اختبار", phone: "01013372674", whatsapp: "01013372674" },
@@ -985,9 +988,17 @@ test("26) Multi-user tenant sync hashes staff/secondary owner passwords, strips 
     json(b) { this.body = b; return this; },
   });
 
-  const ownerLoginRes = makeRes();
+  // Phone-derived legacy password must be REJECTED (401)
+  const blockedPhoneRes = makeRes();
   await routes["POST /api/tenant-auth/login"](
     { headers: {}, body: { brandSlug: testSlug, email: `owner@${testSlug}.t2.app`, password: "T2@372674" } },
+    blockedPhoneRes
+  );
+  assert.equal(blockedPhoneRes.statusCode, 401);
+
+  const ownerLoginRes = makeRes();
+  await routes["POST /api/tenant-auth/login"](
+    { headers: {}, body: { brandSlug: testSlug, email: `owner@${testSlug}.t2.app`, password: seededOwnerPass } },
     ownerLoginRes
   );
   assert.equal(ownerLoginRes.statusCode, 200);
@@ -2005,24 +2016,21 @@ test("52) Hybrid Pricing & Unified Payment Revival: /pricing, /payment, /checkou
 
 test("53) Tenant Owner Credentials Single Source of Truth, Client Portal Sync & Cross-Subdomain SSO Cookie/CORS", async () => {
   const { resolveTenantOwnerCredentials } = await importTs(path.join("routes", "tenantErpRoutes.ts"));
+  const { generateStrongTenantPassword } = await importTs(path.join("services", "tenantErpStoreService.ts"));
   const emptyPhoneCreds = resolveTenantOwnerCredentials({ id: "auto_house", slug: "auto-house", phone: "" }, "auto-house");
   assert.equal(emptyPhoneCreds.email, "owner@auto-house.t2.app");
-  assert.match(emptyPhoneCreds.pin, /^\d{6}$/, "Deterministic PIN must always be 6 digits even when phone is empty");
-  assert.equal(emptyPhoneCreds.password, `T2@${emptyPhoneCreds.pin}`);
-  assert.equal(emptyPhoneCreds.source, "deterministic");
+  assert.ok(emptyPhoneCreds.password.length >= 16 && emptyPhoneCreds.password.startsWith("T2!"), "HMAC fallback secret must be high-entropy non-phone string");
+  assert.equal(emptyPhoneCreds.source, "hmac_v2");
 
-  // Re-calling returns identical credentials (deterministic & idempotent)
-  const repeatCreds = resolveTenantOwnerCredentials({ id: "auto_house", slug: "auto-house" }, "auto-house");
-  assert.equal(repeatCreds.password, emptyPhoneCreds.password);
+  // Phone digits must NEVER derive a password
+  const phoneCreds = resolveTenantOwnerCredentials({ slug: "demo", phone: "01012345678", adminPin: "345678" }, "demo");
+  assert.notEqual(phoneCreds.password, "T2@345678");
+  assert.equal(phoneCreds.source, "hmac_v2");
 
-  // Explicit adminPin takes highest priority, then phone last-6
-  const pinCreds = resolveTenantOwnerCredentials({ slug: "demo", adminPin: "998877", phone: "01012345678" }, "demo");
-  assert.equal(pinCreds.password, "T2@998877");
-  assert.equal(pinCreds.source, "adminPin");
-
-  const phoneCreds = resolveTenantOwnerCredentials({ slug: "demo", phone: "01012345678" }, "demo");
-  assert.equal(phoneCreds.password, "T2@345678");
-  assert.equal(phoneCreds.source, "phone");
+  // Random strong password generator never repeats or derives from phones
+  const r1 = generateStrongTenantPassword();
+  const r2 = generateStrongTenantPassword();
+  assert.ok(r1.length >= 18 && r1 !== r2);
 
   const portalSrc = fs.readFileSync(path.join(process.cwd(), "routes", "clientPortalRoutes.ts"), "utf8");
   assert.ok(portalSrc.includes("resolveTenantOwnerCredentials"), "clientPortalRoutes must resolve ownerCredentials via resolveTenantOwnerCredentials");
@@ -2691,6 +2699,28 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
   const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
   const matrixPath = path.join(process.cwd(), "components", "CommandWallMatrix.tsx");
   assert.ok(fs.existsSync(matrixPath) && routesSrc.includes("/wall-matrix"), "Unified 2x2 /wall-matrix route and CommandWallMatrix component must exist");
+});
+
+test("Test 69: P0 Multi-Tenant Security — zero phone-derived/shared passwords, zero UI password exposure & zero merchant phone bleed", async () => {
+  const portalRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "clientPortalRoutes.ts"), "utf8");
+  const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  const portalUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  const hubUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
+  const onboardUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const erpRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "tenantErpRoutes.ts"), "utf8");
+  const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
+
+  assert.equal(portalRoutesSrc.includes("password: customRec ? null : creds.password"), false, "clientPortalRoutes must never return plaintext password");
+  assert.equal(hubRoutesSrc.includes("password: ownerCreds.password"), false, "brandHubRoutes must never return plaintext password");
+  assert.equal(portalUiSrc.includes("Pass:"), false, "ClientPortalView must not render any password");
+  assert.equal(hubUiSrc.includes("Pass:"), false, "JarvisBrandCommandHub must not render any password");
+  assert.equal(onboardUiSrc.includes("Pass:"), false, "VisitorIntelligenceOnboarding must not render any password");
+  assert.equal(serverSrc.includes("brandPhone.endsWith(cleanProvided)"), false, "verifyTenantPin must not accept merchant phone numbers as admin auth");
+  assert.equal(brainSrc.includes("targetBrand?.phone || \"01013372674\""), false, "CONFIRM_BRAND_CREATION must never bleed existing brand or merchant phone into new brands");
+  assert.equal(vaultSrc.includes("normalizedPhone.slice(-6)"), false, "New brand provisioning must never derive PIN/password from phone digits");
+  assert.ok(erpRoutesSrc.includes("/api/tenant-auth/admin-rotate-all"), "Bulk rotation endpoint must exist");
 });
 
 

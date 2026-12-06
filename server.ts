@@ -3095,15 +3095,21 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       savePersistentJson("tenant_records", "tenant_records.json", all);
   }
 
-  function verifyTenantPin(req: express.Request, brand: any): boolean {
+  async function verifyTenantPin(req: express.Request, brand: any): Promise<boolean> {
       const provided = String(req.headers["x-tenant-auth"] || "").trim();
       if (!provided) return false;
-      const cleanProvided = provided.replace(/\D+/g, "");
-      const brandPhone = String(brand?.phone || "").replace(/\D+/g, "");
-      if (brand?.adminPin && provided === String(brand.adminPin)) return true;
-      if (brandPhone && cleanProvided && (cleanProvided === brandPhone || brandPhone.endsWith(cleanProvided))) return true;
       const adminSecret = process.env.ADMIN_API_SECRET || process.env.ADMIN_SECRET_KEY;
       if (adminSecret && provided === String(adminSecret)) return true;
+      // Accept signed scoped tenant session tokens
+      try {
+          const { verifyTenantToken } = await import("./routes/tenantErpRoutes");
+          const decoded = verifyTenantToken(provided);
+          const targetSlug = String(brand?.slug || brand?.id || "").toLowerCase().replace(/[-_]+/g, "-");
+          const decodedSlug = String(decoded?.brandSlug || "").toLowerCase().replace(/[-_]+/g, "-");
+          if (decoded && decodedSlug && targetSlug && decodedSlug === targetSlug) return true;
+      } catch {}
+      // Reject short / phone-derived PINs; only allow high-entropy explicit pins
+      if (brand?.adminPin && String(brand.adminPin).length >= 12 && provided === String(brand.adminPin)) return true;
       return false;
   }
 
@@ -3185,13 +3191,13 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       }
   });
 
-  app.get("/api/app/:slug/admin-data", (req, res) => {
+  app.get("/api/app/:slug/admin-data", async (req, res) => {
       const slug = String(req.params.slug || "");
       const unified = getUnifiedGrowthBrands();
       const brand = unified.find(b => b.id === slug || b.slug === slug) || getClonedBrandByIdOrSlug(slug);
       if (!brand) return res.status(404).json({ ok: false, error: "Brand not found" });
-      if (!verifyTenantPin(req, brand)) {
-          return res.status(403).json({ ok: false, error: "بيانات الدخول غير صحيحة. أدخل رقم الهاتف المسجل للبراند أو كود PIN." });
+      if (!(await verifyTenantPin(req, brand))) {
+          return res.status(403).json({ ok: false, error: "غير مصرح: يرجى استخدام رمز الجلسة الموثق SSO أو مفتاح الصلاحية الصحيح." });
       }
       const all = readTenantRecords();
       const records = all[brand.id] || [];
@@ -3204,7 +3210,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       const unified = getUnifiedGrowthBrands();
       const brand = unified.find(b => b.id === slug || b.slug === slug) || getClonedBrandByIdOrSlug(slug);
       if (!brand) return res.status(404).json({ ok: false, error: "Brand not found" });
-      if (!verifyTenantPin(req, brand)) {
+      if (!(await verifyTenantPin(req, brand))) {
           return res.status(403).json({ ok: false, error: "Unauthorized" });
       }
       const { name, price, description } = req.body || {};

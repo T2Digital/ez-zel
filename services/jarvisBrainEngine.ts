@@ -1476,7 +1476,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         industry: opts.industry || (/عياد|تنظيف|صيان|حجز|خدم/i.test(trimmedMsg) ? "خدمات وحجوزات ذكية" : "متجر إلكتروني متكامل"),
         appTemplate: opts.appTemplate || (/عياد|تنظيف|صيان|حجز|خدم/i.test(trimmedMsg) ? "services_booking" : "products_erp"),
         isDropshipping: Boolean(opts.isDropshipping),
-        phone: opts.phone || targetBrand?.phone || "01013372674",
+        phone: String(opts.phone || "").trim(),
       },
     },
     executionResult: null,
@@ -1584,12 +1584,12 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
           const newKit = await generateBrandingAndSocialKit({
             brandName: requestedBrandQuery,
             category: "متجر إلكتروني ومنتجات ذكية",
-            phone: "01013372674",
+            phone: "",
             isNewBusiness: true,
           });
           newKit.brandId = cleanSlug;
           newKit.brandName = requestedBrandQuery;
-          const created = saveBrandedClientToVault(newKit, { phone: "01013372674" });
+          const created = saveBrandedClientToVault(newKit, { phone: "" });
           created.slug = cleanSlug;
           await syncBrandToAllEcosystems({
             id: created.id,
@@ -2454,7 +2454,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
           const industry = isDropshippingReq && !/عطر|ملابس|سيار/i.test(rawIndustry)
             ? "دروب شيبنج وإكسسوارات ذكية"
             : rawIndustry;
-          const phone = String(args.phone || "").trim() || "01013372674";
+          const phone = String(args.phone || "").trim();
           const currentBrands = getUnifiedGrowthBrands();
           const isRawSentence =
             !rawBrandInput ||

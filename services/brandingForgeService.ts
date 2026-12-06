@@ -137,7 +137,7 @@ export async function generateBrandingAndSocialKit(input: BrandingForgeInput): P
     const brandName = input.brandName?.trim() || 'براند جديد';
     const category = input.category || 'نشاط تجاري وخدمات';
     const targetAudience = input.targetAudience || 'العملاء المهتمين بالجودة والسرعة في مصر والشرق الأوسط';
-    const phone = input.phone || '01013372674';
+    const phone = input.phone?.trim() || '';
     const isNew = input.isNewBusiness !== false;
 
     const brandId = brandName
@@ -429,8 +429,8 @@ export function saveBrandedClientToVault(kit: BrandingKitResult, clientData: { p
         primaryColor: kit.colors.primary,
         accentColor: kit.colors.accent,
         logoUrl: kit.logoUrl || '',
-        phone: clientData.phone || '01013372674',
-        whatsapp: clientData.whatsapp || clientData.phone || '01013372674',
+        phone: clientData.phone || '',
+        whatsapp: clientData.whatsapp || clientData.phone || '',
         status: 'شغال',
         source: 'unified',
         subscriptionPlan: 'أسبوع التجربة المجانية (3 منشورات)',
