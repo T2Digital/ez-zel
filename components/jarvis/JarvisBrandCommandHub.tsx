@@ -159,6 +159,12 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   const [healthData, setHealthData] = useState<any>(null);
 
   // Editable Single-Source-of-Truth fields
+  const [logoImgFailed, setLogoImgFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoImgFailed(false);
+  }, [brandId, brandData?.logoUrl]);
+
   const [name, setName] = useState(initialBrand?.name || '');
   const [phone, setPhone] = useState(initialBrand?.phone || '');
   const [address, setAddress] = useState(initialBrand?.address || '');
@@ -584,10 +590,11 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 <span className="hidden sm:inline">الشبكة</span>
               </button>
             )}
-            {scopedBrandData?.logoUrl ? (
+            {scopedBrandData?.logoUrl && !logoImgFailed ? (
               <img
                 src={scopedBrandData.logoUrl}
                 alt={effectiveDisplayName}
+                onError={() => setLogoImgFailed(true)}
                 className="w-10 h-10 rounded-xl object-cover border border-cyan-400/40 shrink-0"
               />
             ) : (

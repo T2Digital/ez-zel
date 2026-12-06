@@ -20,10 +20,14 @@ import {
   ChevronUp,
   X,
   ShieldCheck,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { playShadowVoice } from '../../services/speechService';
 import { BrandChannelsConnectPanel } from '../jarvis/BrandChannelsConnectPanel';
 import { getAdminAuthHeaders } from '../../services/adminIdentity';
+import { shadowDB } from '../../services/dbService';
+import { useAppStore } from '../../services/store';
 
 export type BusinessPillarId = 'products_erp' | 'services_booking' | 'personal_brand';
 
@@ -48,7 +52,7 @@ export const SPECIALIZED_ENGINES: SpecializedEngineOption[] = [
     templateId: 'products_erp',
     title: 'متجر تجارة إلكترونية ERP/POS',
     subtitle: 'سلة تسوق، مخزون، فواتير، كاشير، تتبع طلبات',
-    defaultIndustry: 'عطور ومستحضرات تجميل',
+    defaultIndustry: 'تجارة إلكترونية ومتاجر',
     engineBadge: 'محرك متاجر متكامل',
     accentClass: 'from-cyan-500/20 to-blue-600/10 border-cyan-500/40 text-cyan-200',
     icon: ShoppingBag,
@@ -179,6 +183,7 @@ const ENGINE_BY_CATEGORY_ALIAS: Record<string, string> = {
 
 interface VisitorIntelligenceOnboardingProps {
   onComplete?: (brandData: any) => void;
+  onBrandProvisioned?: (brandData: any) => void;
   onSwitchToAdmin?: () => void;
   isMasterAdmin?: boolean;
   initialBusinessName?: string;
@@ -192,6 +197,7 @@ interface VisitorIntelligenceOnboardingProps {
 
 export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardingProps> = ({
   onComplete,
+  onBrandProvisioned,
   isMasterAdmin = false,
   initialBusinessName = '',
   initialIndustry = '',
@@ -201,6 +207,9 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   onClose,
   initialTemplateId = '',
 }) => {
+  const storeUser = useAppStore((s) => s.user);
+  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
+  const [copiedStoreUrl, setCopiedStoreUrl] = useState(false);
   const initialEngineKey = ENGINE_BY_CATEGORY_ALIAS[String(initialTemplateId || '').trim().toLowerCase()] || 'products_erp';
   const initialEngine = SPECIALIZED_ENGINES.find((e) => e.id === initialEngineKey) || SPECIALIZED_ENGINES[0];
 
@@ -521,15 +530,17 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           throw new Error(data?.error || 'تعذر تفعيل اشتراك العميل الآن');
         }
       } else {
+        const currentUser = useAppStore.getState().user;
+        const authHdrs = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch('/api/jarvis/execute-action', {
           method: 'POST',
           signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHdrs,
           body: JSON.stringify({
             actionType: 'PROVISION_VISITOR_TRIAL',
             data: {
               businessName: targetName,
-              clientName: clientName.trim() || undefined,
+              clientName: clientName.trim() || currentUser?.name || undefined,
               industry: targetIndustry,
               businessModel: businessPillar,
               templateId: selectedEngine.templateId,
@@ -540,6 +551,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
               slogan: selectedSlogan || undefined,
               logoUrl: suggestedLogoUrl || undefined,
               appMode: effectiveAppMode,
+              ownerEmail: currentUser?.email || undefined,
+              ownerUid: currentUser?.uid || undefined,
               hasExistingBusiness: Boolean(hasExistingBusiness),
               existingAssets: hasExistingBusiness
                 ? { hasLogo: hasExistingLogo, hasWebsite: hasExistingWebsite }
@@ -554,30 +567,55 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         }
       }
 
-      const resolvedBrand = data.brand || data.tenant;
-      const fallbackUrl = `${window.location.origin}/app/${resolvedBrand?.slug || resolvedBrand?.id || 'app'}`;
-      const liveAppUrl = data.flagshipUrl || data.appUrl || data.liveUrl || fallbackUrl;
+      const rawBrand = data.brand || data.tenant;
+      const fallbackUrl = `${window.location.origin}/app/${encodeURIComponent(rawBrand?.slug || rawBrand?.id || 'app')}`;
+      const candidateLiveUrl = String(data.flagshipUrl || data.storeUrl || data.appUrl || data.liveUrl || '').trim();
+      let liveAppUrl = candidateLiveUrl || fallbackUrl;
+      try {
+        const parsedU = new URL(liveAppUrl, window.location.origin);
+        if ((parsedU.pathname === '/' || parsedU.pathname === '') && !parsedU.search && (rawBrand?.slug || rawBrand?.id)) {
+          liveAppUrl = fallbackUrl;
+        }
+      } catch {
+        if (!/^https?:\/\//i.test(liveAppUrl) && !liveAppUrl.startsWith('/app/')) {
+          liveAppUrl = fallbackUrl;
+        }
+      }
+
+      const activeEmail = useAppStore.getState().user?.email;
+      let extractedPortalToken = String(data.portalToken || '').trim();
+      if (!extractedPortalToken && data.clientPortalUrl) {
+        try {
+          extractedPortalToken = new URL(data.clientPortalUrl, window.location.origin).searchParams.get('token') || '';
+        } catch {}
+      }
+      const slugKey = String(rawBrand?.slug || rawBrand?.id || '').trim();
+      if (extractedPortalToken && slugKey) {
+        setPortalToken(extractedPortalToken);
+        try { sessionStorage.setItem(`t2_portal_token_${slugKey}`, extractedPortalToken); } catch {}
+      }
+
+      const resolvedBrand = {
+        ...rawBrand,
+        ...(activeEmail && !rawBrand?.ownerEmail ? { ownerEmail: String(activeEmail).toLowerCase() } : {}),
+        ...(extractedPortalToken ? { portalToken: extractedPortalToken } : {}),
+        appUrl: liveAppUrl,
+        storeUrl: liveAppUrl,
+      };
+      try {
+        if (!isMasterAdmin) {
+          localStorage.setItem('t2_active_trial_brand', JSON.stringify(resolvedBrand));
+        }
+      } catch {}
+
       setGeneratedBrand(resolvedBrand);
       setGeneratedAppUrl(liveAppUrl);
       if (data.optionalFlagshipUrl) setOptionalFlagshipUrl(data.optionalFlagshipUrl);
-      if (data.clientPortalUrl) {
-        setClientPortalUrl(data.clientPortalUrl);
-        try {
-          const parsedTok = data.portalToken || new URL(data.clientPortalUrl, window.location.origin).searchParams.get('token') || '';
-          if (parsedTok) {
-            setPortalToken(parsedTok);
-            const slugKey = String(resolvedBrand?.slug || resolvedBrand?.id || '').trim();
-            if (slugKey) sessionStorage.setItem(`t2_portal_token_${slugKey}`, parsedTok);
-          }
-        } catch {}
-      } else if (data.portalToken) {
-        setPortalToken(data.portalToken);
-        try {
-          const slugKey = String(resolvedBrand?.slug || resolvedBrand?.id || '').trim();
-          if (slugKey) sessionStorage.setItem(`t2_portal_token_${slugKey}`, data.portalToken);
-        } catch {}
-      }
+      if (data.clientPortalUrl) setClientPortalUrl(data.clientPortalUrl);
       if (data.ssoStoreAdminUrl) setSsoStoreAdminUrl(data.ssoStoreAdminUrl);
+
+      // Immediately bind newly created brand to active account state without waiting for final close click
+      onBrandProvisioned?.(resolvedBrand);
 
       setStep(3);
       playShadowVoice(
@@ -615,8 +653,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           <div>
             <h3 className="text-xs md:text-sm font-black text-white flex items-center gap-1.5 flex-wrap">
               مصنع بناء وتوليد التطبيقات الذكي
-              <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono">
-                REAL ENGINES
+              <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
+                محركات تشغيل حية
               </span>
             </h3>
             <p className="text-[10px] text-white/55">
@@ -681,6 +719,42 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
           </div>
         ))}
       </div>
+
+      {/* Google Account Binding Bar (Ensures brand saves cleanly to user's Google account) */}
+      {!isMasterAdmin && step !== 3 && (
+        storeUser?.email ? (
+          <div className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-emerald-200 font-bold truncate">
+              ✅ مرتبط بحسابك الآمن: <span className="font-mono" dir="ltr">{storeUser.email}</span>
+            </span>
+          </div>
+        ) : (
+          <div className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-400/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-cyan-100 font-bold">
+              🔐 سجّل بحساب Google لربط براندك بحسابك واسترجاعه تلقائياً من أي جهاز
+            </span>
+            <button
+              type="button"
+              disabled={isGoogleSigningIn}
+              onClick={async () => {
+                setIsGoogleSigningIn(true);
+                setProvisionError('');
+                try {
+                  const u = await shadowDB.loginWithGoogle();
+                  if (u?.email) useAppStore.setState({ user: u });
+                } catch (err: any) {
+                  setProvisionError(err?.message || 'تعذر تسجيل الدخول بجوجل — يمكنك المتابعة أو فتح /auth');
+                } finally {
+                  setIsGoogleSigningIn(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white text-slate-950 font-black text-[10.5px] cursor-pointer hover:bg-cyan-50 transition shrink-0"
+            >
+              {isGoogleSigningIn ? 'جاري الدخول...' : 'تسجيل الدخول بـ Google'}
+            </button>
+          </div>
+        )
+      )}
 
       {/* STAGE 1: HAS BUSINESS OR ZERO-TO-ONE (Inline Visitor Entry) */}
       {step === 1 && (
@@ -1113,23 +1187,46 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
       )}
 
       {/* STAGE 3: UNIFIED GOLDEN DELIVERY ROOM (SPECIALIZED LIVE APP + SSO + GOLDEN CREDENTIALS + OAUTH) */}
-      {step === 3 && (
+      {step === 3 && (() => {
+        const primaryStoreUrl = generatedAppUrl || (generatedBrand?.slug ? `${window.location.origin}/app/${generatedBrand.slug}` : '#');
+        return (
         <div className="space-y-3 py-1 animate-in zoom-in-95 max-h-[68vh] overflow-y-auto pr-0.5">
           <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <CheckCircle className="w-6 h-6 text-emerald-400 shrink-0" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h4 className="text-xs font-black text-white truncate">
                   تم تجهيز تطبيقك المتخصص: {generatedBrand?.name || brandName}
                 </h4>
-                <p className="text-[10px] text-emerald-300 font-mono truncate" dir="ltr">
-                  {generatedAppUrl}
-                </p>
+                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap" dir="ltr">
+                  <a
+                    href={primaryStoreUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10.5px] text-emerald-300 hover:text-emerald-200 underline font-mono break-all"
+                  >
+                    {primaryStoreUrl}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        navigator.clipboard.writeText(primaryStoreUrl);
+                        setCopiedStoreUrl(true);
+                        setTimeout(() => setCopiedStoreUrl(false), 1800);
+                      } catch {}
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[9.5px] text-white font-sans cursor-pointer shrink-0 flex items-center gap-1"
+                  >
+                    {copiedStoreUrl ? <Check className="w-2.5 h-2.5 text-emerald-300" /> : <Copy className="w-2.5 h-2.5" />}
+                    <span>{copiedStoreUrl ? 'تم النسخ' : 'نسخ'}</span>
+                  </button>
+                </div>
               </div>
             </div>
             <div className="flex flex-col gap-1.5 shrink-0">
               <a
-                href={generatedAppUrl || (generatedBrand?.slug ? `/app/${generatedBrand.slug}` : '#')}
+                href={primaryStoreUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center justify-center gap-1 shadow-md"
@@ -1190,7 +1287,8 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             دخول غرفة عمليات البراند الآن ➔
           </button>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

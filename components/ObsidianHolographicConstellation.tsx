@@ -386,11 +386,11 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       } catch {}
     });
 
-    // Core Sovereign Architecture Pillars in Inner Ring spaced cleanly away from JARVIS CORE
+    // Core Sovereign Architecture Pillars in Inner Ring spaced cleanly away from Core
     const coreSystemPlanets = [
-      { id: 'pillar_studio', label: 'T2 Studio', sub: 'التسويق والمحتوى', angleOffset: 0, r: 205, color: '#a855f7', glow: 'rgba(168,85,247,0.65)', signalType: 'SYNC' as const },
-      { id: 'pillar_agent', label: 'T2 Sales', sub: 'المبيعات والواتساب', angleOffset: (Math.PI * 2) / 3, r: 205, color: '#10b981', glow: 'rgba(16,185,129,0.65)', signalType: 'RX' as const },
-      { id: 'pillar_factory', label: 'T2 Tech', sub: 'التقنية والتطبيقات', angleOffset: (Math.PI * 4) / 3, r: 205, color: '#00f0ff', glow: 'rgba(0,240,255,0.65)', signalType: 'TX' as const },
+      { id: 'pillar_studio', label: 'استوديو المحتوى', sub: 'التسويق والنشر', angleOffset: 0, r: 205, color: '#a855f7', glow: 'rgba(168,85,247,0.65)', signalType: 'SYNC' as const },
+      { id: 'pillar_agent', label: 'وكيل المبيعات', sub: 'المبيعات والواتساب', angleOffset: (Math.PI * 2) / 3, r: 205, color: '#10b981', glow: 'rgba(16,185,129,0.65)', signalType: 'RX' as const },
+      { id: 'pillar_factory', label: 'مصنع التطبيقات', sub: 'التقنية والتطوير', angleOffset: (Math.PI * 4) / 3, r: 205, color: '#00f0ff', glow: 'rgba(0,240,255,0.65)', signalType: 'TX' as const },
     ];
 
     const getBrandPillarIndices = (
@@ -534,10 +534,10 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         ctx.arc(centerProj.px, centerProj.py, 52 * centerProj.scale, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.font = 'bold 9px monospace';
+        ctx.font = 'bold 9px Cairo, sans-serif';
         ctx.fillStyle = '#00f0ff';
         ctx.textAlign = 'center';
-        ctx.fillText('JARVIS CORE', centerProj.px, centerProj.py + 4);
+        ctx.fillText('نواة جارفس', centerProj.px, centerProj.py + 4);
       }
       ctx.restore();
 
@@ -932,10 +932,10 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
           <span className="text-[11px] sm:text-xs font-black text-cyan-300 flex items-center gap-1 font-['Cairo'] truncate">
             <Orbit className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="sm:hidden">الشبكة الهولوغرامية 360°</span>
-            <span className="hidden sm:inline">الشبكة العصبية الهولوغرامية ثلاثية الأبعاد (2026 3D Constellation)</span>
+            <span className="hidden sm:inline">الشبكة العصبية الهولوغرامية ثلاثية الأبعاد</span>
           </span>
-          <span className="text-[10px] font-mono text-cyan-400/90 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/20 whitespace-nowrap shrink-0">
-            {filteredBrands.length} NODES
+          <span className="text-[10px] font-bold text-cyan-400/90 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/20 whitespace-nowrap shrink-0">
+            {filteredBrands.length} براند
           </span>
         </div>
 
@@ -952,19 +952,19 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
             onClick={() => setActiveFilter('studio')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'studio' ? 'bg-fuchsia-500 text-white font-black' : 'text-white/60 hover:text-white'}`}
           >
-            T2 Studio
+            استوديو المحتوى
           </button>
           <button
             onClick={() => setActiveFilter('agent')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'agent' ? 'bg-emerald-500 text-black font-black' : 'text-white/60 hover:text-white'}`}
           >
-            T2 Sales
+            وكيل المبيعات
           </button>
           <button
             onClick={() => setActiveFilter('factory')}
             className={`px-2 py-0.5 rounded-lg transition ${activeFilter === 'factory' ? 'bg-cyan-400 text-black font-black' : 'text-white/60 hover:text-white'}`}
           >
-            T2 Tech
+            مصنع التطبيقات
           </button>
           <button
             onClick={() => setActiveFilter('medical')}

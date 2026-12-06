@@ -40,13 +40,14 @@ function getBrandCatalog(brand: any, template: TenantAppTemplate) {
 export function renderTenantAppHtml(brand: any): string {
   const template = resolveBrandTemplate(brand);
   const catalog = getBrandCatalog(brand, template);
-  const cleanPhone = String(brand?.phone || '01013373634').replace(/[^0-9]/g, '');
+  const cleanPhone = String(brand?.phone || '').replace(/[^0-9]/g, '');
   const waNumber = cleanPhone.startsWith('0') ? `2${cleanPhone}` : cleanPhone;
   const primary = brand?.primaryColor || (template === 'products_erp' ? '#06b6d4' : '#10b981');
   const slug = encodeURIComponent(brand?.slug || brand?.id || 'app');
+  const monogramFallback = `<div style="width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,${primary},#3b82f6);display:${brand?.logoUrl ? 'none' : 'flex'};align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#020617;margin:0 auto 10px;">${escapeHtml((brand?.name || 'T2').slice(0, 2))}</div>`;
   const logoHtml = brand?.logoUrl
-    ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" style="width:68px;height:68px;border-radius:18px;object-fit:cover;border:2px solid ${primary};margin:0 auto 10px;display:block;background:#0f172a;" />`
-    : `<div style="width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,${primary},#3b82f6);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#020617;margin:0 auto 10px;">${escapeHtml((brand?.name || 'T2').slice(0, 2))}</div>`;
+    ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';" style="width:68px;height:68px;border-radius:18px;object-fit:cover;border:2px solid ${primary};margin:0 auto 10px;display:block;background:#0f172a;" />${monogramFallback}`
+    : monogramFallback;
 
   const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
   const canonicalUrl = brand?.appUrl || brand?.vercelUrl || brand?.liveUrl || `${publicBase}/app/${slug}`;

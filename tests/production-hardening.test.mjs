@@ -1556,7 +1556,7 @@ test("42) Final touches: Jarvis Home route on /, 4-persona greetings, Tito Digit
     modalSrc.includes("autoGreetedKeyRef") &&
       modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
       modalSrc.includes("أهلاً بيك في منظومة T2OS من تيتو ديجيتال!") &&
-      modalSrc.includes("أهلاً يا ${activeBrandName}، تحب نعمل إيه؟"),
+      modalSrc.includes("أهلاً بيك في ${activeBrandName}، تحب نعمل إيه النهاردة؟"),
     "JarvisBattleStationModal must deliver T2OS system intro for visitors and concise greeting for registered/trial brands"
   );
 
@@ -2114,7 +2114,7 @@ test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), S
       modalSrc.includes("openRealAgentUnderCore") &&
       modalSrc.includes("EXECUTIVE_KPI_STRIP") &&
       modalSrc.includes("تيتو ستوديو الحقيقي") &&
-      modalSrc.includes("تيتو أجنت الحقيقي"),
+      modalSrc.includes("🤖 تيتو أجنت"),
     "JarvisBattleStationModal must render live 4-KPI strip and real Studio/Agent Under-Core embeds"
   );
   assert.equal(modalSrc.includes("180 - 240 عميل"), false, "JarvisBattleStationModal ad_launcher must remove fake simulated numbers");
@@ -2675,15 +2675,15 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
 
   const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
   assert.ok(
-    constellSrc.includes("T2 Tech") && constellSrc.includes("T2 Sales") && constellSrc.includes("logoUrl"),
-    "ObsidianHolographicConstellation must use T2 Tech / T2 Sales / T2 Studio pillars and support logoUrl"
+    constellSrc.includes("مصنع التطبيقات") && constellSrc.includes("وكيل المبيعات") && constellSrc.includes("logoUrl"),
+    "ObsidianHolographicConstellation must use Arabic pillar labels (مصنع التطبيقات / وكيل المبيعات / استوديو المحتوى) and support logoUrl"
   );
 
   const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
   assert.ok(
     modalSrc.includes("ADMIN OBSIDIAN LIVING CORE HERO") &&
       modalSrc.includes("/api/cloner/brands?includeAll=1") &&
-      modalSrc.includes("استرجاع براندي") &&
+      modalSrc.includes("/api/client/my-brands") &&
       eyeSrc.includes("brand_overview") &&
       !hudSrc.includes("Gemini:") &&
       !hudSrc.includes("مفتاح Gemini") &&
@@ -2798,6 +2798,41 @@ test("Test 71: Public portal redaction, cleanAmbient auth canvas, zero wherethei
     assert.equal(src.includes("01013373634"), false, `${rel} must not contain 01013373634`);
     assert.equal(src.includes("01013372674"), false, `${rel} must not contain 01013372674`);
   }
+});
+
+test("Test 72: Google-bound trials (zero recovery button), live section triggers, anti-hang Jarvis, clean catalog/logo & consistent pricing/Arabic UI", () => {
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes('app.get("/api/client/my-brands"') && serverSrc.includes("Promise.race("),
+    "server.ts must expose Firebase-authenticated /api/client/my-brands and timeout-guard jarvis-conversation"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.equal(modalSrc.includes("استرجاع براندي"), false, "JarvisBattleStationModal must remove manual brand recovery button");
+  assert.equal(modalSrc.includes("isRecoverModalOpen"), false, "JarvisBattleStationModal must remove manual recovery form");
+  assert.equal(modalSrc.includes("'براندك'"), false, "JarvisBattleStationModal greeting must never address the user as 'يا براندك'");
+  assert.ok(
+    modalSrc.includes("handleStartTrialClick") &&
+      modalSrc.includes("onCancelThinking") &&
+      modalSrc.includes("bindProvisionedBrandState"),
+    "JarvisBattleStationModal must bind Google login on trial start, immediately bind provisioned brands, and allow cancelling thinking state"
+  );
+
+  const onboardSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
+  assert.equal(onboardSrc.includes("عطور ومستحضرات تجميل"), false, "products_erp engine must not default unspecified niches to perfumes");
+  assert.ok(onboardSrc.includes("onBrandProvisioned?.(resolvedBrand)") && onboardSrc.includes("primaryStoreUrl"));
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  const paymentSrc = fs.readFileSync(path.join(process.cwd(), "components", "Payment.tsx"), "utf8");
+  assert.ok(pricingSrc.includes("adsEgpNum") && pricingSrc.includes("platformEgpNum"));
+  assert.ok(paymentSrc.includes("adsAllocation") && paymentSrc.includes("dynamicAdsNote"));
+
+  const constSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
+  assert.ok(constSrc.includes("نواة جارفس") && !constSrc.includes("'JARVIS CORE'"), "ObsidianHolographicConstellation core label must be Arabic");
+
+  const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
+  assert.equal(rendererSrc.includes("01013373634"), false, "tenantAppRenderer must not contain personal phone fallback");
+  assert.ok(rendererSrc.includes("onerror="), "tenantAppRenderer logo image must gracefully fall back to monogram on error");
 });
 
 

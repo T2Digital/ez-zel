@@ -243,7 +243,15 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             const isSelected = selectedTier === tier.key;
             const displayEgp = billingCycle === 'yearly' ? tier.monthlyEgp * 10 : tier.monthlyEgp;
             const displayUsd = billingCycle === 'yearly' ? tier.monthlyUsd * 10 : tier.monthlyUsd;
-            const adsTotal = billingCycle === 'yearly' ? `${(tier.monthlyEgp * 5).toLocaleString()} ج.م` : tier.adsMonthly;
+            const adsEgpNum = tier.key === 'starter_1750' ? 0 : Math.round(displayEgp / 2);
+            const platformEgpNum = displayEgp - adsEgpNum;
+            const adsTotal = adsEgpNum > 0 ? `${adsEgpNum.toLocaleString()} ج.م` : '0 ج.م';
+            const computedFeatures = [
+              tier.key === 'starter_1750'
+                ? '100% للمنصة — بدون إلزام بميزانية إعلانات'
+                : `${platformEgpNum.toLocaleString()} ج.م منصة + ${adsEgpNum.toLocaleString()} ج.م محفظة إعلانات (50%)${billingCycle === 'yearly' ? ' سنوياً' : ''}`,
+              ...tier.features.slice(1),
+            ];
             return (
               <div
                 key={tier.key}
@@ -274,7 +282,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
                   </div>
 
                   <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-white/85">
-                    {tier.features.map((feat, i) => (
+                    {computedFeatures.map((feat, i) => (
                       <li key={i} className="flex items-start gap-2">
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                         <span>{feat}</span>

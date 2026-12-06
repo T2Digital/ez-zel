@@ -109,6 +109,7 @@ export interface JarvisMasterVoiceDockProps {
   handleToggleListening: () => void;
   handlePlayPersonaGreeting: (persona: string) => void;
   setIsPlayingVoice: React.Dispatch<React.SetStateAction<boolean>>;
+  onCancelThinking?: () => void;
 }
 
 export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
@@ -129,6 +130,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
   audioLevel,
   persona,
   handleToggleListening,
+  onCancelThinking,
 }) => {
   const effectivePhase: JarvisVoicePhase =
     voicePhase || (isThinking ? 'thinking' : isPlayingVoice ? 'speaking' : isListening ? 'listening' : 'idle');
@@ -255,6 +257,16 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {effectivePhase === 'thinking' && onCancelThinking && (
+              <button
+                type="button"
+                onClick={onCancelThinking}
+                className="px-2.5 py-1 rounded-lg text-[10px] font-black border bg-amber-500/20 hover:bg-rose-500/30 border-amber-400/50 hover:border-rose-400/50 text-amber-100 hover:text-rose-100 flex items-center gap-1 cursor-pointer transition"
+              >
+                <X className="w-2.5 h-2.5" />
+                <span>إلغاء</span>
+              </button>
+            )}
             {(effectivePhase === 'listening' || effectivePhase === 'standby_wake' || effectivePhase === 'speaking') && (
               <button
                 type="button"

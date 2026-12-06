@@ -310,7 +310,10 @@ export async function generateIndustryCatalogWithAI(input: {
 }): Promise<HydratedCatalogItem[]> {
   const { ai, brandName, industry, appTemplate } = input;
   const fallbackList = buildFallbackCatalog(industry, brandName);
-  if (!ai) {
+  const cleanInd = String(industry || '').trim();
+  const isGenericIndustry = !cleanInd || /^(تجارة وخدمات|خدمات وتجارة|نشاط تجاري|متجر إلكتروني|عام)$/i.test(cleanInd);
+  const hasExplicitDomain = Boolean(resolveDomainFallbackGroup(cleanInd, brandName));
+  if (!ai || (isGenericIndustry && !hasExplicitDomain)) {
     return fallbackList;
   }
 
@@ -318,10 +321,10 @@ export async function generateIndustryCatalogWithAI(input: {
     appTemplate === 'products_erp' || appTemplate === 'restaurant' || appTemplate === 'cafe'
       ? 'منتجات فعلية للبيع'
       : 'خدمات وحجوزات';
-  const prompt = `أنشئ 6 ${kindLabel} واقعية ومقنعة للسوق المصري لبراند اسمه "${brandName}" في مجال "${industry}".
-راجع الإملاء العربي بدقة 100% دون أي أخطاء إملائية (مثلاً: "مسك الطهارة" وليس "مسك الطارة"، "عطر" وليس "عتر").
+  const prompt = `أنشئ 6 ${kindLabel} واقعية ومناسبة لاسم البراند "${brandName}" ومجاله "${cleanInd}" فقط بدون خلط أي مجال آخر.
+تأكد من سلامة الإملاء العربي 100% ومطابقة المنتجات/الخدمات تماماً للمجال المحدد فقط.
 أرجع النتيجة كـ JSON Array فقط بدون أي نص إضافي، بحيث يحتوي كل عنصر على:
-{ "name": "اسم قصير وواضح بالعربية خالٍ من الأخطاء الإملائية", "numericPrice": رقم_بالجنيه_المصري, "category": "تصنيف قصير", "description": "وصف بيعي من جملة واحدة" }`;
+{ "name": "اسم قصير وواضح بالعربية", "numericPrice": رقم_بالجنيه_المصري, "category": "تصنيف قصير من نفس المجال", "description": "وصف بيعي من جملة واحدة" }`;
 
   try {
     const resp = await Promise.race([

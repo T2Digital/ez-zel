@@ -129,8 +129,12 @@ async function generateLogoImageAsset(ai: GoogleGenAI | null, brandId: string, l
         }
     }
 
-    const seed = Math.abs(brandId.split('').reduce((a, c) => ((a << 5) - a) + c.charCodeAt(0), 0)) % 99999;
-    return `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=1024&height=1024&nologo=true&model=flux&seed=${seed}`;
+    const cleanInitial = (brandId.replace(/[_-]+/g, ' ').trim().charAt(0) || 'T').toUpperCase();
+    const palette = ['#06b6d4', '#3b82f6', '#8b5cf6', '#10b981', '#f59e0b'];
+    const hash = Math.abs(brandId.split('').reduce((a, c) => ((a << 5) - a) + c.charCodeAt(0), 0));
+    const accent = palette[hash % palette.length];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${accent}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="url(#g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Cairo,sans-serif" font-weight="900" font-size="112" fill="#ffffff">${cleanInitial}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 export async function generateBrandingAndSocialKit(input: BrandingForgeInput): Promise<BrandingKitResult> {

@@ -8,6 +8,7 @@ interface ClientOnboardingModalProps {
   initialCategory?: string;
   isMasterAdmin?: boolean;
   onSuccess?: (tenant: any) => void;
+  onBrandProvisioned?: (tenant: any) => void;
 }
 
 export const UNIFIED_PLAN_TIERS = [
@@ -28,6 +29,7 @@ export const ClientOnboardingModal: React.FC<ClientOnboardingModalProps> = ({
   initialCategory = 'products_erp',
   isMasterAdmin = false,
   onSuccess,
+  onBrandProvisioned,
 }) => {
   if (!isOpen) return null;
 
@@ -43,6 +45,7 @@ export const ClientOnboardingModal: React.FC<ClientOnboardingModalProps> = ({
           initialBusinessName={initialBusinessName}
           initialTemplateId={initialCategory}
           onClose={onClose}
+          onBrandProvisioned={onBrandProvisioned}
           onComplete={(createdBrand) => {
             onSuccess?.(createdBrand);
             onClose();

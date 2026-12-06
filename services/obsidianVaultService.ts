@@ -1555,8 +1555,10 @@ export async function executeRealJarvisEcosystemAction(input: {
 
         case 'PROVISION_VISITOR_TRIAL': {
             const name = data.businessName || data.name || 'براند جديد';
-            const industry = data.industry || data.category || 'خدمات وتجارة';
-            const phone = data.phone || '01013373634';
+            const industry = data.industry || data.category || 'تجارة وخدمات';
+            const phone = String(data.phone || '').trim();
+            const ownerEmail = String(data.ownerEmail || data.clientEmail || '').trim().toLowerCase();
+            const ownerUid = String(data.ownerUid || '').trim();
             const slogan = data.slogan || '';
             const logoUrl = data.logoUrl || '';
             const requestedTemplate = data.appTemplate || (data as any).templateId;
@@ -1740,6 +1742,8 @@ export async function executeRealJarvisEcosystemAction(input: {
                 productsCatalog: finalCatalog,
                 appTemplate: resolvedTemplate,
                 appMode,
+                ...(ownerEmail ? { ownerEmail, clientEmail: ownerEmail } : {}),
+                ...(ownerUid ? { ownerUid } : {}),
                 hasExistingBusiness,
                 onboardingMode: hasExistingBusiness ? 'connect_existing' : 'create_new',
                 existingAssets,
@@ -1771,6 +1775,8 @@ export async function executeRealJarvisEcosystemAction(input: {
                     titoStudioClinicId: cloned.id,
                     agentBrandId: storeSlug,
                     appUrl: generatedFlagshipUrl,
+                    ...(ownerEmail ? { ownerEmail } : {}),
+                    ...(ownerUid ? { ownerUid } : {}),
                     lifecycleStage: 'trial',
                     accountOrigin: 'public_signup',
                     subscriptionStatus: 'trial',
@@ -1863,6 +1869,8 @@ export async function executeRealJarvisEcosystemAction(input: {
                 affiliateEarningsEgp: 0,
                 joinedAt: new Date().toISOString().split('T')[0],
                 phone,
+                ...(ownerEmail ? { email: ownerEmail, ownerEmail } : {}),
+                ...(ownerUid ? { ownerUid } : {}),
                 linkedBrandId: cloned.id,
                 trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
             };

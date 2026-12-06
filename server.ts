@@ -640,6 +640,68 @@ async function startServer() {
       });
   });
 
+  async function verifyClientFirebaseToken(req: express.Request): Promise<{ ok: boolean; email?: string; uid?: string }> {
+      try {
+          const authHeader = String(req.headers.authorization || "");
+          const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+          const fbKey = getPrimaryFirebaseApiKey();
+          if (!token || !fbKey) return { ok: false };
+          const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${fbKey}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ idToken: token }),
+              signal: AbortSignal.timeout(5000),
+          });
+          if (!resp.ok) return { ok: false };
+          const data: any = await resp.json().catch(() => null);
+          const u = data?.users?.[0];
+          const email = String(u?.email || "").trim().toLowerCase();
+          const uid = String(u?.localId || "").trim();
+          if (!email) return { ok: false };
+          return { ok: true, email, uid };
+      } catch {
+          return { ok: false };
+      }
+  }
+
+  app.get("/api/client/my-brands", async (req, res) => {
+      try {
+          const fbUser = await verifyClientFirebaseToken(req);
+          if (!fbUser.ok || !fbUser.email) {
+              return res.status(401).json({ ok: false, error: "يرجى تسجيل الدخول بحساب Google أولاً" });
+          }
+          const verifiedEmail = fbUser.email;
+          const verifiedUid = fbUser.uid || "";
+          const { signClientPortalToken } = await import("./routes/tenantErpRoutes");
+          const clientRecords = getEzZelPersonalClients().filter((c: any) => {
+              const cMail = String(c?.email || c?.ownerEmail || "").trim().toLowerCase();
+              const cUid = String(c?.ownerUid || "").trim();
+              return (cMail && cMail === verifiedEmail) || (verifiedUid && cUid === verifiedUid);
+          });
+          const linkedIds = new Set(clientRecords.map((c: any) => String(c.linkedBrandId || "")).filter(Boolean));
+          const matched = getUnifiedGrowthBrands().filter((b: any) => {
+              const bMail = String(b?.ownerEmail || b?.clientEmail || b?.email || "").trim().toLowerCase();
+              const bUid = String(b?.ownerUid || "").trim();
+              return (
+                  (bMail && bMail === verifiedEmail) ||
+                  (verifiedUid && bUid === verifiedUid) ||
+                  linkedIds.has(String(b.id || "")) ||
+                  linkedIds.has(String(b.slug || ""))
+              );
+          });
+          const brands = matched.map((b: any) => {
+              const slugKey = String(b.slug || b.id);
+              return {
+                  ...b,
+                  portalToken: signClientPortalToken(slugKey),
+              };
+          });
+          return res.json({ ok: true, count: brands.length, email: verifiedEmail, brands, primaryBrand: brands[0] || null });
+      } catch (err: any) {
+          return res.status(500).json({ ok: false, error: err?.message || "Failed to load user brands" });
+      }
+  });
+
   app.post("/api/client/recover-workspace", (req, res) => {
       try {
           const email = String(req.body?.email || "").trim().toLowerCase();
@@ -1123,7 +1185,21 @@ async function startServer() {
                   });
               }
           }
-          const result = await executeRealJarvisEcosystemAction(req.body || {});
+          let actionBody: any = req.body || {};
+          if (actionType === 'PROVISION_VISITOR_TRIAL') {
+              const fbUser = await verifyClientFirebaseToken(req);
+              if (fbUser.ok && fbUser.email) {
+                  actionBody = {
+                      ...actionBody,
+                      data: {
+                          ...(actionBody.data || {}),
+                          ownerEmail: fbUser.email,
+                          ownerUid: fbUser.uid || actionBody?.data?.ownerUid || '',
+                      }
+                  };
+              }
+          }
+          const result = await executeRealJarvisEcosystemAction(actionBody);
           cachedObsidianGraph = null;
           res.json(result);
       } catch (err: any) {
@@ -5025,17 +5101,25 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           }
 
           const shouldSkipTts = includeAudio === true || skipTts === false ? false : true;
-          const result = await runJarvisBrainConversation({
-              message,
-              history,
-              persona: effectivePersona,
-              selectedBrandId,
-              recentChatSummary,
-              skipTts: shouldSkipTts,
-              ai: getServerAI(),
-              stats: getRealEcosystemStats(),
-              synthesizeSpeech: synthesizeSovereignSpeech
-          });
+          const fallbackReply = effectivePersona === 'tito'
+              ? 'أمرك يا ماستر تيتو! تم استلام توجيهك بنجاح، جاري مزامنة الأنظمة وتجهيز النتائج الآن.'
+              : 'أهلاً بحضرتك! تم استلام رسالتك بنجاح، يمكنك إرسال تفاصيل طلبك أو استخدام أزرار التحكم بالأعلى للتنفيذ الفوري.';
+          const result = await Promise.race([
+              runJarvisBrainConversation({
+                  message,
+                  history,
+                  persona: effectivePersona,
+                  selectedBrandId,
+                  recentChatSummary,
+                  skipTts: shouldSkipTts,
+                  ai: getServerAI(),
+                  stats: getRealEcosystemStats(),
+                  synthesizeSpeech: synthesizeSovereignSpeech
+              }),
+              new Promise<any>((resolve) =>
+                  setTimeout(() => resolve({ success: true, timedOut: true, replyText: fallbackReply }), 22000)
+              )
+          ]);
 
           res.json({ ...result, effectivePersona });
       } catch (e: any) {

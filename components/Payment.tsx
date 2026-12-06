@@ -143,7 +143,15 @@ const Payment: React.FC<Props> = ({
   const basePrice = currentCycle === 'yearly' ? planSpec.yearly : planSpec.monthly;
   const finalPrice = Math.max(0, basePrice - discount);
   const priceEGP = finalPrice.toLocaleString();
-  const planName = `${planSpec.name} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'})`;
+  const adsAllocation = activePlanKey === 'starter_1750' ? 0 : Math.round(basePrice / 2);
+  const platformAllocation = basePrice - adsAllocation;
+  const baseLabel = planSpec.name.replace(/\s*\(شاملة[^)]+\)/, '');
+  const planName = activePlanKey === 'starter_1750'
+    ? `${baseLabel} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'})`
+    : `${baseLabel} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'} — شاملة ${adsAllocation.toLocaleString()} ج.م إعلانات)`;
+  const dynamicAdsNote = activePlanKey === 'starter_1750'
+    ? '100% للمنصة والوكيل الذكي بدون إلزام بميزانية إعلانات'
+    : `${platformAllocation.toLocaleString()} ج.م للمنصة + ${adsAllocation.toLocaleString()} ج.م لمحفظة الإعلانات (50%)`;
 
   const WALLET_NUMBER = '01030956097';
 
@@ -348,7 +356,7 @@ const Payment: React.FC<Props> = ({
         <div className="text-center space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">بوابة الدفع وتفعيل الاشتراك</h1>
           <p className="text-cyan-300 text-xs sm:text-sm font-bold">{planName}</p>
-          <p className="text-white/50 text-[11px]">{planSpec.adsNote}</p>
+          <p className="text-white/50 text-[11px]">{dynamicAdsNote}</p>
         </div>
 
         {/* Compact Plan Switcher */}

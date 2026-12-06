@@ -186,7 +186,7 @@ function generateSyntheticEgyptianBlueprint(name: string, industry: string, phon
                 unitPrice: 1400,
                 category: 'باقات VIP',
                 description: 'خدمة كاملة وشاملة المتابعة الدورية مجاناً لمدة 3 شهور وضمان معتمد.',
-                imageUrl: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=600&auto=format&fit=crop&q=80'
+                imageUrl: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&auto=format&fit=crop&q=80'
             },
             {
                 id: 'srv_3',

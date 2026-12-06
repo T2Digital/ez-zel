@@ -558,9 +558,74 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   });
   const [qaMonitorData, setQaMonitorData] = useState<{ loading: boolean; items: any[]; avgScore: number; passCount: number; publishedCount: number; scheduledCount: number; draftCount: number }>({ loading: false, items: [], avgScore: 0, passCount: 0, publishedCount: 0, scheduledCount: 0, draftCount: 0 });
   const [showAllEcosystemBrands, setShowAllEcosystemBrands] = useState<boolean>(true);
-  const [isRecoverModalOpen, setIsRecoverModalOpen] = useState<boolean>(false);
-  const [recoverQueryInput, setRecoverQueryInput] = useState<string>('');
-  const [recoverBusy, setRecoverBusy] = useState<boolean>(false);
+  const [isStartingGoogleTrial, setIsStartingGoogleTrial] = useState<boolean>(false);
+  const workspaceDeckRef = useRef<HTMLDivElement>(null);
+  const jarvisAbortRef = useRef<AbortController | null>(null);
+  const scrollToWorkspace = useCallback(() => {
+    setTimeout(() => {
+      workspaceDeckRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }, []);
+  const bindProvisionedBrandState = useCallback(
+    (createdBrand: any) => {
+      if (!createdBrand || (!createdBrand.id && !createdBrand.slug)) return;
+      const bSlug = String(createdBrand.slug || createdBrand.id);
+      if (createdBrand.portalToken) {
+        try { sessionStorage.setItem(`t2_portal_token_${bSlug}`, String(createdBrand.portalToken)); } catch {}
+      }
+      const scopedBrand = {
+        ...createdBrand,
+        ...(storeUserEmail && !createdBrand.ownerEmail ? { ownerEmail: storeUserEmail } : {}),
+      };
+      setAllBrandsList((prev) => mergeBrandsDeduped(prev, [scopedBrand], !isMasterAdmin));
+      setSelectedBrandId(scopedBrand.id || bSlug);
+      try {
+        if (!isMasterAdmin) {
+          localStorage.setItem('t2_active_trial_brand', JSON.stringify(scopedBrand));
+        }
+      } catch {}
+      if (!isMasterAdmin) {
+        setPersona(scopedBrand.subscriptionStatus === 'active' ? 'client' : 'trial');
+        setActiveDeckTab('brand_hub');
+      }
+      fetchObsidianVault(bSlug);
+    },
+    [storeUserEmail, isMasterAdmin]
+  );
+  const handleStartTrialClick = useCallback(async () => {
+    if (isMasterAdmin && !adminPreviewVisitor) {
+      setIsOnboardingOpen(true);
+      return;
+    }
+    const activeUser = useAppStore.getState().user;
+    if (activeUser?.email) {
+      setIsOnboardingOpen(true);
+      return;
+    }
+    setIsStartingGoogleTrial(true);
+    try {
+      toast.info('سجّل بحساب Google أولاً لربط براندك بحسابك تلقائياً بأمان');
+      const loggedIn = await shadowDB.loginWithGoogle();
+      if (loggedIn?.email) {
+        useAppStore.setState({ user: loggedIn });
+        toast.success(`أهلاً ${loggedIn.name || loggedIn.email}! يمكنك تأسيس براندك الآن.`);
+        setIsOnboardingOpen(true);
+        return;
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('popup-blocked') || msg.includes('unauthorized-domain')) {
+        toast.error('يرجى التسجيل من صفحة الدخول لربط حسابك أولاً.');
+        if (onNavigateTo) onNavigateTo('/auth');
+        else window.location.assign('/auth');
+        return;
+      }
+      toast.info('يمكنك التسجيل بحساب Google من داخل خطوات التأسيس لربط البراند بحسابك.');
+    } finally {
+      setIsStartingGoogleTrial(false);
+    }
+    setIsOnboardingOpen(true);
+  }, [isMasterAdmin, adminPreviewVisitor, onNavigateTo]);
   const [isRunningQaCycle, setIsRunningQaCycle] = useState<boolean>(false);
   const [adPerfData, setAdPerfData] = useState<any>(null);
   const [isOptimizingAds, setIsOptimizingAds] = useState<boolean>(false);
@@ -1306,6 +1371,53 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           })
           .catch(() => {});
       })();
+    } else if (storeUserEmail && !canAccessFullFleet) {
+      // Automatically restore all brands tied to this authenticated Google account
+      (async () => {
+        try {
+          const hdrs = await getAdminAuthHeaders();
+          if (hdrs['Authorization']) {
+            const res = await fetch('/api/client/my-brands', { credentials: 'include', headers: hdrs });
+            const d = await res.json().catch(() => null);
+            if (res.ok && d?.ok && Array.isArray(d.brands) && d.brands.length > 0) {
+              d.brands.forEach((b: any) => {
+                const s = String(b?.slug || b?.id || '').trim();
+                if (s && b?.portalToken) {
+                  try { sessionStorage.setItem(`t2_portal_token_${s}`, String(b.portalToken)); } catch {}
+                }
+              });
+              const primary = d.primaryBrand || d.brands[0];
+              setAllBrandsList((prev) => mergeBrandsDeduped(prev, d.brands, true));
+              setSelectedBrandId(primary.id || primary.slug);
+              try { localStorage.setItem('t2_active_trial_brand', JSON.stringify(primary)); } catch {}
+              setPersona(primary.subscriptionStatus === 'active' || primary.lifecycleStage === 'active_client' ? 'client' : 'trial');
+              fetchObsidianVault(primary.slug || primary.id);
+              return;
+            }
+          }
+        } catch {}
+        if (savedTrialBrand?.id) {
+          const targetBrandId = savedTrialBrand.slug || savedTrialBrand.id;
+          fetchObsidianVault(targetBrandId);
+          fetch(`/api/cloner/brands?brandId=${encodeURIComponent(targetBrandId)}`)
+            .then(r => {
+              if (r.status === 404 && !isMasterAdmin) {
+                try { localStorage.removeItem('t2_active_trial_brand'); } catch {}
+                setAllBrandsList([]);
+                setSelectedBrandId('');
+                setPersona('visitor');
+                return null;
+              }
+              return r.ok ? r.json() : null;
+            })
+            .then(d => {
+              if (d?.success && Array.isArray(d.brands) && d.brands.length > 0) {
+                setAllBrandsList(prev => mergeBrandsDeduped(prev, d.brands, true));
+              }
+            })
+            .catch(() => {});
+        }
+      })();
     } else if (savedTrialBrand?.id) {
       const targetBrandId = savedTrialBrand.slug || savedTrialBrand.id;
       fetchObsidianVault(targetBrandId);
@@ -1447,12 +1559,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
       currentSelectedBrand;
     const rawBrandKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || '');
-    if (!rawBrandKey) return;
+    if (!rawBrandKey) {
+      toast.info('أسّس براندك أو سجّل الدخول أولاً لفتح استوديو المحتوى');
+      await handleStartTrialClick();
+      return;
+    }
     const cId = String(targetObj?.titoStudioClinicId || rawBrandKey);
     const instantEmbedUrl = `https://studio.t2os.app/?embed=1&view=${encodeURIComponent(view)}&hideSidebar=1&hideHeader=1&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
     const instantFullUrl = `https://studio.t2os.app/?view=${encodeURIComponent(view)}&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
     setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
     setStudioEmbed({ open: true, view, clinicId: cId, embedUrl: instantEmbedUrl, fullUrl: instantFullUrl });
+    scrollToWorkspace();
     try {
       const headers = await getAdminAuthHeaders();
       const res = await fetch(
@@ -1477,12 +1594,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
       currentSelectedBrand;
     const bKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || '');
-    if (!bKey) return;
+    if (!bKey) {
+      toast.info('أسّس براندك أو سجّل الدخول أولاً لتشغيل وكيل المبيعات والواتساب');
+      await handleStartTrialClick();
+      return;
+    }
     const fallbackEmbedUrl = `https://agent.t2os.app/embed/${encodeURIComponent(windowName)}?brandId=${encodeURIComponent(bKey)}&embed=1`;
     const fallbackFullUrl = `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`;
     setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
     // Hold iframe src empty until signed SSO token is fetched so agent never boots with 401 ("تعذر تحميل البراندات")
     setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: '', fullUrl: fallbackFullUrl });
+    scrollToWorkspace();
     try {
       const headers = await getAdminAuthHeaders();
       const res = await fetch(
@@ -2245,15 +2367,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       savedJourney?.generatedBrand?.name ||
       allBrandsList.find((b) => b.id === selectedBrandId || b.slug === selectedBrandId)?.name ||
       allBrandsList[0]?.name ||
-      'براندك';
+      '';
 
     let text = '';
     if (activeP === 'tito') {
       text = 'أهلاً يا تيتو، تحب نعمل إيه؟';
-    } else if (activeP === 'trial' || activeP === 'client') {
+    } else if ((activeP === 'trial' || activeP === 'client') && activeBrandName) {
       text = visitorName
         ? `أهلاً يا ${visitorName}، براند ${activeBrandName} جاهز معاك — تحب نعمل إيه؟`
-        : `أهلاً يا ${activeBrandName}، تحب نعمل إيه؟`;
+        : `أهلاً بيك في ${activeBrandName}، تحب نعمل إيه النهاردة؟`;
+    } else if (activeP === 'trial' || activeP === 'client') {
+      text = visitorName
+        ? `أهلاً يا ${visitorName} في منظومة T2OS، جاهزين نبدأ معاك — تحب نعمل إيه؟`
+        : 'أهلاً بيك في منظومة T2OS، جاهزين نبدأ معاك — تحب نعمل إيه؟';
     } else if (savedJourney?.generatedBrand?.name) {
       text = `أهلاً يا ${savedJourney.generatedBrand.name}، تحب نعمل إيه؟`;
     } else {
@@ -2377,96 +2503,99 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
   };
 
+  const handleCancelThinking = useCallback(() => {
+    try { jarvisAbortRef.current?.abort(); } catch {}
+    jarvisAbortRef.current = null;
+    setIsThinking(false);
+    isThinkingRef.current = false;
+    setVoicePhaseSync('idle');
+    toast.info('تم إيقاف التحليل — يمكنك كتابة أو قول أمرك الآن.');
+  }, []);
+
   // Process Live Voice Command through Jarvis Brain & Gemini Human TTS
   const handleSendLiveCommand = async (commandText: string) => {
     clearMicRestartTimer();
     stopListeningForSpeech();
     stopAllJarvisAudio();
+    try { jarvisAbortRef.current?.abort(); } catch {}
+    const controller = new AbortController();
+    jarvisAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     const mySpeechSeq = speechSeqRef.current;
     setVoicePhaseSync('thinking');
     setIsThinking(true);
     isThinkingRef.current = true;
     appendLiveLog(`[VOICE_CMD]: "${commandText}"`);
 
-    // Direct Studio Workflow Voice Commands (Strategy -> Week Plan -> Preview -> Publish / Approve Schedule)
-    const matchedBrand =
-      allBrandsList.find((b) => {
-        const bName = String(b?.name || '').trim();
-        const bSlug = String(b?.slug || '').trim().toLowerCase();
-        return (
-          (bName.length >= 2 && commandText.includes(bName)) ||
-          (bSlug.length >= 2 && commandText.toLowerCase().includes(bSlug))
-        );
-      }) || currentSelectedBrand;
-    if (matchedBrand && matchedBrand.id && matchedBrand.id !== currentSelectedBrand?.id) {
-      setSelectedBrandId(matchedBrand.id);
-    }
-
-    const isNegated = /\b(لا|مش|بلاش|متعملش|ما تعملش|لا أريد|توقف)\b/i.test(commandText);
-
-    if (matchedBrand && !isNegated && /وكالة التسويق|الوكالة الآلية|مشغل الوكالة|خطة شهر|خطة الشهر|خطة شهر كامل|وكالة التسويق الآلي/i.test(commandText)) {
-      await handleExecuteAutonomousAgency(matchedBrand.id, true);
-      return;
-    }
-    if (matchedBrand && !isNegated && /استراتيجي|إستراتيجي|خطة تسويق|خطه تسويق/i.test(commandText)) {
-      await handleBuildStudioStrategy(matchedBrand.id);
-      const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر تيتو' : 'بكل سرور'}، جهزت الاستراتيجية التسويقية لبراند ${matchedBrand.name} وحفظتها في استوديو المحتوى!`;
-      setLastJarvisReply(voiceReply);
-      setTranscript(voiceReply);
-      speakJarvisReply(voiceReply);
-      setIsThinking(false);
-      isThinkingRef.current = false;
-      return;
-    }
-    if (!isNegated && /ولد محتوى|محتوى اول اسبوع|محتوى أول أسبوع|خطة محتوى|خطه محتوى|محتوى الأسبوع|محتوى الاسبوع/i.test(commandText)) {
-      await handleGenerateWeekPlan(matchedBrand.id);
-      const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر' : 'تمام يا فندم'}، تم توليد خطة محتوى أول أسبوع لـ ${matchedBrand.name} بنجاح!`;
-      setLastJarvisReply(voiceReply);
-      setTranscript(voiceReply);
-      speakJarvisReply(voiceReply);
-      setIsThinking(false);
-      isThinkingRef.current = false;
-      return;
-    }
-    if (!isNegated && /اعتمد الجدول|اعتماد الجدول|جدول المحتوى|جدولة الخطة/i.test(commandText)) {
-      await handleApproveSchedule(matchedBrand.id);
-      const voiceReply = `تم اعتماد جدولة خطة المحتوى في استوديو المحتوى للنشر التلقائي ${persona === 'tito' ? 'يا ماستر' : 'بنجاح'}!`;
-      setLastJarvisReply(voiceReply);
-      setTranscript(voiceReply);
-      speakJarvisReply(voiceReply);
-      setIsThinking(false);
-      isThinkingRef.current = false;
-      return;
-    }
-    if (!isNegated && /اعرض منشور|اعرض بوست|افتح المنشور|اعرض الفيديو|اعرض التصميم|اعرض خطة المحتوى/i.test(commandText)) {
-      const plan = matchedBrand.weekContentPlan || [];
-      const dayMatch = plan.find((p: any) => commandText.includes(p.day));
-      const postToShow = dayMatch || selectedPost || plan[0];
-      if (postToShow) {
-        setSelectedPost({ ...postToShow, brandId: matchedBrand.id, brandName: matchedBrand.name });
-      }
-      setActiveDeckTab('content_post_card');
-      const voiceReply = `عرضت لك بطاقة المنشور والتصميم لبراند ${matchedBrand.name} قدامك يا ماستر. قولي انشره لو تحب أنشره فوراً!`;
-      setLastJarvisReply(voiceReply);
-      setTranscript(voiceReply);
-      speakJarvisReply(voiceReply);
-      setIsThinking(false);
-      isThinkingRef.current = false;
-      return;
-    }
-    const trimmedCmd = commandText.trim();
-    if (!isNegated && trimmedCmd.length <= 28 && /^(انشره|انشر المنشور|انشر البوست|انشر دلوقتي)(\s+فوراً|\s+الآن)?$/i.test(trimmedCmd)) {
-      await handlePublishPost(matchedBrand.id, 0);
-      const voiceReply = `تم اعتماد ونشر البوست فوراً لصفحات ميتا وتيتو ستوديو يا ماستر!`;
-      setLastJarvisReply(voiceReply);
-      setTranscript(voiceReply);
-      speakJarvisReply(voiceReply);
-      setIsThinking(false);
-      isThinkingRef.current = false;
-      return;
-    }
-
     try {
+      // Direct Studio Workflow Voice Commands (Strategy -> Week Plan -> Preview -> Publish / Approve Schedule)
+      const matchedBrand =
+        allBrandsList.find((b) => {
+          const bName = String(b?.name || '').trim();
+          const bSlug = String(b?.slug || '').trim().toLowerCase();
+          return (
+            (bName.length >= 2 && commandText.includes(bName)) ||
+            (bSlug.length >= 2 && commandText.toLowerCase().includes(bSlug))
+          );
+        }) || currentSelectedBrand;
+      if (matchedBrand && matchedBrand.id && matchedBrand.id !== currentSelectedBrand?.id) {
+        setSelectedBrandId(matchedBrand.id);
+      }
+
+      const isNegated = /\b(لا|مش|بلاش|متعملش|ما تعملش|لا أريد|توقف)\b/i.test(commandText);
+
+      if (matchedBrand?.id && !isNegated && /وكالة التسويق|الوكالة الآلية|مشغل الوكالة|خطة شهر|خطة الشهر|خطة شهر كامل|وكالة التسويق الآلي/i.test(commandText)) {
+        await handleExecuteAutonomousAgency(matchedBrand.id, true);
+        return;
+      }
+      if (matchedBrand?.id && !isNegated && /استراتيجي|إستراتيجي|خطة تسويق|خطه تسويق/i.test(commandText)) {
+        await handleBuildStudioStrategy(matchedBrand.id);
+        const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر تيتو' : 'بكل سرور'}، جهزت الاستراتيجية التسويقية لبراند ${matchedBrand.name} وحفظتها في استوديو المحتوى!`;
+        setLastJarvisReply(voiceReply);
+        setTranscript(voiceReply);
+        speakJarvisReply(voiceReply);
+        return;
+      }
+      if (matchedBrand?.id && !isNegated && /ولد محتوى|محتوى اول اسبوع|محتوى أول أسبوع|خطة محتوى|خطه محتوى|محتوى الأسبوع|محتوى الاسبوع/i.test(commandText)) {
+        await handleGenerateWeekPlan(matchedBrand.id);
+        const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر' : 'تمام يا فندم'}، تم توليد خطة محتوى أول أسبوع لـ ${matchedBrand.name} بنجاح!`;
+        setLastJarvisReply(voiceReply);
+        setTranscript(voiceReply);
+        speakJarvisReply(voiceReply);
+        return;
+      }
+      if (matchedBrand?.id && !isNegated && /اعتمد الجدول|اعتماد الجدول|جدول المحتوى|جدولة الخطة/i.test(commandText)) {
+        await handleApproveSchedule(matchedBrand.id);
+        const voiceReply = `تم اعتماد جدولة خطة المحتوى في استوديو المحتوى للنشر التلقائي ${persona === 'tito' ? 'يا ماستر' : 'بنجاح'}!`;
+        setLastJarvisReply(voiceReply);
+        setTranscript(voiceReply);
+        speakJarvisReply(voiceReply);
+        return;
+      }
+      if (matchedBrand?.id && !isNegated && /اعرض منشور|اعرض بوست|افتح المنشور|اعرض الفيديو|اعرض التصميم|اعرض خطة المحتوى/i.test(commandText)) {
+        const plan = matchedBrand.weekContentPlan || [];
+        const dayMatch = plan.find((p: any) => commandText.includes(p.day));
+        const postToShow = dayMatch || selectedPost || plan[0];
+        if (postToShow) {
+          setSelectedPost({ ...postToShow, brandId: matchedBrand.id, brandName: matchedBrand.name });
+        }
+        setActiveDeckTab('content_post_card');
+        const voiceReply = `عرضت لك بطاقة المنشور والتصميم لبراند ${matchedBrand.name} قدامك. قولي انشره لو تحب أنشره فوراً!`;
+        setLastJarvisReply(voiceReply);
+        setTranscript(voiceReply);
+        speakJarvisReply(voiceReply);
+        return;
+      }
+      const trimmedCmd = commandText.trim();
+      if (matchedBrand?.id && !isNegated && trimmedCmd.length <= 28 && /^(انشره|انشر المنشور|انشر البوست|انشر دلوقتي)(\s+فوراً|\s+الآن)?$/i.test(trimmedCmd)) {
+        await handlePublishPost(matchedBrand.id, 0);
+        const voiceReply = `تم اعتماد ونشر البوست فوراً لصفحات ميتا وتيتو ستوديو!`;
+        setLastJarvisReply(voiceReply);
+        setTranscript(voiceReply);
+        speakJarvisReply(voiceReply);
+        return;
+      }
+
       let recentChatSummary = '';
       if (persona === 'tito') {
         try {
@@ -2478,10 +2607,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         } catch {}
       }
 
-      setIsThinking(true);
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
-      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const headers = await Promise.race([
+        getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        new Promise<Record<string, string>>((resolve) =>
+          setTimeout(() => resolve({ 'Content-Type': 'application/json' }), 3500)
+        )
+      ]);
       const res = await fetch('/api/system/jarvis-conversation', {
         method: 'POST',
         credentials: 'include',
@@ -2496,7 +2627,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           includeAudio: false
         })
       });
-      clearTimeout(timeoutId);
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
         setIsThinking(false);
@@ -2760,6 +2890,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         scheduleMicRestart(1000, false);
       }
     } finally {
+      clearTimeout(timeoutId);
+      jarvisAbortRef.current = null;
       setIsThinking(false);
       isThinkingRef.current = false;
       if (!isPlayingVoiceRef.current && voicePhaseRef.current === 'thinking') {
@@ -3037,11 +3169,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             ) : (
               <>
                 <button
-                  onClick={() => setIsOnboardingOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
+                  type="button"
+                  disabled={isStartingGoogleTrial}
+                  onClick={handleStartTrialClick}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer disabled:opacity-60"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>تجهيز براندك الآن</span>
+                  <span>{isStartingGoogleTrial ? 'جاري تسجيل الدخول...' : 'تجهيز براندك الآن'}</span>
                 </button>
                 <button
                   type="button"
@@ -3165,17 +3299,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 )}
               </div>
-            {(!isMasterAdmin || adminPreviewVisitor) && (
-              <button
-                type="button"
-                onClick={() => setIsRecoverModalOpen((v) => !v)}
-                className="px-2.5 py-1.5 rounded-xl t2-obsidian-pill text-[10px] sm:text-[11px] font-black text-sky-200 whitespace-nowrap cursor-pointer"
-                title="استرجاع براندك وقنواتك من أي جهاز بالإيميل أو رقم الموبايل"
-              >
-                🔄 استرجاع براندي
-              </button>
-            )}
-
             {isMasterAdmin && (
               <button
                 type="button"
@@ -3275,60 +3398,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 <span>🌐 فتح الشبكة الهولوغرامية 360°</span>
               </button>
             </div>
-
-            {/* CROSS-DEVICE WORKSPACE RECOVERY PANEL */}
-            {isRecoverModalOpen && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!recoverQueryInput.trim()) return;
-                  setRecoverBusy(true);
-                  try {
-                    const val = recoverQueryInput.trim();
-                    const payload = val.includes('@') ? { email: val } : { phone: val };
-                    const res = await fetch('/api/client/recover-workspace', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(payload),
-                    });
-                    const data = await res.json();
-                    if (res.ok && data?.ok && Array.isArray(data.brands) && data.brands.length > 0) {
-                      const primary = data.primaryBrand || data.brands[0];
-                      try { localStorage.setItem('t2_active_trial_brand', JSON.stringify(primary)); } catch {}
-                      setAllBrandsList((prev) => mergeBrandsDeduped(prev, data.brands, true));
-                      setSelectedBrandId(primary.id);
-                      setPersona(primary.subscriptionStatus === 'active' ? 'client' : 'trial');
-                      setAdminPreviewVisitor(false);
-                      setIsRecoverModalOpen(false);
-                      toast.success(`تم استرجاع "${primary.name}" وربطه على هذا الجهاز بنجاح!`);
-                    } else {
-                      toast.error(data?.error || 'لم يتم العثور على براند بهذه البيانات');
-                    }
-                  } catch {
-                    toast.error('تعذر الاتصال بخادم الاسترجاع');
-                  } finally {
-                    setRecoverBusy(false);
-                  }
-                }}
-                className="w-full max-w-xl t2-obsidian-panel rounded-2xl p-3 flex flex-wrap items-center gap-2 border-sky-400/35"
-                dir="rtl"
-              >
-                <input
-                  type="text"
-                  value={recoverQueryInput}
-                  onChange={(e) => setRecoverQueryInput(e.target.value)}
-                  placeholder="أدخل الإيميل أو رقم الموبايل لاسترجاع براندك وقنواتك من أي جهاز..."
-                  className="flex-1 min-w-[210px] px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400"
-                />
-                <button
-                  type="submit"
-                  disabled={recoverBusy}
-                  className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer"
-                >
-                  {recoverBusy ? 'جاري البحث...' : 'استرجاع الآن'}
-                </button>
-              </form>
-            )}
 
             {/* ADMIN OBSIDIAN LIVING CORE HERO (ALWAYS TOP — TRUE VISIONOS LAYOUT) */}
             {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
@@ -3518,6 +3587,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 handleToggleListening={handleToggleListening}
                 handlePlayPersonaGreeting={handlePlayPersonaGreeting}
                 setIsPlayingVoice={setIsPlayingVoice}
+                onCancelThinking={handleCancelThinking}
               />
 
               {/* Visible Briefing Card (Morning / Evening Executive Report) */}
@@ -3676,17 +3746,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 initialPhone={detectedVisitorBrand.phone || brandingForm.phone || ''}
                 initialHasExistingBusiness={detectedVisitorBrand.hasExistingBusiness}
                 onSwitchToAdmin={isMasterAdmin ? () => { setAdminPreviewVisitor(false); setPersona('tito'); } : undefined}
+                onBrandProvisioned={bindProvisionedBrandState}
                 onComplete={(createdBrand?: any) => {
-                  if (createdBrand?.id || createdBrand?.slug) {
-                    const scopedBrand = storeUserEmail ? { ...createdBrand, ownerEmail: storeUserEmail } : createdBrand;
-                    setAllBrandsList(prev => [scopedBrand, ...prev.filter(b => b.id !== scopedBrand.id)]);
-                    setSelectedBrandId(scopedBrand.id || scopedBrand.slug);
-                    try { localStorage.setItem('t2_active_trial_brand', JSON.stringify(scopedBrand)); } catch {}
-                  }
-                  if (isMasterAdmin && !adminPreviewVisitor) fetchDatabaseStats();
-                  fetchObsidianVault(createdBrand?.slug || createdBrand?.id);
-                  setPersona('trial');
-                  setActiveDeckTab('brand_hub');
+                  bindProvisionedBrandState(createdBrand);
+                  scrollToWorkspace();
                 }}
               />
               </div>
@@ -3751,7 +3814,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             )}
 
             {/* UNDER-CORE WORKSPACE BAR + UNIFIED SHADOW EYE VIEWPORT (BRAND OVERVIEW & EXECUTIVE_KPI_STRIP INSIDE SHADOW EYE) */}
-              <div className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
+              <div ref={workspaceDeckRef} className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
                 <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl t2-obsidian-panel">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
@@ -3769,6 +3832,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                             if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
                             if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
                             setActiveDeckTab(tab.id as any);
+                            scrollToWorkspace();
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                             isActive
@@ -3801,14 +3865,19 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveDeckTab((prev) => prev === 'shadow_eye' ? 'obsidian_graph' : 'shadow_eye')}
+                      onClick={() => {
+                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        setActiveDeckTab((prev) => prev === 'shadow_eye' ? 'obsidian_graph' : 'shadow_eye');
+                        scrollToWorkspace();
+                      }}
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                         activeDeckTab === 'shadow_eye'
                           ? 'bg-sky-400 text-slate-950 border-sky-200'
                           : 't2-obsidian-pill text-sky-200'
                       }`}
                     >
-                      👁️ عين الظل (Tech•3 Forms)
+                      👁️ عين الظل والإدارات
                     </button>
                     <button
                       type="button"
@@ -3825,14 +3894,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           : 't2-obsidian-pill text-emerald-200 hover:bg-emerald-500/20'
                       }`}
                     >
-                      {(isMasterAdmin && !adminPreviewVisitor) ? '🤖 T2 Sales (تيتو أجنت الحقيقي)' : '🤖 وكيل المبيعات والواتساب (T2 Sales)'}
+                      🤖 وكيل المبيعات والواتساب
                     </button>
                     <button
                       type="button"
                       onClick={() => openRealStudioUnderCore('metaAds')}
                       className="px-2.5 py-1 rounded-xl text-[10px] font-bold t2-obsidian-pill text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
                     >
-                      📈 إعلانات ميتا الحقيقية
+                      📈 إعلانات ميتا
                     </button>
                   </div>
                 </div>
@@ -3844,16 +3913,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى ({currentSelectedBrand?.name}):</span>
                         {[
-                          { id: 'calendar', label: 'التقويم' },
+                          { id: 'calendar', label: 'التقويم والجدولة' },
                           { id: 'showroom', label: 'صالة الاعتماد' },
-                          { id: 'generator', label: 'استوديو المحتوى' },
+                          { id: 'ideas', label: 'بنك الأفكار' },
+                          { id: 'generator', label: 'صانع المحتوى' },
                           { id: 'videoHub', label: 'مركز الفيديو' },
                           { id: 'dramaFilm', label: 'الفيلم الدرامي' },
                           { id: 'workflowStudio', label: 'الأوتوبايلوت' },
                           { id: 'marketResearch', label: 'أبحاث السوق' },
                           { id: 'metaAds', label: 'إعلانات ميتا' },
-                          { id: 'settings', label: '⚙️ الـ 8 منصات' },
-                          { id: 'analytics', label: '📊 التحليلات' }
+                          { id: 'settings', label: 'قنوات النشر' },
+                          { id: 'analytics', label: 'التحليلات' }
                         ].map((v) => (
                           <button
                             key={v.id}
@@ -4016,6 +4086,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 {/* INLINE UNDER-CORE CATALOG TAB */}
                 {activeDeckTab === 'catalog' && (
                   <div className="relative z-20 w-full mt-1">
+                    {currentSelectedBrand ? (
                     <JarvisUnifiedCatalogModal
                       isOpen={true}
                       inlineMode={true}
@@ -4026,6 +4097,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         setAllBrandsList(prev => prev.map(b => b.id === currentSelectedBrand.id ? { ...b, productsCatalog: newCatalog } : b));
                       }}
                     />
+                    ) : (
+                      <div className="p-8 rounded-3xl bg-[#04091a]/95 border border-cyan-500/35 text-center space-y-4 font-['Cairo']">
+                        <div className="text-lg font-black text-white">أسّس براندك لإدارة الكتالوج والمنتجات</div>
+                        <p className="text-xs text-white/65 max-w-md mx-auto">
+                          بعد تأسيس براندك بحساب Google ستتمكن من إضافة وتعديل المنتجات والأسعار هنا ومزامنتها فوراً مع المتجر ووكيل الواتساب.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleStartTrialClick}
+                          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs shadow-lg cursor-pointer"
+                        >
+                          ✨ تأسيس براند جديد الآن (مجاناً 7 أيام)
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -4083,7 +4169,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     </p>
                     <button
                       type="button"
-                      onClick={() => setIsOnboardingOpen(true)}
+                      onClick={handleStartTrialClick}
                       className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs shadow-lg cursor-pointer"
                     >
                       ✨ تأسيس براند جديد الآن (مجاناً 7 أيام)
@@ -4115,7 +4201,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   <div>
                     <h4 className="text-xs font-black text-white flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                      <span>مراقب جودة المحتوى والفحص البصري Vision QA — {currentSelectedBrand?.name || 'براندك'}</span>
+                      <span>مراقب جودة المحتوى والفحص البصري — {currentSelectedBrand?.name || 'المنظومة'}</span>
                     </h4>
                     <p className="text-[10px] text-white/55">متابعة درجات فحص الجودة في تيتو ستوديو، الجاهز للاعتماد، المجدول، والمنشور فعلياً</p>
                   </div>
@@ -4294,7 +4380,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
                     <div>
                       <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                        ماكينة إعلانات ميتا وواتساب الحقيقية: <span className="text-amber-300">{currentSelectedBrand?.name || 'براندك'}</span>
+                        ماكينة إعلانات ميتا وواتساب الحقيقية: <span className="text-amber-300">{currentSelectedBrand?.name || 'المنظومة'}</span>
                       </h4>
                       <p className="text-[10px] text-white/50">إدارة الحملات والـ ROAS مباشرة عبر تيتو ستوديو وبيانات الأداء الحية</p>
                     </div>
@@ -4304,7 +4390,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     onClick={() => openRealStudioUnderCore('metaAds')}
                     className="text-[10px] bg-amber-500 hover:bg-amber-400 text-black px-2.5 py-1 rounded-xl font-black cursor-pointer"
                   >
-                    فتح Meta Ads الحقيقي ↗
+                    فتح إعلانات ميتا الحقيقية ↗
                   </button>
                 </div>
 
@@ -4824,22 +4910,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         onClose={() => setIsOnboardingOpen(false)}
         initialBusinessName={adkPresetName}
         isMasterAdmin={isMasterAdmin && !adminPreviewVisitor}
+        onBrandProvisioned={bindProvisionedBrandState}
         onSuccess={(createdTenant) => {
           setIsOnboardingOpen(false);
           setAdkPresetName('');
-          if (createdTenant?.id || createdTenant?.slug) {
-            const scopedTenant = storeUserEmail ? { ...createdTenant, ownerEmail: storeUserEmail } : createdTenant;
-            setAllBrandsList((prev) => mergeBrandsDeduped(prev, [scopedTenant], !isMasterAdmin));
-            setSelectedBrandId(scopedTenant.id || scopedTenant.slug);
-            if (!isMasterAdmin) {
-              try {
-                localStorage.setItem('t2_active_trial_brand', JSON.stringify(scopedTenant));
-              } catch {}
-              setPersona('trial');
-            }
-            setActiveDeckTab('brand_hub');
-          }
-          fetchObsidianVault(createdTenant?.slug || createdTenant?.id);
+          bindProvisionedBrandState(createdTenant);
+          scrollToWorkspace();
         }}
       />
 
@@ -4903,8 +4979,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               <div>
                 <h2 className="text-sm md:text-base font-black text-white flex items-center gap-2">
                   نافذة القيادة المتعددة لبراند: <span className="text-cyan-300">{currentSelectedBrand.name}</span>
-                  <span className="text-[10px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 px-2 py-0.5 rounded-full">
-                    4 LIVE WINDOWS // SECOND BRAIN
+                  <span className="text-[10px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 px-2 py-0.5 rounded-full">
+                    4 نوافذ حية • العقل الثاني
                   </span>
                 </h2>
                 <p className="text-[11px] text-white/60">
@@ -5064,8 +5140,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   <Bot className="w-4 h-4 text-cyan-400" />
                   النافذة 3: وكيل الواتساب الصوتي وقنوات ميتا
                 </span>
-                <span className="text-[10px] font-mono bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded-full border border-cyan-500/30">
-                  ACTIVE 24/7
+                <span className="text-[10px] font-bold bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded-full border border-cyan-500/30">
+                  نشط 24/7
                 </span>
               </div>
 
