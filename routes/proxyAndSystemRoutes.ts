@@ -168,7 +168,7 @@ export function registerProxyAndSystemRoutes(
 
           const isWav = audioBuffer.toString('ascii', 0, 4) === 'RIFF';
           const contentType = isWav ? "audio/wav" : "audio/mp3";
-          const engine = effectiveMode === "edge_egyptian" ? "edge-egyptian-locked" : isWav ? "gemini-2.5-human" : "edge-fallback";
+          const engine = effectiveMode === "edge_egyptian" ? "edge-egyptian-locked" : isWav ? "gemini-3.8-human" : "edge-fallback";
 
           ttsResponseCache.set(cacheKey, {
               buffer: audioBuffer,

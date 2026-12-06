@@ -90,7 +90,7 @@ async function generateLogoImageAsset(ai: GoogleGenAI | null, brandId: string, l
     const cleanPrompt = `${logoPrompt}, flat minimalist vector emblem, clean centered icon on pure solid dark obsidian background, corporate luxury brand identity, no mockups, no watermarks`;
 
     if (ai) {
-        for (const modelName of ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation']) {
+        for (const modelName of ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image']) {
             try {
                 const res: any = await ai.models.generateContent({
                     model: modelName,

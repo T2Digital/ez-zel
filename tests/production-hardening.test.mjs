@@ -1580,7 +1580,10 @@ test("43) 360° Fullscreen Obsidian, touch rotation, SpaceCanvas backdrop, wake-
     "ObsidianHolographicConstellation must use clean 3 sovereign pillars (الاستوديو, الأجنت, المصنع) without كوكب تيتو or pulse bar clutter"
   );
   const edgeTtsSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
-  assert.ok(edgeTtsSrc.includes("gemini-2.5-flash-preview-tts"), "edgeSpeechSynthesizer must prioritize active Gemini 2.5 Human TTS model");
+  assert.ok(
+    edgeTtsSrc.includes("gemini-3.8-flash-lite-tts") && edgeTtsSrc.includes("/v1beta/interactions"),
+    "edgeSpeechSynthesizer must prioritize active Gemini 3.8 Human TTS models via Interactions API"
+  );
 
   const speechClientSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
   assert.ok(
@@ -1711,8 +1714,9 @@ test("46) 10/10 Final Polish: Gemini 2.5 strict human TTS streaming (<=320 chars
   assert.ok(
     synthSrc.includes("cachedWav.toString('ascii', 0, 4) === 'RIFF'") &&
       synthSrc.includes("options.strictNeural !== false") &&
-      !synthSrc.includes("'gemini-3.8-flash-lite-tts'"),
-    "edgeSpeechSynthesizer must validate RIFF WAV cache, enforce strict Gemini 2.5 Human TTS, and remove dead models"
+      synthSrc.includes("'gemini-3.8-flash-lite-tts'") &&
+      !synthSrc.includes("'gemini-2.5-flash-preview-tts'"),
+    "edgeSpeechSynthesizer must validate RIFF WAV cache, enforce strict Gemini 3.8 Human TTS via Interactions API, and remove shut-down 2.5 preview TTS"
   );
 
   const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");

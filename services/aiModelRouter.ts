@@ -5,10 +5,10 @@ import { recordAiCostEvent } from "./aiCostLedgerService";
 export type AiModelRole = "text" | "vision" | "image" | "video";
 
 const DEFAULT_MODEL_POOLS: Record<AiModelRole, string[]> = {
-  text: ["gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.8-flash"],
-  vision: ["gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.8-flash"],
-  image: ["gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"],
-  video: ["veo-3.1-generate-preview"],
+  text: ["gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+  vision: ["gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+  image: ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image"],
+  video: ["gemini-omni-1.2-flash"],
 };
 
 const ENV_KEY_BY_ROLE: Record<AiModelRole, string> = {

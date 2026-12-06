@@ -3430,10 +3430,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const ai = getServerAI();
 
           const studioMatchedModels = [
-              "gemini-3.1-flash-lite-image",
               "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image",
               "gemini-3-pro-image",
-              "gemini-2.5-flash-image",
           ];
           let lastErr: any = null;
           for (const model of studioMatchedModels) {
@@ -5474,6 +5473,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                   if (message.serverContent?.turnComplete) {
                       ws.send(JSON.stringify({ turnComplete: true }));
                   }
+                  if (message.interactionStatus) {
+                      ws.send(JSON.stringify({ interactionStatus: message.interactionStatus }));
+                  }
               },
               onerror: (err: any) => {
                   console.error("[Gemini Live Session Error]:", err?.message || err);
@@ -5490,14 +5492,14 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
 
           try {
               liveSession = await ai.live.connect({
-                  model: "gemini-live-2.5-flash-preview",
+                  model: "gemini-3.8-live",
                   config: liveConfig,
                   callbacks: liveCallbacks
               });
           } catch (liveErr: any) {
-              console.warn(`[Gemini Live] Primary model failed (${liveErr?.message}), trying gemini-2.0-flash-exp...`);
+              console.warn(`[Gemini Live] Primary model failed (${liveErr?.message}), trying gemini-3.8-live-extended-thinking...`);
               liveSession = await ai.live.connect({
-                  model: "gemini-2.0-flash-exp",
+                  model: "gemini-3.8-live-extended-thinking",
                   config: liveConfig,
                   callbacks: liveCallbacks
               });

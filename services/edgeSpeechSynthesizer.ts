@@ -336,9 +336,10 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         return await synthesizeWithNodeEdgeTts(cleanText, isFemale, wantRawPcm ? 'raw-24khz-16bit-mono-pcm' : undefined);
     }
 
-    // Primary advanced human TTS model with fast key rotation: max 2 non-cooled-down keys * 8s timeout (<=16s ceiling, never 32s 504)
+    // Official Gemini 3.8 TTS models via Interactions API (fast-lite primary + expressive flash fallback, 8s per-key timeout)
     const geminiTtsModels = [
-        'gemini-2.5-flash-preview-tts'
+        'gemini-3.8-flash-lite-tts',
+        'gemini-3.8-flash-tts'
     ];
 
     const startIdx = Math.floor(Date.now() / 1000) % candidateKeys.length;
@@ -364,35 +365,42 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         for (const apiKey of candidateSlice) {
             const cdKey = `${ttsModel}::${apiKey.slice(-6)}`;
             try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 8000);
-                const promptText = ttsModel.startsWith('gemini-2.5-')
-                    ? `اقرأ النص التالي بصوت بشري طبيعي دافئ وواضح باللهجة المصرية فقط بدون أي إضافات:\n${cleanText}`
-                    : cleanText;
 
                 const resp = await fetch(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'x-goog-api-key': apiKey,
+                        'Api-Revision': '2026-05-20',
                         'User-Agent': 'aistudio-build'
                     },
                     body: JSON.stringify({
-                        contents: [
+                        model: ttsModel,
+                        input: [
                             {
-                                role: 'user',
-                                parts: [{ text: promptText }]
+                                type: 'user_input',
+                                content: [
+                                    {
+                                        type: 'text',
+                                        text: cleanText,
+                                        annotations: [
+                                            {
+                                                type: 'speech_metadata',
+                                                style: 'warm, natural Egyptian Arabic executive voice, clear and friendly'
+                                            }
+                                        ]
+                                    }
+                                ]
                             }
                         ],
-                        generationConfig: {
-                            responseModalities: ['AUDIO'],
-                            speechConfig: {
-                                voiceConfig: {
-                                    prebuiltVoiceConfig: {
-                                        voiceName: geminiVoice
-                                    }
-                                }
-                            }
+                        response_format: { type: 'audio' },
+                        generation_config: {
+                            speech_config: [
+                                { voice: geminiVoice }
+                            ]
                         }
                     }),
                     signal: controller.signal
@@ -413,17 +421,30 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
                 }
 
                 const data: any = await resp.json();
-                const parts = data?.candidates?.[0]?.content?.parts || [];
-                const audioPart = parts.find((p: any) => p?.inlineData?.data);
+                let b64Audio: string | undefined = data?.output_audio?.data;
+                if (!b64Audio && Array.isArray(data?.steps)) {
+                    for (let i = data.steps.length - 1; i >= 0; i--) {
+                        const st = data.steps[i];
+                        if (st?.type === 'model_output' && Array.isArray(st.content)) {
+                            const audioBlock = [...st.content].reverse().find((c: any) => c?.type === 'audio' && c?.data);
+                            if (audioBlock?.data) {
+                                b64Audio = audioBlock.data;
+                                break;
+                            }
+                        }
+                    }
+                }
 
-                if (audioPart?.inlineData?.data) {
-                    const rawPcm = Buffer.from(audioPart.inlineData.data, 'base64');
-                    if (rawPcm.length > 200) {
-                        const wavBuf = pcmToWavBuffer(rawPcm, 24000);
+                if (b64Audio) {
+                    const rawBuf = Buffer.from(b64Audio, 'base64');
+                    if (rawBuf.length > 200) {
+                        const isRiffWav = rawBuf.toString('ascii', 0, 4) === 'RIFF';
+                        const wavBuf = isRiffWav ? rawBuf : pcmToWavBuffer(rawBuf, 24000);
+                        const rawPcm = isRiffWav ? rawBuf.subarray(44) : rawBuf;
                         try {
                             fs.writeFileSync(cachedWavPath, wavBuf);
                         } catch {}
-                        console.log(`🎙️ [Primary Human TTS]: Synthesized ${wavBuf.length} bytes via (${ttsModel} / ${geminiVoice})`);
+                        console.log(`🎙️ [Primary Human 3.8 TTS]: Synthesized ${wavBuf.length} bytes via (${ttsModel} / ${geminiVoice})`);
                         return wantRawPcm ? rawPcm : wavBuf;
                     }
                 }
