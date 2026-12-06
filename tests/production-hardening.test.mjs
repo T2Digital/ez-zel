@@ -735,9 +735,12 @@ test("19) ecosystemOrchestrationRoutes enforces 401 on studio/admin hooks and va
 
 test("20) Static contract: t2-studio Meta Ads insights does not return hardcoded fake spend (4250) by default", () => {
   const studioServer = fs.readFileSync("D:/t2-studio/server.ts", "utf8");
-  const idx = studioServer.indexOf('app.get("/api/meta/ads/insights"');
-  assert.ok(idx > 0);
-  const snippet = studioServer.slice(idx, idx + 1500);
+  const fnIdx = studioServer.indexOf("async function handleMetaAdInsights");
+  const routeIdx = studioServer.indexOf('app.get("/api/meta/ads/insights"');
+  assert.ok(routeIdx > 0);
+  const snippet = fnIdx > 0
+    ? studioServer.slice(fnIdx, routeIdx + 120)
+    : studioServer.slice(routeIdx, routeIdx + 1500);
   assert.equal(snippet.includes("spend: 4250"), false);
   assert.ok(snippet.includes("connected: false"));
 });
@@ -2579,6 +2582,49 @@ test("Test 66: BullMQ worker uses geminiKeyPool split keys & loadGeminiKeysFromE
     if (prevPaid === undefined) delete process.env.GEMINI_PAID_API_KEY;
     else process.env.GEMINI_PAID_API_KEY = prevPaid;
   }
+});
+
+test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, ShadowEyeDock, TL /wall, SSE stream, 90s context cache & slim PWA", () => {
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("embedUrl: ''") &&
+      modalSrc.includes("ShadowEyeDock") &&
+      modalSrc.includes("key={agentEmbed.embedUrl}"),
+    "JarvisBattleStationModal must wait for signed ssoToken before mounting Sales iframe and mount ShadowEyeDock"
+  );
+
+  const eyeSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "ShadowEyeDock.tsx"), "utf8");
+  assert.ok(
+    eyeSrc.includes("togglePin") &&
+      eyeSrc.includes("addShadowEye") &&
+      eyeSrc.includes("tech_form") &&
+      eyeSrc.includes("studio_form") &&
+      eyeSrc.includes("sales_form") &&
+      eyeSrc.includes("onToggleMic"),
+    "ShadowEyeDock must support Pin, multiple eyes, 3 ecosystem forms, and floating mic"
+  );
+
+  const wallPath = path.join(process.cwd(), "components", "CommandWallTL.tsx");
+  assert.ok(fs.existsSync(wallPath), "CommandWallTL.tsx must exist");
+  const wallSrc = fs.readFileSync(wallPath, "utf8");
+  assert.ok(wallSrc.includes("QUADRANT TL • 01 • T2OS.APP") && wallSrc.includes("SYNC CLOCK LOCK"));
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("/api/system/jarvis-conversation-stream") &&
+      serverSrc.includes("text/event-stream") &&
+      serverSrc.includes("techEmbedUrl"),
+    "server.ts must expose SSE streaming endpoint and techEmbedUrl"
+  );
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(brainSrc.includes("brandLiveContextCache"), "jarvisBrainEngine must cache live brand context with 90s TTL");
+
+  const viteSrc = fs.readFileSync(path.join(process.cwd(), "vite.config.ts"), "utf8");
+  assert.ok(
+    viteSrc.includes("StaleWhileRevalidate") && viteSrc.includes("globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}']"),
+    "vite.config.ts must keep initial PWA precache slim"
+  );
 });
 
 

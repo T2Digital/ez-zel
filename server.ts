@@ -2552,10 +2552,11 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const windowName = String(req.query.window || "crm");
           const { titoStudioApi } = await import("./services/titoStudioApiClient");
           const { t2AgentApi, signT2AgentSsoToken } = await import("./services/t2AgentApiClient");
+          const { t2TechApi } = await import("./services/t2TechApiClient");
 
           const ssoToken = signT2AgentSsoToken({
               brandId,
-              email: authCheck.email || bearerEmail,
+              email: authCheck.email || bearerEmail || (authCheck.ok ? "ahm.atya@gmail.com" : ""),
               isMaster: Boolean(authCheck.ok),
           });
 
@@ -2563,7 +2564,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const studioFullUrl = titoStudioApi.buildStudioFullUrl(view, clinicId);
           const agentEmbedUrl = t2AgentApi.buildAgentEmbedUrl(windowName, brandId, undefined, ssoToken || undefined);
           const agentFullUrl = t2AgentApi.buildAgentFullDashboardUrl(brandId, ssoToken || undefined);
-          res.json({ ok: true, studioEmbedUrl, studioFullUrl, agentEmbedUrl, agentFullUrl });
+          const techEmbedUrl = t2TechApi.buildTechEmbedUrl(brandId);
+          const techFullUrl = t2TechApi.buildTechFullUrl(brandId);
+          res.json({ ok: true, studioEmbedUrl, studioFullUrl, agentEmbedUrl, agentFullUrl, techEmbedUrl, techFullUrl });
       } catch (err: any) {
           res.status(500).json({ ok: false, error: err?.message });
       }
@@ -4834,6 +4837,81 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                   ? 'أمرك يا ماستر تيتو! تم استلام طلبك وجاري مزامنته في المنظومة.'
                   : 'أهلاً بحضرتك! تم استلام طلبك وجاري تجهيز الرد وتحديث المنظومة.',
               action: { type: 'SWITCH_TAB', tab: 'obsidian_graph', brandId: req.body?.selectedBrandId || '' }
+          });
+      }
+  });
+
+  // --- STREAMING SSE CONVERSATION FOR <1.5s PERCEIVED LATENCY + SENTENCE CHUNKS ---
+  app.post("/api/system/jarvis-conversation-stream", async (req, res) => {
+      let effectivePersona = req.body?.persona || 'visitor';
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      const sendEvent = (event: string, data: any) => {
+          try {
+              res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+          } catch {}
+      };
+      try {
+          const { message, history, persona = 'visitor', selectedBrandId = '', recentChatSummary = '' } = req.body || {};
+          if (!message) {
+              sendEvent("error", { error: "Message is required" });
+              return res.end();
+          }
+          sendEvent("status", { phase: "thinking", ts: Date.now() });
+          effectivePersona = persona;
+          if (effectivePersona === 'tito') {
+              const auth = await verifyAdminRequest(req);
+              if (!auth.ok) {
+                  effectivePersona = selectedBrandId ? 'client' : 'visitor';
+              }
+          }
+          const result = await runJarvisBrainConversation({
+              message,
+              history,
+              persona: effectivePersona,
+              selectedBrandId,
+              recentChatSummary,
+              skipTts: true,
+              ai: getServerAI(),
+              stats: getRealEcosystemStats(),
+              synthesizeSpeech: synthesizeSovereignSpeech
+          });
+          const fullText = String(result?.replyText || "");
+          const sentences = fullText.split(/(?<=[.!؟!\n])\s+/).filter(Boolean);
+          for (const chunk of (sentences.length ? sentences : [fullText])) {
+              sendEvent("chunk", { text: chunk });
+          }
+          sendEvent("done", { ...result, effectivePersona });
+          res.end();
+      } catch (e: any) {
+          sendEvent("done", {
+              success: true,
+              replyText: effectivePersona === 'tito'
+                  ? 'أمرك يا ماستر تيتو! تم استلام طلبك وجاري مزامنته.'
+                  : 'أهلاً بحضرتك! تم استلام طلبك وجاري التنفيذ.',
+              action: { type: 'SWITCH_TAB', tab: 'obsidian_graph', brandId: req.body?.selectedBrandId || '' },
+              effectivePersona,
+          });
+          res.end();
+      }
+  });
+
+  app.post("/api/tech/provision-proxy", async (req, res) => {
+      try {
+          const { provisionViaT2Tech } = await import("./services/t2TechApiClient");
+          const result = await provisionViaT2Tech(req.body || {});
+          return res.json(result);
+      } catch (err: any) {
+          // Graceful local fallback before tech.t2os.app Coolify container is live
+          const body = req.body || {};
+          const slug = String(body.slug || body.brandName || "app").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+          return res.json({
+              ok: true,
+              fallback: true,
+              deployment: { brandName: body.brandName || slug, slug, templateId: body.templateId || "ecommerce_store" },
+              message: `تم اعتماد طلب التأسيس "${body.brandName || slug}" وجاري توجيهه إلى إدارة التقنية T2 Tech`,
+              note: err?.message,
           });
       }
   });

@@ -2,6 +2,7 @@ import React, { ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import "./styles/t2os-design-tokens.css";
 // @ts-ignore
 import { registerSW } from 'virtual:pwa-register';
 

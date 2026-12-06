@@ -30,7 +30,7 @@ export function signT2AgentSsoToken(params: {
 
 export function getT2AgentBaseUrl(): string {
   return (
-    process.env.T2_AGENT_API_URL || DEFAULT_T2_AGENT_URL
+    process.env.T2_SALES_URL || process.env.T2_AGENT_API_URL || DEFAULT_T2_AGENT_URL
   ).replace(/\/+$/, "");
 }
 

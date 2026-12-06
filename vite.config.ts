@@ -23,7 +23,18 @@ export default defineConfig(() => {
             clientsClaim: true,
             navigateFallbackDenylist: [/^\/al-genedy/, /^\/shop/, /^\/app\//, /^\/store\//, /^\/drop/, /^\/api\//],
             maximumFileSizeToCacheInBytes: 5000000,
-            globIgnores: ['**/vendor-web-llm*', '**/vendor-ai*', '**/vendor-ffmpeg*', '**/*.map', 'al-genedy/**', 'shop/**']
+            globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],
+            globIgnores: ['**/vendor-web-llm*', '**/vendor-ai*', '**/vendor-ffmpeg*', '**/*.map', 'al-genedy/**', 'shop/**'],
+            runtimeCaching: [
+              {
+                urlPattern: ({ request }: any) => request.destination === 'script',
+                handler: 'StaleWhileRevalidate',
+                options: {
+                  cacheName: 't2os-js-runtime',
+                  expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 },
+                },
+              },
+            ],
           },
           manifest: {
             name: 'Ez-Zel Shadow',

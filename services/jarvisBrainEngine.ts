@@ -43,6 +43,19 @@ export interface JarvisBrainOutput {
   resolvedBrandId: string;
 }
 
+const BRAND_CONTEXT_CACHE_TTL_MS = 90_000;
+const brandLiveContextCache = new Map<string, { value: string; expiresAt: number }>();
+
+export function clearBrandLiveContextCache(brandKey?: string): void {
+  if (!brandKey) {
+    brandLiveContextCache.clear();
+    return;
+  }
+  for (const k of brandLiveContextCache.keys()) {
+    if (k.startsWith(`${brandKey}::`)) brandLiveContextCache.delete(k);
+  }
+}
+
 /**
  * Maps internal ez-zel brand IDs/slugs/names to their real Tito Studio Firestore clinic document ID
  * so that phantom documents like `tito_media` (name: undefined) or fallback `"1"` (الشموخ) are never selected.
@@ -1264,15 +1277,20 @@ export async function runJarvisBrainConversation(
           message
         );
 
-      const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
-        quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 2500, null),
-        wantsYoutubeDetails
-          ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 3500, null)
-          : Promise.resolve(null),
-        wantsMetaDetails
-          ? quickTimeout<any>(titoStudioApi.getMetaPageInsights(studioClinicId), 3500, null)
-          : Promise.resolve(null),
-      ]);
+      const cacheKey = `${studioClinicId}::yt=${wantsYoutubeDetails ? 1 : 0}::meta=${wantsMetaDetails ? 1 : 0}`;
+      const cachedCtx = brandLiveContextCache.get(cacheKey);
+      if (cachedCtx && cachedCtx.expiresAt > Date.now()) {
+        liveSocialAndYouTubeContext = cachedCtx.value;
+      } else {
+        const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
+          quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 2500, null),
+          wantsYoutubeDetails
+            ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 3500, null)
+            : Promise.resolve(null),
+          wantsMetaDetails
+            ? quickTimeout<any>(titoStudioApi.getMetaPageInsights(studioClinicId), 3500, null)
+            : Promise.resolve(null),
+        ]);
 
       if (connStatus || ytAnalytics || metaInsights) {
         const accts: Record<string, any> = (connStatus?.accounts as Record<string, any>) || {};
@@ -1335,6 +1353,15 @@ export async function runJarvisBrainConversation(
           `قاعدة صارمة: ممنوع منعاً باتاً تخمين أو اختراع أسماء قنوات وهمية مثل "Tito Media Official" أو أي أرقام تقديرية! التزم حرفياً بالأسماء والأرقام الحية أعلاه فقط.`
         );
         liveSocialAndYouTubeContext = lines.join("\n");
+        if (brandLiveContextCache.size >= 60) {
+          const oldestKey = brandLiveContextCache.keys().next().value;
+          if (oldestKey) brandLiveContextCache.delete(oldestKey);
+        }
+        brandLiveContextCache.set(cacheKey, {
+          value: liveSocialAndYouTubeContext,
+          expiresAt: Date.now() + BRAND_CONTEXT_CACHE_TTL_MS,
+        });
+      }
       }
     } catch {}
   }

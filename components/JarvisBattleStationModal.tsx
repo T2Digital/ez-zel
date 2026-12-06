@@ -32,6 +32,7 @@ const JarvisAgentFleetDeck = React.lazy(() => import('./jarvis/JarvisAgentFleetD
 import { JarvisArcReactorCore, JarvisVoicePhase } from './jarvis/JarvisArcReactorCore';
 const JarvisDynamicWidgetHUD = React.lazy(() => import('./jarvis/JarvisDynamicWidgetHUD').then(m => ({ default: m.JarvisDynamicWidgetHUD })));
 const JarvisConnectionModals = React.lazy(() => import('./jarvis/JarvisConnectionModals').then(m => ({ default: m.JarvisConnectionModals })));
+const ShadowEyeDock = React.lazy(() => import('./jarvis/ShadowEyeDock').then(m => ({ default: m.ShadowEyeDock })));
 import { JarvisBrandCommandHub, resolveBrandWebUrl } from './jarvis/JarvisBrandCommandHub';
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
@@ -522,7 +523,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [isClickingCursor, setIsClickingCursor] = useState(false);
 
   // Active Command Deck Tab: 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'app_cloner' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'obsidian_graph' | 'agency_overview' | 'brand_hub'
-  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'obsidian_graph' | 'agency_overview' | 'brand_hub' | 'catalog'>(() => {
+  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'obsidian_graph' | 'agency_overview' | 'brand_hub' | 'catalog' | 'shadow_eye'>(() => {
     try {
       const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
       if (raw) {
@@ -1441,7 +1442,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const fallbackEmbedUrl = `https://agent.t2os.app/embed/${encodeURIComponent(windowName)}?brandId=${encodeURIComponent(bKey)}&embed=1`;
     const fallbackFullUrl = `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`;
     setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-    setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: fallbackEmbedUrl, fullUrl: fallbackFullUrl });
+    // Hold iframe src empty until signed SSO token is fetched so agent never boots with 401 ("تعذر تحميل البراندات")
+    setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: '', fullUrl: fallbackFullUrl });
     try {
       const headers = await getAdminAuthHeaders();
       const res = await fetch(
@@ -1457,8 +1459,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           embedUrl: d.agentEmbedUrl,
           fullUrl: d.agentFullUrl || fallbackFullUrl,
         });
+        return;
       }
     } catch {}
+    setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: fallbackEmbedUrl, fullUrl: fallbackFullUrl });
   };
 
   openRealStudioRef.current = (v = 'calendar', bId?: string) => {
@@ -3817,6 +3821,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     </button>
                     <button
                       type="button"
+                      onClick={() => setActiveDeckTab((prev) => prev === 'shadow_eye' ? 'obsidian_graph' : 'shadow_eye')}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        activeDeckTab === 'shadow_eye'
+                          ? 'bg-sky-400 text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.45)]'
+                          : 'bg-sky-500/15 text-sky-200 border-sky-400/40 hover:bg-sky-500/30'
+                      }`}
+                    >
+                      👁️ عين الظل (Tech•3 Forms)
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         if (agentEmbed?.open) {
                           setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
@@ -3830,7 +3845,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/35'
                       }`}
                     >
-                      {(isMasterAdmin && !adminPreviewVisitor) ? '🤖 تيتو أجنت الحقيقي' : '🤖 وكيل المبيعات والواتساب'}
+                      {(isMasterAdmin && !adminPreviewVisitor) ? '🤖 T2 Sales (تيتو أجنت الحقيقي)' : '🤖 وكيل المبيعات والواتساب (T2 Sales)'}
                     </button>
                     <button
                       type="button"
@@ -3970,12 +3985,36 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         </button>
                       </div>
                     </div>
-                    <iframe
-                      ref={agentIframeRef}
-                      src={agentEmbed.embedUrl}
-                      title="T2OS Agent Embed"
-                      className="w-full flex-1 border-0 bg-[#020617]"
-                      allow="clipboard-write; microphone; camera"
+                    {agentEmbed.embedUrl ? (
+                      <iframe
+                        key={agentEmbed.embedUrl}
+                        ref={agentIframeRef}
+                        src={agentEmbed.embedUrl}
+                        title="T2 Sales Embed"
+                        className="w-full flex-1 border-0 bg-[#020617]"
+                        allow="clipboard-write; microphone; camera"
+                      />
+                    ) : (
+                      <div className="w-full flex-1 bg-[#020617] flex items-center justify-center text-emerald-300 text-xs font-bold gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                        <span>جاري تفعيل الدخول الموحد لإدارة المبيعات T2 Sales...</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeDeckTab === 'shadow_eye' && (
+                  <div className="relative z-20 w-full mt-1">
+                    <ShadowEyeDock
+                      activeBrand={currentSelectedBrand}
+                      isListening={isListening}
+                      onToggleMic={handleToggleListening}
+                      onDispatchCommand={(cmd) => handleSendLiveCommand(cmd)}
+                      studioEmbedUrl={studioEmbed?.embedUrl}
+                      agentEmbedUrl={agentEmbed?.embedUrl}
+                      onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
+                      onOpenSales={(w) => openRealAgentUnderCore(w || 'crm')}
+                      onCloseAll={() => setActiveDeckTab('obsidian_graph')}
                     />
                   </div>
                 )}

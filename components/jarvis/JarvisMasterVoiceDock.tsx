@@ -162,7 +162,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           <span>اضغط لسماع ترحيب جارفيس الصوتي</span>
         </button>
       )}
-      {/* Persistent Readable Jarvis Reply Card (never overwritten when mic reopens) */}
+      {/* Compact Obsidian News-Ticker Caption Bar */}
       <AnimatePresence>
         {lastReplyText && (
           <motion.div
@@ -170,20 +170,20 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ type: "spring", damping: 22, stiffness: 300 }}
-            className="w-full shrink-0 rounded-2xl bg-[#040c22]/98 border border-cyan-400/45 shadow-[0_0_30px_rgba(0,240,255,0.2)] backdrop-blur-2xl overflow-hidden text-right"
+            className="w-full shrink-0 rounded-2xl t2-obsidian-panel t2-caption-ticker border-sky-400/35 overflow-hidden text-right"
             dir="rtl"
           >
-            <div className="px-3.5 py-1.5 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between gap-2 text-[10.5px]">
-              <span className="font-black text-cyan-300 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                رد جارفيس التنفيذي
+            <div className="px-3.5 py-1.5 bg-sky-500/10 border-b border-white/10 flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="font-black text-sky-300 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+                كابشن جارفس المباشر
               </span>
               <div className="flex items-center gap-1.5">
                 {onReplayFullReply && (
                   <button
                     type="button"
                     onClick={onReplayFullReply}
-                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/35 font-bold flex items-center gap-1 cursor-pointer"
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/35 font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>استماع كامل</span>
@@ -194,14 +194,14 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
                     type="button"
                     onClick={onClearLastReply}
                     aria-label="إخفاء الرد"
-                    className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                    className="min-w-[34px] min-h-[34px] p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
             </div>
-            <div className="max-h-48 overflow-y-auto px-4 py-2">
+            <div className="max-h-28 overflow-y-auto px-4 py-2">
               <FormattedJarvisReply text={lastReplyText} />
             </div>
           </motion.div>

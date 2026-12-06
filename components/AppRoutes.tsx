@@ -85,6 +85,7 @@ const CommandCenter = lazy(() => import("./CommandCenter"));
 const WorkspaceExplorer = lazy(() => import("./WorkspaceExplorer"));
 const AssistantWidget = lazy(() => import("./AssistantWidget").then(m => ({ default: m.AssistantWidget })));
 const ClientPortalView = lazy(() => import("./ClientPortalView").then(m => ({ default: m.ClientPortalView })));
+const CommandWallTL = lazy(() => import("./CommandWallTL").then(m => ({ default: m.CommandWallTL })));
 const JarvisBattleStationModal = lazy(() =>
   import("./JarvisBattleStationModal").then(m => ({ default: m.JarvisBattleStationModal }))
 );
@@ -445,6 +446,23 @@ export const AppRoutes: React.FC = () => {
             onClose={() => navigate(user ? "/pricing?upgrade=1" : "/pricing")}
             onNavigateTo={handleJarvisRouteNavigate}
           />
+        }
+      />
+
+      <Route
+        path="/wall"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[#03060e]" />}>
+            <CommandWallTL />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/command-wall"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[#03060e]" />}>
+            <CommandWallTL />
+          </Suspense>
         }
       />
 
