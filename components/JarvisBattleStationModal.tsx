@@ -10,7 +10,7 @@ import {
   Calendar, CalendarDays, Clock, Megaphone
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying, getLocalVoiceLockMode, setLocalVoiceLockMode, type ClientVoiceLockMode } from '../services/speechService';
+import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying } from '../services/speechService';
 import { WakeWordEngine, playWakeChime } from '../services/wakeWordService';
 const JarvisAutonomousAgencyDeck = React.lazy(() => import('./jarvis/JarvisAutonomousAgencyDeck').then(m => ({ default: m.JarvisAutonomousAgencyDeck })));
 const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
@@ -539,7 +539,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     return initialPersona === 'client' || !isMasterAdmin ? 'brand_hub' : 'obsidian_graph';
   });
   const [qaMonitorData, setQaMonitorData] = useState<{ loading: boolean; items: any[]; avgScore: number; passCount: number; publishedCount: number; scheduledCount: number; draftCount: number }>({ loading: false, items: [], avgScore: 0, passCount: 0, publishedCount: 0, scheduledCount: 0, draftCount: 0 });
-  const [voiceLockMode, setVoiceLockMode] = useState<ClientVoiceLockMode>(() => getLocalVoiceLockMode());
   const [showAllEcosystemBrands, setShowAllEcosystemBrands] = useState<boolean>(true);
   const [isRecoverModalOpen, setIsRecoverModalOpen] = useState<boolean>(false);
   const [recoverQueryInput, setRecoverQueryInput] = useState<string>('');
@@ -1258,10 +1257,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         })
         .catch(() => {});
 
-      // Fetch all brands with their weekly content plans (admin only)
+      // Fetch all brands with their weekly content plans (admin only — supports both Bearer & HTTP-only admin cookie)
       (async () => {
         const headers = await getAdminAuthHeaders();
-        if (!headers['Authorization']) return;
         fetch('/api/cloner/brands?includeAll=1', { credentials: 'include', headers })
           .then(r => (r.ok ? r.json() : null))
           .then(d => {
@@ -3133,42 +3131,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={async () => {
-                const next: ClientVoiceLockMode =
-                  voiceLockMode === 'auto'
-                    ? 'edge_egyptian'
-                    : voiceLockMode === 'edge_egyptian'
-                    ? 'gemini_human'
-                    : 'auto';
-                setLocalVoiceLockMode(next);
-                setVoiceLockMode(next);
-                try {
-                  await fetch('/api/tts/voice-mode', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mode: next }),
-                  });
-                } catch {}
-                toast.success(
-                  next === 'edge_egyptian'
-                    ? 'تم قفل الصوت على النبرة المصرية الموحدة (سريع ومستقر 100%)'
-                    : next === 'gemini_human'
-                    ? 'تم اختيار صوت Gemini البشري المتطور'
-                    : 'الوضع التلقائي (Gemini البشري + ثبات مصري)'
-                );
-              }}
-              className="px-2 sm:px-2.5 py-1.5 rounded-xl t2-obsidian-pill text-[10px] font-bold text-indigo-200 whitespace-nowrap cursor-pointer"
-              title="قفل وتثبيت محرك صوت جارفس"
-            >
-              {voiceLockMode === 'edge_egyptian'
-                ? '🔊 صوت: مصري موحد'
-                : voiceLockMode === 'gemini_human'
-                ? '🔊 صوت: Gemini بشري'
-                : '🔊 صوت: ذكي تلقائي'}
-            </button>
-
             {isMasterAdmin && (
               <button
                 type="button"
@@ -3738,191 +3700,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               />
             )}
 
-            {/* SINGLE OBSIDIAN BRAND HUD INSPECTOR FOR ADMIN */}
-            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
-              <div className="w-full flex flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right shrink-0">
-
-                {/* 2026 SPATIAL BRAND HUD INSPECTOR (SLEEK SINGLE FLOATING DOCK — ZERO DUPLICATE POPOVER) */}
-                {selectedBrand && activeDeckTab !== 'brand_hub' && (
-                  <div className="w-full p-2 sm:p-3 rounded-2xl bg-black/85 border border-cyan-400/40 backdrop-blur-2xl flex items-center justify-between flex-wrap gap-1.5 sm:gap-2.5 shadow-[0_0_30px_rgba(0,240,255,0.2)] animate-in fade-in slide-in-from-bottom-2">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-black text-black shadow-md text-sm">
-                        {selectedBrand.name.slice(0, 1)}
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-black text-white flex items-center gap-2">
-                          {selectedBrand.name}
-                          <span className="text-[9.5px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">
-                            {selectedBrand.businessType || 'نشاط تجاري'}
-                          </span>
-                        </h4>
-                        <p className="text-[10px] text-white/60">
-                          {(selectedBrand as any).whatsappConnected
-                            ? `واتساب: متصل (${(selectedBrand as any).liveWhatsappMessagesCount ?? 0} رسالة)`
-                            : 'واتساب: غير مربوط'}{' '}
-                          • منشورات الاستوديو:{' '}
-                          {Number(
-                            (selectedBrand as any).studioPostsCount ??
-                              (Array.isArray(selectedBrand.weekContentPlan) ? selectedBrand.weekContentPlan.length : 0)
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        onClick={() => setActiveDeckTab('brand_hub')}
-                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-[10px] font-black flex items-center gap-1 transition shadow-[0_0_15px_rgba(0,240,255,0.35)] cursor-pointer"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        <span>إدارة البراند (4 أركان)</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveDeckTab('catalog')}
-                        className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        <span>الكتالوج</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveDeckTab('content_qa_monitor')}
-                        className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>مراقب QA</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveDeckTab('ad_launcher')}
-                        className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-200 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <TrendingUp className="w-3.5 h-3.5" />
-                        <span>الإعلانات</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          const u = resolveBrandWebUrl(selectedBrand);
-                          if (u) window.open(u, '_blank', 'noopener,noreferrer');
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/50 text-blue-200 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>فتح التطبيق</span>
-                      </button>
-                      <button
-                        onClick={() => setSelectedBrandId('')}
-                        className="p-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-white/50 hover:text-rose-300 border border-white/10 transition cursor-pointer"
-                        title="إلغاء التحديد"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-              </div>
-            )}
-
-            {/* LIVE 4-KPI EXECUTIVE BRAND STRIP (EXECUTIVE_KPI_STRIP — 100% REAL SCOPED TELEMETRY) */}
-            {!adminPreviewVisitor && currentSelectedBrand && (
-              <div className="relative z-20 w-full grid grid-cols-2 lg:grid-cols-4 gap-2 font-['Cairo'] text-right" dir="rtl">
-                {(() => {
-                  const catalogLen = Array.isArray(currentSelectedBrand?.productsCatalog) ? currentSelectedBrand.productsCatalog.length : 0;
-                  const bookingsLen = Number(activeBrandLiveBookings || 0);
-                  const liveStoreUrl = resolveBrandWebUrl(currentSelectedBrand);
-                  const channelKeys = ['whatsapp', 'facebook', 'instagram', 'youtube', 'tiktok', 'x', 'snapchat', 'google_business'];
-                  const connectedCount = channelKeys.filter((k) => {
-                    if (k === 'whatsapp') {
-                      if (typeof activeBrandChannelsStatus?.whatsapp?.connected === 'boolean') {
-                        return activeBrandChannelsStatus.whatsapp.connected;
-                      }
-                      return Boolean((currentSelectedBrand as any)?.whatsappConnected);
-                    }
-                    if (activeBrandChannelsStatus?.social && typeof activeBrandChannelsStatus.social[k] === 'boolean') {
-                      return activeBrandChannelsStatus.social[k];
-                    }
-                    if (k === 'facebook' || k === 'instagram') return Boolean((currentSelectedBrand as any)?.metaConnected);
-                    return false;
-                  }).length;
-                  const scheduledCount = Array.isArray(currentSelectedBrand?.weekContentPlan) ? currentSelectedBrand.weekContentPlan.length : 0;
-                  const waOk = Boolean(activeBrandChannelsStatus?.whatsapp?.connected ?? (currentSelectedBrand as any)?.whatsappConnected);
-                  const subLabel = isMasterAdmin
-                    ? '👑 باقة الماستر غير محدودة'
-                    : persona === 'client'
-                    ? '💎 باقة مفعّلة'
-                    : '🚀 تجربة مجانية 7 أيام';
-
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (liveStoreUrl) {
-                            const sep = liveStoreUrl.includes('?') ? '&' : '?';
-                            window.open(`${liveStoreUrl}${sep}admin=1`, '_blank', 'noopener,noreferrer');
-                          } else {
-                            setActiveDeckTab('brand_hub');
-                          }
-                        }}
-                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-cyan-500/15 border border-cyan-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] text-white/70 font-bold">🛒 التطبيق / الحجوزات</div>
-                          <div className="text-xs font-black text-cyan-300 truncate">
-                            {currentSelectedBrand?.appTemplate === 'services_booking' ? `${bookingsLen} حجز حي` : `${catalogLen} عنصر • ${bookingsLen} طلب`}
-                          </div>
-                        </div>
-                        <span className="text-[9.5px] font-black text-cyan-200 bg-cyan-500/15 px-2 py-0.5 rounded-lg shrink-0">إدارة ↗</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openRealStudioUnderCore('calendar')}
-                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-purple-500/15 border border-purple-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] text-white/70 font-bold">🎬 الاستوديو والمحتوى</div>
-                          <div className="text-xs font-black text-purple-300 truncate">{connectedCount}/8 متصل • {scheduledCount} مجدول</div>
-                        </div>
-                        <span className="text-[9.5px] font-black text-purple-200 bg-purple-500/20 px-2 py-0.5 rounded-lg shrink-0">فتح</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openRealAgentUnderCore('crm')}
-                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-emerald-500/15 border border-emerald-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] text-white/70 font-bold">🤖 الأجنت والواتساب</div>
-                          <div className={`text-xs font-black truncate ${waOk ? 'text-emerald-300' : 'text-amber-300'}`}>
-                            {waOk ? 'متصل وفعّال ✅' : 'جاهز للربط (QR)'}
-                          </div>
-                        </div>
-                        <span className="text-[9.5px] font-black text-emerald-200 bg-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">CRM</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => { window.location.href = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`; }}
-                        className="min-h-[56px] p-2.5 rounded-2xl bg-[#020817]/90 hover:bg-amber-500/15 border border-amber-400/35 backdrop-blur-md text-right transition cursor-pointer flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[10px] text-white/60 font-bold truncate">💎 الحساب والاشتراك</div>
-                          <div className="text-xs font-black text-amber-300 truncate">{subLabel}</div>
-                        </div>
-                        <span className="text-[9.5px] font-black text-amber-200 bg-amber-500/20 px-2 py-0.5 rounded-lg shrink-0">الباقات</span>
-                      </button>
-                    </>
-                  );
-                })()}
-              </div>
-            )}
-
-            {/* UNDER-CORE WORKSPACE BAR + EMBEDDED LIVE DOCKS (NEVER COVERS CORE OR OBSIDIAN) */}
+            {/* UNDER-CORE WORKSPACE BAR + UNIFIED SHADOW EYE VIEWPORT (BRAND OVERVIEW & EXECUTIVE_KPI_STRIP INSIDE SHADOW EYE) */}
               <div className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
-                <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl bg-[#040c22]/85 border border-cyan-400/25 backdrop-blur-xl">
+                <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl t2-obsidian-panel">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: 'obsidian_graph', label: '🔵 التركيز على النواة' },
+                      { id: 'obsidian_graph', label: '👁️ عين الظل والبراند' },
                       { id: 'brand_hub', label: '🏢 غرفة البراند والـ 8 منصات' },
                       { id: 'catalog', label: '📦 الكتالوج' },
                       ...(isMasterAdmin && !adminPreviewVisitor ? [{ id: 'studio_calendar', label: '📅 ملخص الخطة' }] : []),
@@ -3939,8 +3722,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                             isActive
-                              ? 'bg-cyan-500 text-black border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.4)]'
-                              : 'bg-white/5 text-white/75 border-white/10 hover:border-cyan-400/40 hover:text-white'
+                              ? 'bg-sky-400 text-slate-950 border-sky-300'
+                              : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
                           }`}
                         >
                           {tab.label}
@@ -3960,8 +3743,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       }}
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                         studioEmbed?.open
-                          ? 'bg-purple-500 text-white border-purple-300 shadow-[0_0_14px_rgba(168,85,247,0.45)]'
-                          : 'bg-purple-500/20 text-purple-200 border-purple-400/40 hover:bg-purple-500/35'
+                          ? 'bg-purple-500 text-white border-purple-300'
+                          : 't2-obsidian-pill text-purple-200 hover:bg-purple-500/20'
                       }`}
                     >
                       {(isMasterAdmin && !adminPreviewVisitor) ? '🎬 تيتو ستوديو الحقيقي' : '🎬 استوديو المحتوى'}
@@ -3971,8 +3754,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       onClick={() => setActiveDeckTab((prev) => prev === 'shadow_eye' ? 'obsidian_graph' : 'shadow_eye')}
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                         activeDeckTab === 'shadow_eye'
-                          ? 'bg-sky-400 text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.45)]'
-                          : 'bg-sky-500/15 text-sky-200 border-sky-400/40 hover:bg-sky-500/30'
+                          ? 'bg-sky-400 text-slate-950 border-sky-200'
+                          : 't2-obsidian-pill text-sky-200'
                       }`}
                     >
                       👁️ عين الظل (Tech•3 Forms)
@@ -3988,8 +3771,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       }}
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
                         agentEmbed?.open
-                          ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
-                          : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/35'
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                          : 't2-obsidian-pill text-emerald-200 hover:bg-emerald-500/20'
                       }`}
                     >
                       {(isMasterAdmin && !adminPreviewVisitor) ? '🤖 T2 Sales (تيتو أجنت الحقيقي)' : '🤖 وكيل المبيعات والواتساب (T2 Sales)'}
@@ -3997,7 +3780,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     <button
                       type="button"
                       onClick={() => openRealStudioUnderCore('metaAds')}
-                      className="px-2.5 py-1 rounded-xl text-[10px] font-bold border bg-amber-500/15 text-amber-200 border-amber-400/35 hover:bg-amber-500/30 transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-xl text-[10px] font-bold t2-obsidian-pill text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
                     >
                       📈 إعلانات ميتا الحقيقية
                     </button>
@@ -4154,6 +3937,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   <div className="relative z-20 w-full mt-1">
                     <ShadowEyeDock
                       activeBrand={currentSelectedBrand}
+                      isMasterAdmin={isMasterAdmin && !adminPreviewVisitor}
+                      persona={persona}
+                      activeBrandLiveBookings={activeBrandLiveBookings}
+                      activeBrandChannelsStatus={activeBrandChannelsStatus}
+                      brandWebUrl={currentSelectedBrand ? resolveBrandWebUrl(currentSelectedBrand) : ''}
                       isListening={isListening}
                       onToggleMic={handleToggleListening}
                       onDispatchCommand={(cmd) => handleSendLiveCommand(cmd)}
@@ -4162,6 +3950,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       techEmbedUrl={`https://tech.t2os.app/?embed=1&brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}`}
                       onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
                       onOpenSales={(w) => openRealAgentUnderCore(w || 'crm')}
+                      onOpenBrandHub={() => setActiveDeckTab('brand_hub')}
+                      onOpenCatalog={() => setActiveDeckTab('catalog')}
+                      onOpenQaMonitor={() => setActiveDeckTab('content_qa_monitor')}
+                      onOpenAdLauncher={() => setActiveDeckTab('ad_launcher')}
+                      onOpenPricing={() => {
+                        window.location.href = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`;
+                      }}
+                      onClearSelectedBrand={() => setSelectedBrandId('')}
                       onCloseAll={() => setActiveDeckTab('brand_hub')}
                     />
                   </div>
@@ -5195,7 +4991,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               <div className="flex items-center justify-between pb-2 border-b border-cyan-500/25">
                 <span className="text-xs font-black text-cyan-300 flex items-center gap-1.5">
                   <Bot className="w-4 h-4 text-cyan-400" />
-                  النافذة 3: وكيل الواتساب الصوتي (Gemini 24kHz) وقنوات ميتا
+                  النافذة 3: وكيل الواتساب الصوتي وقنوات ميتا
                 </span>
                 <span className="text-[10px] font-mono bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded-full border border-cyan-500/30">
                   ACTIVE 24/7

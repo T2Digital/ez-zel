@@ -244,7 +244,7 @@ export const JarvisDynamicWidgetHUD: React.FC<JarvisDynamicWidgetHUDProps> = ({
               {
                 name: 'سيرفر الظل / جارفس',
                 status: liveData?.ezZel?.status || 'CONNECTED',
-                detail: `Gemini: ${liveData?.ezZel?.geminiConfigured ? 'جاهز' : 'ناقص'} • Disk: ${liveData?.ezZel?.persistentDisk ? 'متصل' : 'محلي'}`,
+                detail: `الذكاء الصوتي والنصي: ${liveData?.ezZel?.geminiConfigured ? 'جاهز' : 'ناقص'} • Disk: ${liveData?.ezZel?.persistentDisk ? 'متصل' : 'محلي'}`,
               },
               {
                 name: 'تيتو ستوديو API',
@@ -302,7 +302,7 @@ export const JarvisDynamicWidgetHUD: React.FC<JarvisDynamicWidgetHUDProps> = ({
             </div>
 
             <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
-              <div className="text-[10px] text-slate-400">مفتاح Gemini المدفوع & AI</div>
+              <div className="text-[10px] text-slate-400">محرك الذكاء الاصطناعي والرصيد</div>
               <div className={`text-[11px] font-black mt-0.5 ${liveData?.aiQuota?.hasPaidGeminiKey ? 'text-emerald-300' : 'text-amber-300'}`}>
                 {liveData?.aiQuota?.hasPaidGeminiKey ? '💎 مفتاح مدفوع نشط' : '⚡ Free Tier + بدائل نشطة'}
               </div>

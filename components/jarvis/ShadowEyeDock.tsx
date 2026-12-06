@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Eye,
   Pin,
@@ -14,18 +14,27 @@ import {
   ExternalLink,
   CheckCircle2,
   Loader2,
+  Layers,
+  ShoppingBag,
+  ShieldCheck,
+  TrendingUp,
 } from 'lucide-react';
 
 export interface ShadowEyeInstance {
   id: string;
   title: string;
-  mode: 'tech_form' | 'studio_form' | 'sales_form' | 'tech_live' | 'studio_live' | 'sales_live' | 'external_url';
+  mode: 'brand_overview' | 'tech_form' | 'studio_form' | 'sales_form' | 'tech_live' | 'studio_live' | 'sales_live' | 'external_url';
   url?: string;
   pinned?: boolean;
 }
 
 export interface ShadowEyeDockProps {
   activeBrand?: any;
+  isMasterAdmin?: boolean;
+  persona?: string;
+  activeBrandLiveBookings?: number;
+  activeBrandChannelsStatus?: any;
+  brandWebUrl?: string;
   isListening?: boolean;
   onToggleMic?: () => void;
   onDispatchCommand?: (msg: string) => void;
@@ -34,11 +43,22 @@ export interface ShadowEyeDockProps {
   techEmbedUrl?: string;
   onOpenStudio?: (view?: string) => void;
   onOpenSales?: (windowName?: string) => void;
+  onOpenBrandHub?: () => void;
+  onOpenCatalog?: () => void;
+  onOpenQaMonitor?: () => void;
+  onOpenAdLauncher?: () => void;
+  onOpenPricing?: () => void;
+  onClearSelectedBrand?: () => void;
   onCloseAll?: () => void;
 }
 
 export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
   activeBrand,
+  isMasterAdmin = false,
+  persona = 'visitor',
+  activeBrandLiveBookings = 0,
+  activeBrandChannelsStatus = null,
+  brandWebUrl = '',
   isListening = false,
   onToggleMic,
   onDispatchCommand,
@@ -47,10 +67,16 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
   techEmbedUrl,
   onOpenStudio,
   onOpenSales,
+  onOpenBrandHub,
+  onOpenCatalog,
+  onOpenQaMonitor,
+  onOpenAdLauncher,
+  onOpenPricing,
+  onClearSelectedBrand,
   onCloseAll,
 }) => {
   const [eyes, setEyes] = useState<ShadowEyeInstance[]>([
-    { id: 'eye-main', title: 'عين الظل الرئيسية (Tech • Studio • Sales)', mode: 'tech_form', pinned: true },
+    { id: 'eye-main', title: 'عين الظل — لوحة البراند والإدارات', mode: activeBrand ? 'brand_overview' : 'tech_form', pinned: true },
   ]);
   const [mobileActiveIdx, setMobileActiveIdx] = useState(0);
   const [externalInput, setExternalInput] = useState('https://studio.t2os.app/?view=spaceMonitor');
@@ -65,10 +91,21 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setFormState((s) => ({
+      ...s,
+      brandName: activeBrand?.name || '',
+      industry: activeBrand?.businessType || '',
+      phone: activeBrand?.phone || '',
+      templateId: activeBrand?.appTemplate || 'ecommerce_store',
+    }));
+  }, [activeBrand?.id, activeBrand?.name, activeBrand?.businessType, activeBrand?.phone, activeBrand?.appTemplate]);
+
   const addShadowEye = (preset: ShadowEyeInstance['mode']) => {
     setEyes((prev) => {
       if (prev.length >= 4) return prev;
       const labelMap: Record<ShadowEyeInstance['mode'], string> = {
+        brand_overview: 'ملخص البراند المباشر',
         tech_form: 'فورم إدارة التقنية (T2 Tech)',
         studio_form: 'فورم إدارة التسويق (T2 Studio)',
         sales_form: 'فورم إدارة المبيعات (T2 Sales)',
@@ -207,7 +244,7 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
           <div key={eye.id} className={`${eyes.length > 1 && idx !== mobileActiveIdx ? 'hidden sm:flex' : 'flex'} rounded-2xl bg-[#040919]/90 border border-white/10 hover:border-sky-400/30 transition-all p-3.5 flex-col gap-3 min-h-[280px]`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {(['tech_form', 'studio_form', 'sales_form', 'tech_live', 'studio_live', 'sales_live', 'external_url'] as const).map((m) => (
+                {(['brand_overview', 'tech_form', 'studio_form', 'sales_form', 'tech_live', 'studio_live', 'sales_live', 'external_url'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -216,7 +253,9 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
                       eye.mode === m ? 'bg-sky-500 text-slate-950' : 'bg-white/5 text-slate-300 hover:text-white'
                     }`}
                   >
-                    {m === 'tech_form'
+                    {m === 'brand_overview'
+                      ? 'البراند'
+                      : m === 'tech_form'
                       ? 'فورم التقنية'
                       : m === 'studio_form'
                       ? 'فورم التسويق'
@@ -248,6 +287,143 @@ export const ShadowEyeDock: React.FC<ShadowEyeDockProps> = ({
                 )}
               </div>
             </div>
+
+            {eye.mode === 'brand_overview' && activeBrand && (() => {
+              const catalogLen = Array.isArray(activeBrand?.productsCatalog) ? activeBrand.productsCatalog.length : 0;
+              const bookingsLen = Number(activeBrandLiveBookings || 0);
+              const channelKeys = ['whatsapp', 'facebook', 'instagram', 'youtube', 'tiktok', 'x', 'snapchat', 'google_business'];
+              const connectedCount = channelKeys.filter((k) => {
+                if (k === 'whatsapp') {
+                  if (typeof activeBrandChannelsStatus?.whatsapp?.connected === 'boolean') return activeBrandChannelsStatus.whatsapp.connected;
+                  return Boolean(activeBrand?.whatsappConnected);
+                }
+                if (activeBrandChannelsStatus?.social && typeof activeBrandChannelsStatus.social[k] === 'boolean') {
+                  return activeBrandChannelsStatus.social[k];
+                }
+                if (k === 'facebook' || k === 'instagram') return Boolean(activeBrand?.metaConnected);
+                return false;
+              }).length;
+              const scheduledCount = Array.isArray(activeBrand?.weekContentPlan) ? activeBrand.weekContentPlan.length : 0;
+              const waOk = Boolean(activeBrandChannelsStatus?.whatsapp?.connected ?? activeBrand?.whatsappConnected);
+              const subLabel = isMasterAdmin
+                ? '👑 باقة الماستر غير محدودة'
+                : persona === 'client'
+                ? '💎 باقة مفعّلة'
+                : '🚀 تجربة مجانية 7 أيام';
+
+              return (
+                <div className="flex flex-col gap-3 text-right">
+                  {/* Brand Top Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center font-black text-slate-950 text-sm shrink-0">
+                        {(activeBrand.name || 'T2').slice(0, 2)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h5 className="text-sm font-black text-white truncate">{activeBrand.name}</h5>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 font-bold">
+                            {activeBrand.businessType || 'نشاط تجاري'}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-400 truncate">
+                          {waOk ? `واتساب متصل` : 'واتساب: جاهز للربط'} • منشورات الاستوديو:{' '}
+                          {Number(activeBrand.studioPostsCount ?? scheduledCount)} • القنوات: {connectedCount}/8
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onOpenBrandHub && (
+                        <button type="button" onClick={onOpenBrandHub} className="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-[10.5px] font-black flex items-center gap-1 cursor-pointer">
+                          <Layers className="w-3.5 h-3.5" /> إدارة البراند والـ 8 منصات
+                        </button>
+                      )}
+                      {onOpenCatalog && (
+                        <button type="button" onClick={onOpenCatalog} className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer">
+                          <ShoppingBag className="w-3.5 h-3.5 text-cyan-300" /> الكتالوج
+                        </button>
+                      )}
+                      {onOpenQaMonitor && (
+                        <button type="button" onClick={onOpenQaMonitor} className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-emerald-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> مراقب QA
+                        </button>
+                      )}
+                      {onOpenAdLauncher && (
+                        <button type="button" onClick={onOpenAdLauncher} className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-amber-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer">
+                          <TrendingUp className="w-3.5 h-3.5 text-amber-400" /> الإعلانات
+                        </button>
+                      )}
+                      {brandWebUrl && (
+                        <a href={brandWebUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold flex items-center gap-1">
+                          <ExternalLink className="w-3.5 h-3.5" /> فتح التطبيق
+                        </a>
+                      )}
+                      {onClearSelectedBrand && (
+                        <button type="button" onClick={onClearSelectedBrand} className="p-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 cursor-pointer" title="إلغاء التحديد">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4 Live Department KPIs inside Shadow Eye */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateEyeMode(eye.id, 'tech_live')}
+                      className="p-2.5 rounded-2xl bg-white/[0.03] hover:bg-sky-500/10 border border-white/10 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 font-bold">🛒 التطبيق / الحجوزات</div>
+                        <div className="text-xs font-black text-sky-300 truncate">
+                          {activeBrand?.appTemplate === 'services_booking' ? `${bookingsLen} حجز حي` : `${catalogLen} عنصر • ${bookingsLen} طلب`}
+                        </div>
+                      </div>
+                      <span className="text-[9.5px] font-black text-sky-200 bg-sky-500/15 px-2 py-0.5 rounded-lg shrink-0">T2 Tech</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => (onOpenStudio ? onOpenStudio('calendar') : updateEyeMode(eye.id, 'studio_live'))}
+                      className="p-2.5 rounded-2xl bg-white/[0.03] hover:bg-purple-500/10 border border-white/10 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 font-bold">🎬 الاستوديو والمحتوى</div>
+                        <div className="text-xs font-black text-purple-300 truncate">{connectedCount}/8 متصل • {scheduledCount} مجدول</div>
+                      </div>
+                      <span className="text-[9.5px] font-black text-purple-200 bg-purple-500/20 px-2 py-0.5 rounded-lg shrink-0">Studio</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => (onOpenSales ? onOpenSales('crm') : updateEyeMode(eye.id, 'sales_live'))}
+                      className="p-2.5 rounded-2xl bg-white/[0.03] hover:bg-emerald-500/10 border border-white/10 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 font-bold">🤖 المبيعات والواتساب</div>
+                        <div className={`text-xs font-black truncate ${waOk ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {waOk ? 'متصل وفعّال ✅' : 'جاهز للربط (QR)'}
+                        </div>
+                      </div>
+                      <span className="text-[9.5px] font-black text-emerald-200 bg-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">Sales</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenPricing?.()}
+                      className="p-2.5 rounded-2xl bg-white/[0.03] hover:bg-amber-500/10 border border-white/10 text-right transition cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 font-bold">💎 الحساب والاشتراك</div>
+                        <div className="text-xs font-black text-amber-300 truncate">{subLabel}</div>
+                      </div>
+                      <span className="text-[9.5px] font-black text-amber-200 bg-amber-500/20 px-2 py-0.5 rounded-lg shrink-0">الباقات</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {(eye.mode === 'tech_form' || eye.mode === 'studio_form' || eye.mode === 'sales_form') && (
               <div className="space-y-2.5 text-xs">

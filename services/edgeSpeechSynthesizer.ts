@@ -336,10 +336,9 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
         return await synthesizeWithNodeEdgeTts(cleanText, isFemale, wantRawPcm ? 'raw-24khz-16bit-mono-pcm' : undefined);
     }
 
-    // Verified Gemini Human TTS models — model-first rotation tries ALL rotated keys on gemini-2.5-flash-preview-tts immediately
+    // Primary advanced human TTS model with fast key rotation: max 2 non-cooled-down keys * 8s timeout (<=16s ceiling, never 32s 504)
     const geminiTtsModels = [
-        'gemini-2.5-flash-preview-tts',
-        'gemini-2.5-pro-preview-tts'
+        'gemini-2.5-flash-preview-tts'
     ];
 
     const startIdx = Math.floor(Date.now() / 1000) % candidateKeys.length;
@@ -352,17 +351,22 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
     let skippedByCooldown = 0;
 
     for (const ttsModel of geminiTtsModels) {
-        for (const apiKey of rotatedKeys) {
+        const candidateSlice = rotatedKeys.filter((apiKey) => {
             const cdKey = `${ttsModel}::${apiKey.slice(-6)}`;
             const activeCd = geminiTtsCooldowns.get(cdKey);
             if (activeCd && activeCd.until > Date.now()) {
                 skippedByCooldown++;
-                continue;
+                return false;
             }
+            return true;
+        }).slice(0, 2);
+
+        for (const apiKey of candidateSlice) {
+            const cdKey = `${ttsModel}::${apiKey.slice(-6)}`;
             try {
                 const url = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 20000);
+                const timeoutId = setTimeout(() => controller.abort(), 8000);
                 const promptText = ttsModel.startsWith('gemini-2.5-')
                     ? `اقرأ النص التالي بصوت بشري طبيعي دافئ وواضح باللهجة المصرية فقط بدون أي إضافات:\n${cleanText}`
                     : cleanText;
@@ -401,6 +405,8 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
                     if (resp.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(errTxt)) {
                         const cdMs = /limit:\s*0/i.test(errTxt) ? 30 * 60 * 1000 : 20 * 60 * 1000;
                         geminiTtsCooldowns.set(cdKey, { until: Date.now() + cdMs, reason: `HTTP ${resp.status}` });
+                    } else if (resp.status === 403 || resp.status >= 500) {
+                        geminiTtsCooldowns.set(cdKey, { until: Date.now() + 4 * 60 * 1000, reason: `HTTP ${resp.status}` });
                     }
                     lastErr = new Error(`HTTP ${resp.status}: ${errTxt.substring(0, 120)}`);
                     continue;
@@ -417,12 +423,18 @@ export async function synthesizeEdgeSpeech(options: SynthesizeOptions): Promise<
                         try {
                             fs.writeFileSync(cachedWavPath, wavBuf);
                         } catch {}
-                        console.log(`🎙️ [Gemini Human TTS]: Synthesized ${wavBuf.length} bytes via (${ttsModel} / ${geminiVoice})`);
+                        console.log(`🎙️ [Primary Human TTS]: Synthesized ${wavBuf.length} bytes via (${ttsModel} / ${geminiVoice})`);
                         return wantRawPcm ? rawPcm : wavBuf;
                     }
                 }
             } catch (err: any) {
-                lastErr = err;
+                const isTimeoutOrAbort = err?.name === 'AbortError' || /abort|timeout|fetch failed|ETIMEDOUT|ECONNRESET/i.test(String(err?.message || err));
+                if (isTimeoutOrAbort) {
+                    geminiTtsCooldowns.set(cdKey, { until: Date.now() + 4 * 60 * 1000, reason: 'TIMEOUT_8S' });
+                    lastErr = new Error(`TIMEOUT: ${err?.message || '8s key timeout'}`);
+                } else {
+                    lastErr = err;
+                }
                 continue;
             }
         }

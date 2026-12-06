@@ -2652,11 +2652,14 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
 
   const ttsSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
   const proxySrc = fs.readFileSync(path.join(process.cwd(), "routes", "proxyAndSystemRoutes.ts"), "utf8");
+  const hudSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisDynamicWidgetHUD.tsx"), "utf8");
+  const eyeSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "ShadowEyeDock.tsx"), "utf8");
   assert.ok(
     ttsSrc.includes("edge_egyptian") &&
       ttsSrc.includes("setVoiceEngineMode") &&
+      ttsSrc.includes("8000") &&
       proxySrc.includes("/api/tts/voice-mode"),
-    "TTS system must support Voice Lock mode endpoints"
+    "TTS system must support Voice Lock endpoints and fast 8000ms primary key timeout"
   );
 
   const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
@@ -2670,10 +2673,16 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
     modalSrc.includes("ADMIN OBSIDIAN LIVING CORE HERO") &&
       modalSrc.includes("/api/cloner/brands?includeAll=1") &&
       modalSrc.includes("استرجاع براندي") &&
-      modalSrc.includes("setLocalVoiceLockMode"),
-    "JarvisBattleStationModal must render VisionOS Hero Core at top, fetch all brands, and wire Voice Lock & recovery"
+      eyeSrc.includes("brand_overview") &&
+      !hudSrc.includes("Gemini:") &&
+      !hudSrc.includes("مفتاح Gemini") &&
+      !modalSrc.includes("صوت: Gemini") &&
+      !modalSrc.includes("Gemini 24kHz") &&
+      !eyeSrc.includes("Gemini"),
+    "JarvisBattleStationModal & ShadowEyeDock must house Brand Overview in Shadow Eye, fetch all brands without Bearer gate, and scrub visible Gemini strings"
   );
   assert.equal(modalSrc.includes("merged.slice(0, 12)"), false, "Local brand cache cap of 12 must be lifted");
+  assert.equal(modalSrc.includes("if (!headers['Authorization']) return;"), false, "Cookie admin must load all brands without Bearer short-circuit");
 });
 
 
