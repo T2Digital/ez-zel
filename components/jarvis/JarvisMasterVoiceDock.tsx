@@ -255,16 +255,16 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
               )}
               <span className="truncate">
                 {effectivePhase === 'thinking'
-                  ? 'جاري التحليل وتنفيذ أمرك...'
+                  ? 'جاري التنفيذ...'
                   : effectivePhase === 'speaking'
                   ? 'جارفس يتحدث الآن...'
                   : effectivePhase === 'standby_wake'
-                  ? liveHearingText || 'جاهز — قل «يا جارفس» أو «يا ظل» ثم طلبك...'
+                  ? liveHearingText || 'جاهز — قل «يا جارفس» أو «يا ظل» أو اضغط النواة...'
                   : effectivePhase === 'listening'
                   ? liveHearingText
                     ? `🗣️ "${liveHearingText}"`
                     : isLiveApiConnected
-                    ? '⚡ قناة الصوت الحية مفتوحة — اتفضل اتكلم...'
+                    ? '⚡ قناة جارفس الحية مفتوحة — اتفضل اتكلم (قل «اقفل المايك» للإيقاف)'
                     : 'سامعك الآن — اتفضل اتكلم...'
                   : 'اضغط النواة فوق للتحدث أو اكتب أمرك'}
               </span>
@@ -317,41 +317,35 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           </div>
         </div>
 
-        {onToggleLiveVoiceMode && (
-          <button
-            type="button"
-            onClick={onToggleLiveVoiceMode}
-            className={`shrink-0 px-3 py-2 rounded-2xl t2-obsidian-pill text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer ${
-              liveVoiceMode
-                ? isLiveApiConnected
-                  ? 'border-emerald-400 text-emerald-200 bg-emerald-500/20'
-                  : 'text-cyan-200 border-cyan-400/40 bg-cyan-500/10'
-                : 'text-slate-300 border-white/15'
+        <button
+          type="button"
+          onClick={handleToggleListening}
+          className={`shrink-0 px-3 py-2 rounded-2xl t2-obsidian-pill text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer ${
+            isLiveApiConnected
+              ? 'border-emerald-400 text-emerald-200 bg-emerald-500/20'
+              : effectivePhase === 'standby_wake'
+              ? 'border-sky-400/40 text-sky-200 bg-sky-500/10'
+              : 'text-slate-300 border-white/15'
+          }`}
+          title="تشغيل أو إيقاف المحادثة الصوتية الحية"
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isLiveApiConnected
+                ? 'bg-emerald-400 animate-ping'
+                : effectivePhase === 'standby_wake'
+                ? 'bg-sky-400 animate-pulse'
+                : 'bg-slate-400'
             }`}
-            title="التبديل بين البث الصوتي الحي (Gemini 3.8 Live) والوضع التقليدي"
-          >
-            <span className={`w-2 h-2 rounded-full ${liveVoiceMode ? (isLiveApiConnected ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400') : 'bg-slate-400'}`} />
-            <span>{liveVoiceMode ? '⚡ صوت حي مباشر' : '🎙️ صوت تقليدي'}</span>
-          </button>
-        )}
-
-        {onToggleWakeWord && (
-          <button
-            type="button"
-            onClick={onToggleWakeWord}
-            className={`shrink-0 px-3 py-2 rounded-2xl t2-obsidian-pill text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer ${
-              wakeWordEnabled
-                ? wakeArmed
-                  ? 'border-emerald-400 text-emerald-200 bg-emerald-500/15'
-                  : 'text-sky-200 border-sky-400/30'
-                : 'text-slate-300 border-white/15'
-            }`}
-            title="التبديل بين وضع النداء التلقائي والمحادثة المتواصلة"
-          >
-            <span className={`w-2 h-2 rounded-full ${wakeWordEnabled ? (wakeArmed ? 'bg-emerald-400 animate-ping' : 'bg-sky-400') : 'bg-amber-400'}`} />
-            <span>{wakeWordEnabled ? (wakeArmed ? 'سامعك' : 'نداء يا جارفس') : 'محادثة متواصلة'}</span>
-          </button>
-        )}
+          />
+          <span>
+            {isLiveApiConnected
+              ? '⚡ مباشر نشط'
+              : effectivePhase === 'standby_wake'
+              ? '👂 مستعد للنداء'
+              : '🎙️ تحدث'}
+          </span>
+        </button>
       </div>
 
       {/* Slim Single-Row Scrollable Executive Pills */}

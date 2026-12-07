@@ -280,12 +280,12 @@ async function runLayerBHeadlessBrowserE2E() {
     assert.equal(preserved, true, "Onboarding form must preserve inputs and stay on Step 2 after validation error");
     console.log("  ✓ Form validation rejects invalid phone without clearing inputs or resetting step");
 
-    // 4. Wake-Word toggle test on clean reload
+    // 4. Unified Always-On Live Voice Dock check on clean reload (zero legacy dual-mode toggles)
     await cdp("Page.navigate", { url: `${BASE_URL}/` }, sessionId);
-    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('محادثة متواصلة'))`, 20000);
-    await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('محادثة متواصلة'))?.click()`);
-    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('نداء يا جارفس'))`, 5000);
-    console.log("  ✓ Wake-Word toggle switches cleanly from 'محادثة متواصلة' to 'نداء يا جارفس'");
+    await waitFor(`document.body.innerText.includes('قل «يا جارفس»') || document.body.innerText.includes('اضغط النواة فوق للتحدث') || Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('مستعد للنداء') || (b.innerText || '').includes('تحدث'))`, 20000);
+    const hasLegacyDualToggles = await evalJs(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('صوت تقليدي') || (b.innerText || '').includes('نداء يا جارفس'))`);
+    assert.equal(hasLegacyDualToggles, false, "Unified voice dock must not show legacy 'صوت تقليدي' or 'نداء يا جارفس' toggles");
+    console.log("  ✓ Unified always-on live voice HUD active with zero legacy dual-mode toggles");
 
     // 5. /pricing route check (zero legacy standalone 2,500 tier)
     await cdp("Page.navigate", { url: `${BASE_URL}/pricing` }, sessionId);

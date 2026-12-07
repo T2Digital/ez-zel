@@ -40,7 +40,10 @@ const JarvisBrandSuperWindowModal = React.lazy(() => import('./jarvis/JarvisBran
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
 const JarvisMindMapWorkspace = React.lazy(() => import('./jarvis/JarvisMindMapWorkspace').then(m => ({ default: m.JarvisMindMapWorkspace })));
 const JarvisTradingDesk = React.lazy(() => import('./jarvis/JarvisTradingDesk').then(m => ({ default: m.JarvisTradingDesk })));
+const CommandWallMatrix = React.lazy(() => import('./CommandWallMatrix').then(m => ({ default: m.CommandWallMatrix })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
+
+const SOVEREIGN_GLOBAL_SCOPE = '__ALL__';
 import { normalizeArabicBrandText, normalizeIdKey, normalizePhoneKey } from '../services/brandCanonicalizer';
 import { BRAND_VAULT } from '../services/brandVault';
 import { shadowDB } from '../services/dbService';
@@ -147,19 +150,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [adkPresetName, setAdkPresetName] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isConstellationFullscreen, setIsConstellationFullscreen] = useState(false);
+  const [isMatrixWallOpen, setIsMatrixWallOpen] = useState(false);
   const [isEzZelNavOpen, setIsEzZelNavOpen] = useState(false);
-  const [wakeWordEnabled, setWakeWordEnabled] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.wakeWordOptIn === 'boolean') return parsed.wakeWordOptIn;
-      }
-    } catch {}
-    return false;
-  });
+  const [wakeWordEnabled] = useState<boolean>(true);
   const [wakeArmed, setWakeArmed] = useState(false);
-  const wakeWordEnabledRef = useRef(wakeWordEnabled);
+  const wakeWordEnabledRef = useRef(true);
   const wakeArmedUntilRef = useRef<number>(0);
   const manualDirectListenRef = useRef<boolean>(false);
   useEffect(() => { wakeWordEnabledRef.current = wakeWordEnabled; }, [wakeWordEnabled]);
@@ -253,7 +248,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const startGeminiLiveVoiceRef = useRef<() => Promise<boolean>>(async () => false);
   const liveVoiceModeRef = useRef<boolean>(true);
   const jarvisWakeEngineRef = useRef<WakeWordEngine | null>(null);
-  const handleSendLiveCommandRef = useRef<(cmd: string) => void>(() => {});
+  const handleSendLiveCommandRef = useRef<(cmd: string, opts?: { silent?: boolean }) => Promise<{ ok: boolean; replyText?: string; action?: any; executionResult?: any }>>(
+    async () => ({ ok: false })
+  );
   const clearMicRestartTimer = useCallback(() => {
     if (micRestartTimerRef.current) {
       clearTimeout(micRestartTimerRef.current);
@@ -421,7 +418,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         setTimeout(() => startListeningLoopRef.current(true), 120);
       }
     });
+    const standbyBootTimer = setTimeout(() => {
+      if (isOpenRef.current && !jarvisVoiceSocket.active && voicePhaseRef.current === 'idle') {
+        startWakeStandbySafely();
+      }
+    }, 550);
     return () => {
+      clearTimeout(standbyBootTimer);
       try { jarvisWakeEngineRef.current?.stop(); } catch {}
       jarvisWakeEngineRef.current = null;
       if (typeof window !== 'undefined') {
@@ -511,7 +514,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }, 55);
   }, []);
   const [isThinking, setIsThinking] = useState(false);
-  const [liveVoiceMode, setLiveVoiceMode] = useState<boolean>(true);
+  const [liveVoiceMode] = useState<boolean>(true);
   useEffect(() => {
     liveVoiceModeRef.current = liveVoiceMode;
   }, [liveVoiceMode]);
@@ -611,7 +614,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const scrollToWorkspace = useCallback(() => {
     setTimeout(() => {
       workspaceDeckRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    }, 120);
   }, []);
   const bindProvisionedBrandState = useCallback(
     (createdBrand: any, opts?: { deferPersonaSwitch?: boolean }) => {
@@ -668,7 +671,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isConstellationFullscreen) setIsConstellationFullscreen(false);
+        if (isMatrixWallOpen) setIsMatrixWallOpen(false);
+        else if (isConstellationFullscreen) setIsConstellationFullscreen(false);
         else if (isWaConnectModalOpen) setIsWaConnectModalOpen(false);
         else if (isMetaConnectModalOpen) setIsMetaConnectModalOpen(false);
         else if (isBrandingModalOpen) setIsBrandingModalOpen(false);
@@ -683,7 +687,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isConstellationFullscreen, isWaConnectModalOpen, isMetaConnectModalOpen, isBrandingModalOpen, isCrmModalOpen, isMetaReadinessOpen, isBrandSuperWindowOpen, studioEmbed?.open, agentEmbed?.open, activeDeckTab, isMasterAdmin, adminPreviewVisitor, onClose]);
+  }, [isMatrixWallOpen, isConstellationFullscreen, isWaConnectModalOpen, isMetaConnectModalOpen, isBrandingModalOpen, isCrmModalOpen, isMetaReadinessOpen, isBrandSuperWindowOpen, studioEmbed?.open, agentEmbed?.open, activeDeckTab, isMasterAdmin, adminPreviewVisitor, onClose]);
 
   // Selected Brand for Active Deep Interaction across all 3 Apps
   const [selectedBrandId, setSelectedBrandId] = useState<string>(() => {
@@ -700,11 +704,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         }
       }
     } catch {}
-    return '';
+    return isMasterAdmin ? SOVEREIGN_GLOBAL_SCOPE : '';
   });
 
   useEffect(() => {
-    if (!isOpen || !selectedBrandId || persona === 'visitor' || adminPreviewVisitor) return;
+    if (!isOpen || !selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE || persona === 'visitor' || adminPreviewVisitor) return;
     let cancelled = false;
     (async () => {
       try {
@@ -730,7 +734,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, [isOpen, selectedBrandId, persona, adminPreviewVisitor, isMasterAdmin]);
 
   useEffect(() => {
-    if (!isOpen || !selectedBrandId) return;
+    if (!isOpen || !selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE) return;
     if (studioEmbed?.open) {
       openRealStudioRef.current(studioEmbed.view || 'calendar', selectedBrandId);
     } else if (agentEmbed?.open) {
@@ -1591,10 +1595,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   if (!isOpen) return null;
 
-  const selectedBrand = selectedBrandId ? (allBrandsList.find(b => b.id === selectedBrandId || b.slug === selectedBrandId) || null) : null;
-  const currentSelectedBrand = selectedBrand || allBrandsList[0] || null;
+  const isGlobalMasterScope =
+    isMasterAdmin && !adminPreviewVisitor && (!selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE);
+  const selectedBrand =
+    selectedBrandId && selectedBrandId !== SOVEREIGN_GLOBAL_SCOPE
+      ? (allBrandsList.find(b => b.id === selectedBrandId || b.slug === selectedBrandId) || null)
+      : null;
+  const currentSelectedBrand = isGlobalMasterScope ? null : (selectedBrand || allBrandsList[0] || null);
 
   const handleSelectBrand = (brandId: string) => {
+    if (brandId === SOVEREIGN_GLOBAL_SCOPE) {
+      setSelectedBrandId(SOVEREIGN_GLOBAL_SCOPE);
+      setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+      setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+      return;
+    }
     setSelectedBrandId(brandId);
     const b = allBrandsList.find(x => x.id === brandId || x.slug === brandId);
     if (b) {
@@ -1612,10 +1627,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   };
 
   const openRealStudioUnderCore = async (view: string = 'calendar', explicitBrandId?: string) => {
+    const cleanExplicit = explicitBrandId && explicitBrandId !== SOVEREIGN_GLOBAL_SCOPE ? explicitBrandId : '';
     const targetObj =
-      (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
-      currentSelectedBrand;
-    const rawBrandKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || '');
+      (cleanExplicit && allBrandsList.find((x: any) => x.id === cleanExplicit || x.slug === cleanExplicit)) ||
+      currentSelectedBrand ||
+      (isGlobalMasterScope ? allBrandsList[0] : null);
+    const rawBrandKey = String(cleanExplicit || targetObj?.slug || targetObj?.id || '');
     if (!rawBrandKey) {
       toast.info('أسّس براندك أو سجّل الدخول أولاً لفتح استوديو المحتوى');
       await handleStartTrialClick();
@@ -1647,10 +1664,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   };
 
   const openRealAgentUnderCore = async (windowName: string = 'crm', explicitBrandId?: string) => {
+    const cleanExplicit = explicitBrandId && explicitBrandId !== SOVEREIGN_GLOBAL_SCOPE ? explicitBrandId : '';
     const targetObj =
-      (explicitBrandId && allBrandsList.find((x: any) => x.id === explicitBrandId || x.slug === explicitBrandId)) ||
-      currentSelectedBrand;
-    const bKey = String(explicitBrandId || targetObj?.slug || targetObj?.id || '');
+      (cleanExplicit && allBrandsList.find((x: any) => x.id === cleanExplicit || x.slug === cleanExplicit)) ||
+      currentSelectedBrand ||
+      (isGlobalMasterScope ? allBrandsList[0] : null);
+    const bKey = String(cleanExplicit || targetObj?.slug || targetObj?.id || '');
     if (!bKey) {
       toast.info('أسّس براندك أو سجّل الدخول أولاً لتشغيل وكيل المبيعات والواتساب');
       await handleStartTrialClick();
@@ -2511,10 +2530,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         isPlayingVoiceRef.current = false;
         setVoicePhaseSync('listening');
       },
-      onToolCall: (toolCall: any) => {
+      onToolCall: async (toolCall: any) => {
         const calls = Array.isArray(toolCall?.functionCalls) ? toolCall.functionCalls : [];
         if (calls.length === 0) return;
-        const responses = calls.map((call: any) => {
+        const responses = await Promise.all(calls.map(async (call: any) => {
           const name = String(call?.name || '');
           const args = call?.args || {};
           if (name === 'open_t2os_workspace') {
@@ -2565,13 +2584,70 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             scrollToWorkspace();
             return { id: call.id, name, response: { ok: true, openedSymbol: args.symbol || 'BTCUSDT' } };
           }
+          if (name === 'toggle_matrix_wall') {
+            if (!isMasterAdmin || adminPreviewVisitor) {
+              return { id: call.id, name, response: { ok: false, error: 'Matrix Wall is admin-only' } };
+            }
+            const shouldOpen = String(args.action || 'open').toLowerCase() !== 'close';
+            setIsMatrixWallOpen(shouldOpen);
+            return { id: call.id, name, response: { ok: true, matrixWallOpen: shouldOpen } };
+          }
+          if (name === 'switch_workspace_scope') {
+            if (!isMasterAdmin || adminPreviewVisitor) {
+              return { id: call.id, name, response: { ok: false, error: 'Scope switching is admin-only' } };
+            }
+            const sc = String(args.scope || 'global').toLowerCase();
+            if (sc === 'global') {
+              handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
+              return { id: call.id, name, response: { ok: true, scope: 'global' } };
+            }
+            const query = String(args.brandNameOrId || '').trim().toLowerCase();
+            const found = allBrandsList.find(
+              (b: any) =>
+                String(b?.id || '').toLowerCase() === query ||
+                String(b?.slug || '').toLowerCase() === query ||
+                String(b?.name || '').toLowerCase().includes(query)
+            );
+            if (found) {
+              handleSelectBrand(found.id || found.slug);
+              setActiveDeckTab('brand_hub');
+              scrollToWorkspace();
+              return { id: call.id, name, response: { ok: true, scope: 'brand', brandName: found.name } };
+            }
+            return { id: call.id, name, response: { ok: false, error: 'لم أجد براند بهذا الاسم' } };
+          }
+          if (name === 'close_voice_session') {
+            setTimeout(() => {
+              jarvisVoiceSocket.disconnect();
+              setIsLiveApiConnected(false);
+              setIsListening(false);
+              setIsPlayingVoice(false);
+              isPlayingVoiceRef.current = false;
+              setTranscript('');
+              if (isOpenRef.current) {
+                setTimeout(() => startWakeStandbySafely(), 250);
+              } else {
+                setVoicePhaseSync('idle');
+              }
+            }, 1400);
+            return { id: call.id, name, response: { ok: true, closing: true } };
+          }
           if (name === 'execute_jarvis_action') {
             const cmd = String(args.command || '').trim();
-            if (cmd) handleSendLiveCommandRef.current?.(cmd);
-            return { id: call.id, name, response: { ok: true, dispatched: Boolean(cmd) } };
+            if (!cmd) return { id: call.id, name, response: { ok: false, error: 'Missing command' } };
+            const res = await handleSendLiveCommandRef.current?.(cmd, { silent: true });
+            return {
+              id: call.id,
+              name,
+              response: {
+                ok: Boolean(res?.ok),
+                replySummary: String(res?.replyText || 'تم التنفيذ بنجاح').slice(0, 450),
+                actionType: res?.action?.type || '',
+              },
+            };
           }
           return { id: call.id, name, response: { ok: false, error: 'Unknown tool' } };
-        });
+        }));
         jarvisVoiceSocket.sendToolResponse(responses);
       },
       onError: (errMsg: string) => {
@@ -2752,19 +2828,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, []);
 
   // Process Live Voice Command through Jarvis Brain & Gemini Human TTS
-  const handleSendLiveCommand = async (commandText: string) => {
-    clearMicRestartTimer();
-    stopListeningForSpeech();
-    stopAllJarvisAudio();
+  const handleSendLiveCommand = async (
+    commandText: string,
+    opts?: { silent?: boolean }
+  ): Promise<{ ok: boolean; replyText?: string; action?: any; executionResult?: any }> => {
+    const isSilentExecution = Boolean(opts?.silent);
+    if (!isSilentExecution) {
+      clearMicRestartTimer();
+      stopListeningForSpeech();
+      stopAllJarvisAudio();
+      setVoicePhaseSync('thinking');
+      setIsThinking(true);
+      isThinkingRef.current = true;
+    }
     try { jarvisAbortRef.current?.abort(); } catch {}
     const controller = new AbortController();
     jarvisAbortRef.current = controller;
     const timeoutId = setTimeout(() => controller.abort(), 25000);
     const mySpeechSeq = speechSeqRef.current;
-    setVoicePhaseSync('thinking');
-    setIsThinking(true);
-    isThinkingRef.current = true;
-    appendLiveLog(`[VOICE_CMD]: "${commandText}"`);
+    appendLiveLog(`[VOICE_CMD${isSilentExecution ? '_LIVE_TOOL' : ''}]: "${commandText}"`);
 
     try {
       // Direct Studio Workflow Voice Commands (Strategy -> Week Plan -> Preview -> Publish / Approve Schedule)
@@ -2784,32 +2866,32 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       const isNegated = /\b(لا|مش|بلاش|متعملش|ما تعملش|لا أريد|توقف)\b/i.test(commandText);
 
       if (matchedBrand?.id && !isNegated && /وكالة التسويق|الوكالة الآلية|مشغل الوكالة|خطة شهر|خطة الشهر|خطة شهر كامل|وكالة التسويق الآلي/i.test(commandText)) {
-        await handleExecuteAutonomousAgency(matchedBrand.id, true);
-        return;
+        await handleExecuteAutonomousAgency(matchedBrand.id, !isSilentExecution);
+        return { ok: true, replyText: `تم تشغيل دورة الوكالة الآلية لبراند ${matchedBrand.name}` };
       }
       if (matchedBrand?.id && !isNegated && /استراتيجي|إستراتيجي|خطة تسويق|خطه تسويق/i.test(commandText)) {
         await handleBuildStudioStrategy(matchedBrand.id);
         const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر تيتو' : 'بكل سرور'}، جهزت الاستراتيجية التسويقية لبراند ${matchedBrand.name} وحفظتها في استوديو المحتوى!`;
         setLastJarvisReply(voiceReply);
         setTranscript(voiceReply);
-        speakJarvisReply(voiceReply);
-        return;
+        if (!isSilentExecution) speakJarvisReply(voiceReply);
+        return { ok: true, replyText: voiceReply };
       }
       if (matchedBrand?.id && !isNegated && /ولد محتوى|محتوى اول اسبوع|محتوى أول أسبوع|خطة محتوى|خطه محتوى|محتوى الأسبوع|محتوى الاسبوع/i.test(commandText)) {
         await handleGenerateWeekPlan(matchedBrand.id);
         const voiceReply = `${persona === 'tito' ? 'أمرك يا ماستر' : 'تمام يا فندم'}، تم توليد خطة محتوى أول أسبوع لـ ${matchedBrand.name} بنجاح!`;
         setLastJarvisReply(voiceReply);
         setTranscript(voiceReply);
-        speakJarvisReply(voiceReply);
-        return;
+        if (!isSilentExecution) speakJarvisReply(voiceReply);
+        return { ok: true, replyText: voiceReply };
       }
       if (matchedBrand?.id && !isNegated && /اعتمد الجدول|اعتماد الجدول|جدول المحتوى|جدولة الخطة/i.test(commandText)) {
         await handleApproveSchedule(matchedBrand.id);
         const voiceReply = `تم اعتماد جدولة خطة المحتوى في استوديو المحتوى للنشر التلقائي ${persona === 'tito' ? 'يا ماستر' : 'بنجاح'}!`;
         setLastJarvisReply(voiceReply);
         setTranscript(voiceReply);
-        speakJarvisReply(voiceReply);
-        return;
+        if (!isSilentExecution) speakJarvisReply(voiceReply);
+        return { ok: true, replyText: voiceReply };
       }
       if (matchedBrand?.id && !isNegated && /اعرض منشور|اعرض بوست|افتح المنشور|اعرض الفيديو|اعرض التصميم|اعرض خطة المحتوى/i.test(commandText)) {
         const plan = matchedBrand.weekContentPlan || [];
@@ -2819,11 +2901,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           setSelectedPost({ ...postToShow, brandId: matchedBrand.id, brandName: matchedBrand.name });
         }
         setActiveDeckTab('content_post_card');
+        scrollToWorkspace();
         const voiceReply = `عرضت لك بطاقة المنشور والتصميم لبراند ${matchedBrand.name} قدامك. قولي انشره لو تحب أنشره فوراً!`;
         setLastJarvisReply(voiceReply);
         setTranscript(voiceReply);
-        speakJarvisReply(voiceReply);
-        return;
+        if (!isSilentExecution) speakJarvisReply(voiceReply);
+        return { ok: true, replyText: voiceReply };
       }
       const trimmedCmd = commandText.trim();
       if (matchedBrand?.id && !isNegated && trimmedCmd.length <= 28 && /^(انشره|انشر المنشور|انشر البوست|انشر دلوقتي)(\s+فوراً|\s+الآن)?$/i.test(trimmedCmd)) {
@@ -2831,8 +2914,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         const voiceReply = `تم اعتماد ونشر البوست فوراً لصفحات ميتا وتيتو ستوديو!`;
         setLastJarvisReply(voiceReply);
         setTranscript(voiceReply);
-        speakJarvisReply(voiceReply);
-        return;
+        if (!isSilentExecution) speakJarvisReply(voiceReply);
+        return { ok: true, replyText: voiceReply };
       }
 
       let recentChatSummary = '';
@@ -3022,12 +3105,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         } catch {}
         appendLiveLog(`[JARVIS_REPLY]: ${data.replyText.slice(0, 95)}...`);
 
-        // Play authentic Egyptian Gemini Human voice reply with strict half-duplex echo guard
-        // Transition directly from 'thinking' -> 'speaking' BEFORE clearing isThinkingRef so zero mic race occurs
-        if (speechSeqRef.current !== mySpeechSeq) return;
-        speakJarvisReply(cleanReply || data.replyText, data.audioBase64);
-        setIsThinking(false);
-        isThinkingRef.current = false;
+        // Play authentic Egyptian Gemini Human voice reply ONLY when NOT executing silently under Gemini Live API
+        if (!isSilentExecution) {
+          if (speechSeqRef.current !== mySpeechSeq) return { ok: false };
+          speakJarvisReply(cleanReply || data.replyText, data.audioBase64);
+          setIsThinking(false);
+          isThinkingRef.current = false;
+        } else {
+          setIsThinking(false);
+          isThinkingRef.current = false;
+        }
 
         // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER (Multi-step actions + single fallback)
         const actionsToRun =
@@ -3039,9 +3126,27 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
         const applyJarvisAction = (act: any) => {
           if (!act) return;
-          appendLiveLog(`[EXEC_ACTION]: ${act.type} -> ${act.tab || act.symbol || act.modal || act.action || act.brandId || 'OK'}`);
+          appendLiveLog(`[EXEC_ACTION]: ${act.type} -> ${act.tab || act.symbol || act.scope || act.modal || act.action || act.brandId || 'OK'}`);
           if (act.type === 'OPEN_INVOICE_PRINT' && act.url) {
             window.open(act.url, '_blank', 'noopener,noreferrer');
+          }
+          if (act.type === 'OPEN_MATRIX_WALL' && isMasterAdmin && !adminPreviewVisitor) {
+            setIsMatrixWallOpen(true);
+          }
+          if (act.type === 'CLOSE_MATRIX_WALL') {
+            setIsMatrixWallOpen(false);
+          }
+          if (act.type === 'SWITCH_WORKSPACE_SCOPE' && isMasterAdmin && !adminPreviewVisitor) {
+            if (act.scope === 'global' || act.brandId === SOVEREIGN_GLOBAL_SCOPE) {
+              handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
+              setActiveDeckTab('mind_map');
+              scrollToWorkspace();
+            } else if (act.brandId) {
+              handleSelectBrand(act.brandId);
+              handleInspectObsidianNode(act.brandId);
+              setActiveDeckTab('brand_hub');
+              scrollToWorkspace();
+            }
           }
           if (act.type === 'OPEN_TRADING_CHART' && isMasterAdmin && !adminPreviewVisitor) {
             setTradingDeskState({
@@ -3061,22 +3166,27 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             }
             setIsBrandSuperWindowOpen(false);
             setActiveDeckTab('brand_hub');
+            scrollToWorkspace();
           }
           if (act.type === 'STUDIO_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
+            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
             setStudioEmbed({
               open: true,
               view: act.view || 'calendar',
               clinicId: act.clinicId || '1',
               embedUrl: act.embedUrl
             });
+            scrollToWorkspace();
           }
           if (act.type === 'AGENT_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
+            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
             setAgentEmbed({
               open: true,
               windowName: act.windowName || 'crm',
               brandId: act.brandId || currentSelectedBrand?.id || '',
               embedUrl: act.embedUrl
             });
+            scrollToWorkspace();
           }
           if (act.type === 'SWITCH_TAB' && act.tab) {
             if (persona !== 'visitor' || act.tab === 'mind_map') {
@@ -3199,36 +3309,48 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             handleRunExecutiveBrowser(data.suggestedScenario);
           }
         }
+        return {
+          ok: true,
+          replyText: finalDisplayReply,
+          action: data.action || actionsToRun[0] || null,
+          executionResult: data.executionResult || null,
+        };
       } else {
         setIsThinking(false);
         isThinkingRef.current = false;
-        setVoicePhaseSync('idle');
+        if (!isSilentExecution) setVoicePhaseSync('idle');
         const errMsg = data?.error || data?.message || 'تعذر الاتصال بعقل جارفيس لحظياً، جرّب إعادة الإرسال الآن.';
         setLastJarvisReply(errMsg);
         setTranscript(errMsg);
-        toast.error(errMsg);
-        if (autoLoopEnabledRef.current && !isPlayingVoiceRef.current) {
-          scheduleMicRestart(900, false);
+        if (!isSilentExecution) {
+          toast.error(errMsg);
+          if (autoLoopEnabledRef.current && !isPlayingVoiceRef.current) {
+            scheduleMicRestart(900, false);
+          }
         }
+        return { ok: false, replyText: errMsg };
       }
     } catch (err: any) {
       console.error("Jarvis conversation error:", err);
       setIsThinking(false);
       isThinkingRef.current = false;
-      setVoicePhaseSync('idle');
+      if (!isSilentExecution) setVoicePhaseSync('idle');
       const fallbackMsg = 'حصل تأخير مؤقت في الشبكة مع عقل جارفيس، اضغط النواة أو أعد الإرسال وسأنفذ فوراً.';
       setLastJarvisReply(fallbackMsg);
       setTranscript(fallbackMsg);
-      toast.error(fallbackMsg);
-      if (isContinuousLiveRef.current || autoLoopEnabledRef.current) {
-        scheduleMicRestart(1000, false);
+      if (!isSilentExecution) {
+        toast.error(fallbackMsg);
+        if (isContinuousLiveRef.current || autoLoopEnabledRef.current) {
+          scheduleMicRestart(1000, false);
+        }
       }
+      return { ok: false, replyText: fallbackMsg };
     } finally {
       clearTimeout(timeoutId);
       jarvisAbortRef.current = null;
       setIsThinking(false);
       isThinkingRef.current = false;
-      if (!isPlayingVoiceRef.current && voicePhaseRef.current === 'thinking') {
+      if (!isSilentExecution && !isPlayingVoiceRef.current && voicePhaseRef.current === 'thinking') {
         setVoicePhaseSync('idle');
       }
     }
@@ -3372,16 +3494,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
                 <select
                   aria-label="اختيار البراند النشط"
-                  value={currentSelectedBrand?.id || selectedBrandId || ''}
+                  value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : (currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE)}
                   onChange={(e) => {
                     const nextId = e.target.value;
-                    if (nextId) {
+                    if (nextId === SOVEREIGN_GLOBAL_SCOPE) {
+                      handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
+                      if (activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && activeDeckTab !== 'vault_crm') {
+                        setActiveDeckTab('mind_map');
+                      }
+                    } else if (nextId) {
                       handleSelectBrand(nextId);
                       handleInspectObsidianNode(nextId);
+                      scrollToWorkspace();
                     }
                   }}
-                  className="max-w-[170px] px-2 py-0.5 rounded-xl bg-[#041028] border border-cyan-400/35 text-[11px] font-bold text-cyan-100 focus:outline-none focus:border-cyan-300 cursor-pointer"
+                  className="max-w-[195px] px-2 py-0.5 rounded-xl bg-[#041028] border border-cyan-400/35 text-[11px] font-bold text-cyan-100 focus:outline-none focus:border-cyan-300 cursor-pointer"
                 >
+                  <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
+                    👑 القيادة الشاملة (كل المنظومة)
+                  </option>
                   {allBrandsList
                     .filter((b: any) => Boolean((b?.id || b?.slug) && (String(b?.name || b?.businessName || b?.englishName || b?.slug || b?.id || '').trim())))
                     .map((b: any) => {
@@ -3417,16 +3548,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
               <select
                 aria-label="اختيار البراند النشط للموبايل"
-                value={currentSelectedBrand?.id || selectedBrandId || ''}
+                value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : (currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE)}
                 onChange={(e) => {
                   const nextId = e.target.value;
-                  if (nextId) {
+                  if (nextId === SOVEREIGN_GLOBAL_SCOPE) {
+                    handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
+                    if (activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && activeDeckTab !== 'vault_crm') {
+                      setActiveDeckTab('mind_map');
+                    }
+                  } else if (nextId) {
                     handleSelectBrand(nextId);
                     handleInspectObsidianNode(nextId);
+                    scrollToWorkspace();
                   }
                 }}
-                className="sm:hidden max-w-[145px] px-2 py-1 rounded-xl bg-[#041028] border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 focus:outline-none cursor-pointer"
+                className="sm:hidden max-w-[165px] px-2 py-1 rounded-xl bg-[#041028] border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 focus:outline-none cursor-pointer"
               >
+                <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
+                  👑 القيادة الشاملة
+                </option>
                 {allBrandsList
                   .filter((b: any) => Boolean((b?.id || b?.slug) && (String(b?.name || b?.businessName || b?.englishName || b?.slug || b?.id || '').trim())))
                   .map((b: any) => {
@@ -3919,41 +4059,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 pendingGreetingPlay={pendingGreetingPlay}
                 onPlayPendingGreeting={() => handlePlayPersonaGreeting(persona, { skipAutoListen: true })}
                 wakeWordEnabled={wakeWordEnabled}
-                onToggleWakeWord={() => {
-                  setWakeWordEnabled((prev) => {
-                    const next = !prev;
-                    wakeWordEnabledRef.current = next;
-                    wakeArmedUntilRef.current = 0;
-                    setWakeArmed(false);
-                    if (next) {
-                      autoLoopEnabledRef.current = true;
-                      playWakeChime('wake');
-                      if (!isListening && !isThinkingRef.current && !isPlayingVoiceRef.current && !isShadowVoicePlaying()) {
-                        startWakeStandbySafely();
-                      }
-                    } else {
-                      try { jarvisWakeEngineRef.current?.stop(); } catch {}
-                      if (voicePhaseRef.current === 'standby_wake') {
-                        setVoicePhaseSync('idle');
-                      }
-                    }
-                    return next;
-                  });
-                }}
                 wakeArmed={wakeArmed}
                 voicePhase={voicePhase}
                 liveVoiceMode={liveVoiceMode}
                 isLiveApiConnected={isLiveApiConnected}
-                onToggleLiveVoiceMode={() => {
-                  if (jarvisVoiceSocket.active) {
-                    jarvisVoiceSocket.disconnect();
-                    setIsLiveApiConnected(false);
-                    setIsListening(false);
-                    setVoicePhaseSync('idle');
-                  }
-                  setLiveVoiceMode((v) => !v);
-                }}
-                activeBrandName={persona === 'visitor' ? undefined : currentSelectedBrand?.name}
+                activeBrandName={persona === 'visitor' || isGlobalMasterScope ? undefined : currentSelectedBrand?.name}
                 onQuickCommand={(cmd) => {
                   if (isThinking || isThinkingRef.current) return;
                   stopAllJarvisAudio();
@@ -4286,6 +4396,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         </button>
                         <button
                           type="button"
+                          onClick={() => setIsMatrixWallOpen(true)}
+                          className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer bg-indigo-500/15 text-indigo-200 border-indigo-400/35 hover:border-indigo-300 hover:text-white"
+                        >
+                          🖥️ Matrix Wall
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
                             if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
@@ -4348,8 +4465,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 </div>
 
-                {/* SLIM 1-ROW ACTIVE BRAND SUMMARY STRIP WHEN OUTSIDE BRAND HUB */}
-                {currentSelectedBrand && !studioEmbed?.open && !agentEmbed?.open && activeDeckTab !== 'brand_hub' && (
+                {/* SLIM 1-ROW ACTIVE BRAND SUMMARY STRIP WHEN INSPECTING SPECIFIC BRAND OUTSIDE BRAND HUB */}
+                {!isGlobalMasterScope && currentSelectedBrand && !studioEmbed?.open && !agentEmbed?.open && activeDeckTab !== 'brand_hub' && activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && (
                   <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px]">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       <span className="font-black text-white truncate">{currentSelectedBrand.name}</span>
@@ -4632,10 +4749,71 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 )}
               </div>
 
-            {/* TAB 0B: UNIFIED 4-PILLAR BRAND COMMAND HUB (CLEANLY UNDERNEATH CONSTELLATION — ZERO OVERLAP) */}
+            {/* TAB 0B: UNIFIED 4-PILLAR BRAND COMMAND HUB OR SOVEREIGN GLOBAL SCOPE */}
             {activeDeckTab === 'brand_hub' && (
               <div className="relative z-20 w-full mt-1">
-                {currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId ? (
+                {isGlobalMasterScope ? (
+                  <div className="p-6 md:p-8 rounded-3xl bg-[#04091a]/95 border border-amber-400/35 text-right space-y-5 font-['Cairo'] shadow-[0_0_40px_rgba(245,158,11,0.12)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                      <div>
+                        <div className="text-lg font-black text-white flex items-center gap-2">
+                          <span>👑 مركز القيادة الشاملة — إمبراطورية T2OS</span>
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-200 border border-amber-400/35">
+                            {allBrandsList.length} براند نشط
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1">
+                          أنت الآن في وضع الماستر العام بدون التقيد ببراند معين — استعرض الخريطة الذهنية الكاملة، شاشات المراقبة Matrix Wall، غرفة التداول الحية، أو اضغط على أي براند للغوص داخل أدواته.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setActiveDeckTab('mind_map'); scrollToWorkspace(); }}
+                          className="px-4 py-2 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-100 text-xs font-black cursor-pointer"
+                        >
+                          🧠 الخريطة الذهنية الكاملة
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveDeckTab('trading_desk'); scrollToWorkspace(); }}
+                          className="px-4 py-2 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-100 text-xs font-black cursor-pointer"
+                        >
+                          📈 غرفة التداول الحية
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsMatrixWallOpen(true)}
+                          className="px-4 py-2 rounded-2xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/45 text-indigo-100 text-xs font-black cursor-pointer"
+                        >
+                          🖥️ Matrix Wall (ملء الشاشة)
+                        </button>
+                      </div>
+                    </div>
+
+                    {allBrandsList.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-black text-slate-300">الدخول السريع لأي براند:</div>
+                        <div className="flex flex-wrap gap-2">
+                          {allBrandsList.slice(0, 14).map((b: any) => (
+                            <button
+                              key={b.id || b.slug}
+                              type="button"
+                              onClick={() => {
+                                handleSelectBrand(b.id || b.slug);
+                                handleInspectObsidianNode(b.id || b.slug);
+                                scrollToWorkspace();
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/45 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer"
+                            >
+                              {b.name || b.slug || b.id}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId) ? (
                 <JarvisBrandCommandHub
                   key={currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId}
                   brandId={currentSelectedBrand?.id || currentSelectedBrand?.slug || selectedBrandId}
@@ -4809,7 +4987,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 setIsOnboardingOpen={setIsOnboardingOpen}
                 setIsCrmModalOpen={setIsCrmModalOpen}
                 setIsMetaReadinessOpen={setIsMetaReadinessOpen}
-                handleSendLiveCommand={handleSendLiveCommand}
+                handleSendLiveCommand={async (cmd: string) => {
+                  await handleSendLiveCommand(cmd);
+                }}
               />
             )}
 
@@ -4970,6 +5150,28 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           handleSaveObsidianMarkdown={handleSaveObsidianMarkdown}
           isSavingObsidianMd={isSavingObsidianMd}
         />
+      )}
+
+      {/* VOICE-CONTROLLED FULLSCREEN MATRIX WALL (ZERO TABS) */}
+      {isMatrixWallOpen && isMasterAdmin && !adminPreviewVisitor && (
+        <div className="fixed inset-0 z-[9995] bg-[#010409] flex flex-col" dir="rtl">
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-950/90 border border-cyan-400/45 shadow-[0_0_25px_rgba(34,211,238,0.28)] backdrop-blur-md">
+            <span className={`w-2 h-2 rounded-full ${isLiveApiConnected ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400 animate-pulse'}`} />
+            <span className="text-[11px] font-black text-cyan-100">
+              {isLiveApiConnected ? 'الصوت الحي متصل — قل «اقفل ماتركس وول» للعودة' : 'Matrix Wall بملء الشاشة'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsMatrixWallOpen(false)}
+              className="px-2.5 py-0.5 rounded-full bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/50 text-rose-100 text-[10.5px] font-black cursor-pointer"
+            >
+              ✕ العودة إلى جارفس
+            </button>
+          </div>
+          <div className="w-full h-full flex-1 overflow-hidden">
+            <CommandWallMatrix />
+          </div>
+        </div>
       )}
 
       </React.Suspense>

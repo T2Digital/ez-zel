@@ -3063,6 +3063,60 @@ test("76) Phase 1-4 Purification, Flexible Mind-Map, Admin Trading Desk & Multi-
   );
 });
 
+test("77) Unified Live Jarvis Voice, Sovereign Global Scope, Rich Mind-Map FS, Matrix Wall & Meta Post Analytics", () => {
+  const dockSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMasterVoiceDock.tsx"), "utf8");
+  assert.equal(dockSrc.includes("صوت تقليدي"), false, "JarvisMasterVoiceDock must remove legacy صوت تقليدي toggle");
+  assert.equal(dockSrc.includes("نداء يا جارفس"), false, "JarvisMasterVoiceDock must remove separate نداء يا جارفس toggle button");
+  assert.ok(
+    dockSrc.includes("مستعد للنداء") && dockSrc.includes("مباشر نشط"),
+    "JarvisMasterVoiceDock must render unified live standby/active indicator"
+  );
+
+  const modalSrc = readModularJarvisModalSource();
+  assert.ok(
+    modalSrc.includes("SOVEREIGN_GLOBAL_SCOPE") &&
+      modalSrc.includes("__ALL__") &&
+      modalSrc.includes("isMatrixWallOpen") &&
+      modalSrc.includes("CommandWallMatrix") &&
+      modalSrc.includes("close_voice_session") &&
+      modalSrc.includes("toggle_matrix_wall") &&
+      modalSrc.includes("silent?: boolean") &&
+      modalSrc.includes("scrollToWorkspace()"),
+    "JarvisBattleStationModal must wire Global Sovereign Scope, Fullscreen Matrix Wall, silent live-tool execution, voice mic close, and auto-scroll"
+  );
+
+  const liveWsSrc = fs.readFileSync(path.join(process.cwd(), "routes", "geminiLiveSocketServer.ts"), "utf8");
+  for (const fnName of [
+    "get_ecosystem_overview",
+    "get_brand_social_analytics",
+    "close_voice_session",
+    "toggle_matrix_wall",
+    "switch_workspace_scope",
+  ]) {
+    assert.ok(liveWsSrc.includes(fnName), `geminiLiveSocketServer.ts must wire ${fnName}`);
+  }
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("recentPosts") &&
+      brainSrc.includes("recentMedia") &&
+      brainSrc.includes("ممنوع اختراع أو تخمين أرقام مشاهدات"),
+    "jarvisBrainEngine.ts must format accurate Facebook/Instagram recent posts metrics and forbid fabricated views"
+  );
+
+  const mindMapSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMindMapWorkspace.tsx"), "utf8");
+  assert.ok(
+    mindMapSrc.includes("isFullscreen") && mindMapSrc.includes("ملء الشاشة") && mindMapSrc.includes("أمر تنفيذي من جارفس"),
+    "JarvisMindMapWorkspace must support Fullscreen mode and rich brand node metrics"
+  );
+
+  const speechSrc = fs.readFileSync(path.join(process.cwd(), "services", "speechService.ts"), "utf8");
+  assert.ok(
+    speechSrc.includes("femaleRe") && speechSrc.includes("maleRe") && speechSrc.includes("utter.pitch = 0.85"),
+    "speechService.ts must prevent female voice fallback during male Jarvis replies"
+  );
+});
+
 
 
 

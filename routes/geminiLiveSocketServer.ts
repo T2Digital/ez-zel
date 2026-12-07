@@ -7,6 +7,7 @@ import { synthesizeSpeechAudio, pcmToWavBuffer } from "../services/edgeSpeechSyn
 import { getUnifiedGrowthBrands } from "../services/obsidianVaultService";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
 import { analyzeMarketSymbol } from "../services/tradingAnalysisService";
+import { titoStudioApi } from "../services/titoStudioApiClient";
 
 export interface GeminiLiveSocketDeps {
   getServerAI: () => GoogleGenAI;
@@ -204,15 +205,19 @@ export function registerGeminiLiveSocketServer(
     const resumeHandle = reqUrl.searchParams.get("resumeHandle") || "";
     const voiceName = voiceParam === "female" ? "Kore" : "Puck";
 
-    const resolveLiveBrandSnapshot = () => {
+    const resolveLiveBrandSnapshot = (overrideBrandQuery?: string) => {
       try {
         const all = getUnifiedGrowthBrands();
-        const needleId = String(brandIdParam || "").trim().toLowerCase();
-        const needleName = String(brandName || "").trim().toLowerCase();
+        const needleRaw = String(overrideBrandQuery || brandIdParam || "").trim();
+        if (!overrideBrandQuery && (!needleRaw || needleRaw === "__ALL__")) {
+          if (liveTicket?.role === "admin") return null;
+        }
+        const needleId = needleRaw.toLowerCase();
+        const needleName = String(overrideBrandQuery || brandName || "").trim().toLowerCase();
         const found = all.find(
           (b: any) =>
-            (needleId && (String(b?.id || "").toLowerCase() === needleId || String(b?.slug || "").toLowerCase() === needleId)) ||
-            (needleName && String(b?.name || "").trim().toLowerCase() === needleName)
+            (needleId && needleId !== "__all__" && (String(b?.id || "").toLowerCase() === needleId || String(b?.slug || "").toLowerCase() === needleId || String(b?.name || "").trim().toLowerCase().includes(needleId))) ||
+            (needleName && String(b?.name || "").trim().toLowerCase().includes(needleName))
         );
         if (!found) return null;
         const catalog = Array.isArray(found.productsCatalog) ? found.productsCatalog : [];
@@ -224,6 +229,7 @@ export function registerGeminiLiveSocketServer(
           id: found.id,
           slug: found.slug,
           name: found.name,
+          titoStudioClinicId: (found as any).titoStudioClinicId || "",
           businessType: found.businessType || "نشاط تجاري",
           catalogCount: catalog.length,
           topItems,
@@ -238,23 +244,25 @@ export function registerGeminiLiveSocketServer(
       }
     };
 
+    const isAdminLiveSession = liveTicket?.role === "admin";
     const activeBrandSnap = resolveLiveBrandSnapshot();
 
     try {
       const ai = getServerAI();
+      const totalBrandsCount = isAdminLiveSession ? getUnifiedGrowthBrands().length : 0;
       const brandLine = activeBrandSnap
         ? `البراند النشط حالياً هو "${activeBrandSnap.name}" (${activeBrandSnap.businessType}) — الكتالوج: ${activeBrandSnap.catalogCount} عناصر${activeBrandSnap.topItems ? ` (أبرزها: ${activeBrandSnap.topItems})` : ""}، منشورات الاستوديو: ${activeBrandSnap.studioPostsCount}، واتساب: ${activeBrandSnap.whatsappConnected ? "متصل" : "غير مربوط بعد"}، ميتا: ${activeBrandSnap.metaConnected ? "متصل" : "غير مربوط بعد"}. `
+        : isAdminLiveSession
+        ? `أنت حالياً في وضع "القيادة الشاملة" على مستوى منظومة T2OS بالكامل (${totalBrandsCount} براند مسجل في المنظومة). `
         : brandName
         ? `البراند النشط حالياً هو "${brandName}". `
         : "";
       const personaLine =
-        liveTicket?.role === "admin"
+        isAdminLiveSession
           ? "أنت تخاطب القائد المؤسس (ماستر تيتو) مباشرة."
           : persona === "client" || persona === "trial"
           ? "أنت تخاطب عميل ومالك براند على منظومة T2OS."
           : "أنت تتحدث مع زائر جديد يستكشف منظومة T2OS لتأسيس متجره واستوديو المحتوى ووكيل مبيعات الواتساب.";
-
-      const isAdminLiveSession = liveTicket?.role === "admin";
 
       const baseFunctionDeclarations: any[] = [
             {
@@ -304,10 +312,76 @@ export function registerGeminiLiveSocketServer(
                 required: ["command"],
               },
             },
+            {
+              name: "get_brand_social_analytics",
+              description:
+                "Fetches verified real-time social media & content analytics for Facebook, Instagram, and YouTube (followers, recent posts engagement: likes/comments/shares, and top posts). Never invent missing view metrics.",
+              behavior: "NON_BLOCKING",
+              parameters: {
+                type: "OBJECT",
+                properties: {
+                  brandNameOrId: {
+                    type: "STRING",
+                    description: "Optional brand name or ID; defaults to the active brand.",
+                  },
+                },
+              },
+            },
+            {
+              name: "close_voice_session",
+              description:
+                "Gracefully closes the active live voice microphone session and returns Jarvis to standby mode when the user says goodbye, stop listening, or close mic (e.g. 'اقفل المايك', 'كفاية', 'استريح', 'خلاص').",
+              behavior: "NON_BLOCKING",
+              parameters: {
+                type: "OBJECT",
+                properties: {
+                  reason: { type: "STRING", description: "Short reason e.g. user_requested" },
+                },
+              },
+            },
       ];
 
       if (isAdminLiveSession) {
         baseFunctionDeclarations.push(
+          {
+            name: "get_ecosystem_overview",
+            description:
+              "Master Tito exclusive tool: Returns full T2OS fleet telemetry across ALL brands (total count, names, WhatsApp connected count, Meta connected count, active stores).",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                filter: { type: "STRING", description: "Optional filter: all, whatsapp, or meta" },
+              },
+            },
+          },
+          {
+            name: "toggle_matrix_wall",
+            description:
+              "Master Tito exclusive tool: Opens or closes the 2x2 Fullscreen Sovereign Matrix Wall (/wall-matrix) overlay on screen.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                action: { type: "STRING", description: "open or close" },
+              },
+              required: ["action"],
+            },
+          },
+          {
+            name: "switch_workspace_scope",
+            description:
+              "Master Tito exclusive tool: Switches between Sovereign Global Scope ('global' / القيادة الشاملة) and a specific brand workspace ('brand').",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                scope: { type: "STRING", description: "global or brand" },
+                brandNameOrId: { type: "STRING", description: "Brand name or ID when scope is brand" },
+              },
+              required: ["scope"],
+            },
+          },
           {
             name: "analyze_market_technicals",
             description:
@@ -375,7 +449,13 @@ export function registerGeminiLiveSocketServer(
         systemInstruction: {
           parts: [
             {
-              text: `أنت "جارفس" (العقل التنفيذي لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والطبيعية بإيجاز ووضوح (جملة أو جملتان سريعتان). إذا سُئلت عن إحصائيات أو أرقام البراند استخدم get_brand_live_stats، وإذا طُلب فتح قسم (مثل الاستوديو أو الكتالوج أو وكيل المبيعات أو الإعلانات أو الباقات) استخدم open_t2os_workspace فوراً، وإذا طُلب تنفيذ مهمة استخدم execute_jarvis_action.`,
+              text: `أنت "جارفس" (العقل التنفيذي الموحد لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والواضحة بإيجاز عملي. لديك أدوات حية متكاملة:
+- لإحصائيات البراند أو الكتالوج: استخدم get_brand_live_stats.
+- لإحصائيات فيسبوك وإنستجرام ويوتيوب الحية وتفاعل البوستات: استخدم get_brand_social_analytics، والتزم حرفياً بالأرقام المعادة (وإذا كانت viewsAvailable = false فلا تخترع عدد مشاهدات للمنشورات ووضّح ذلك بأمانة).
+${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظومة وحالتها: استخدم get_ecosystem_overview.\n- للتبديل بين القيادة الشاملة أو الدخول لبراند معين: استخدم switch_workspace_scope.\n- لفتح أو إغلاق شاشة Matrix Wall بملء الشاشة: استخدم toggle_matrix_wall.\n- للتحليل الفني الحقيقي للأسواق وفتح شارت التداول: استخدم analyze_market_technicals و open_live_trading_chart." : ""}
+- لفتح أي تبويب (brand_hub, mind_map, catalog, studio, sales, meta_ads, trading_desk): استخدم open_t2os_workspace.
+- لإغلاق المايك والعودة لوضع الاستعداد عند قول «اقفل المايك / كفاية / استريح»: استخدم close_voice_session فوراً.
+- لتنفيذ أوامر تشغيلية أخرى: استخدم execute_jarvis_action ثم لخّص النتيجة التي تعود لك بصوتك فقط.`,
             },
           ],
         },
@@ -425,10 +505,132 @@ export function registerGeminiLiveSocketServer(
                   name: call.name,
                   response: latestSnap || {
                     found: false,
-                    message: "لا يوجد براند محدد حالياً",
-                    totalVaultBrands: getUnifiedGrowthBrands().length,
+                    message: isAdminLiveSession
+                      ? "أنت حالياً في وضع القيادة الشاملة لجميع البراندات — حدد اسم براند أو استخدم get_ecosystem_overview."
+                      : "لا يوجد براند محدد حالياً",
+                    totalVaultBrands: isAdminLiveSession ? getUnifiedGrowthBrands().length : 0,
                   },
                 });
+              } else if (call?.name === "get_ecosystem_overview") {
+                if (!isAdminLiveSession) {
+                  serverResponses.push({
+                    id: call.id,
+                    name: call.name,
+                    response: { ok: false, error: "عرض كافة البراندات متاح للماستر تيتو فقط" },
+                  });
+                } else {
+                  const all = getUnifiedGrowthBrands();
+                  serverResponses.push({
+                    id: call.id,
+                    name: call.name,
+                    response: {
+                      ok: true,
+                      totalBrands: all.length,
+                      whatsappConnectedCount: all.filter((b: any) => b?.whatsappConnected).length,
+                      metaConnectedCount: all.filter((b: any) => b?.metaConnected || b?.facebookConnected).length,
+                      brands: all.slice(0, 45).map((b: any) => ({
+                        id: b.id,
+                        slug: b.slug,
+                        name: b.name,
+                        businessType: b.businessType || "",
+                        productsCount: Array.isArray(b.productsCatalog) ? b.productsCatalog.length : 0,
+                        whatsappConnected: Boolean(b?.whatsappConnected),
+                        metaConnected: Boolean(b?.metaConnected || b?.facebookConnected),
+                      })),
+                    },
+                  });
+                }
+              } else if (call?.name === "get_brand_social_analytics") {
+                try {
+                  const targetQuery = String(call?.args?.brandNameOrId || "").trim();
+                  const snap = resolveLiveBrandSnapshot(targetQuery || undefined) || activeBrandSnap;
+                  if (!snap && !isAdminLiveSession) {
+                    serverResponses.push({
+                      id: call.id,
+                      name: call.name,
+                      response: { ok: false, error: "يرجى تحديد البراند أولاً لجلب إحصائيات منصاته" },
+                    });
+                  } else {
+                    const clinicCandidates = [
+                      snap?.titoStudioClinicId,
+                      snap?.slug,
+                      snap?.id,
+                      "1",
+                    ].filter(Boolean);
+                    let clinicId = String(clinicCandidates[0] || "1");
+                    try {
+                      const listed: any = await Promise.race([
+                        titoStudioApi.listBrands(),
+                        new Promise((r) => setTimeout(() => r(null), 2500)),
+                      ]);
+                      const listArr = Array.isArray(listed?.brands) ? listed.brands : Array.isArray(listed) ? listed : [];
+                      const needle = String(snap?.name || targetQuery || snap?.slug || "").toLowerCase();
+                      const matchStudio = listArr.find(
+                        (s: any) =>
+                          String(s?.id) === clinicId ||
+                          (needle && String(s?.name || "").toLowerCase().includes(needle))
+                      );
+                      if (matchStudio?.id) clinicId = String(matchStudio.id);
+                    } catch {}
+
+                    const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
+                      titoStudioApi.getBrandConnectionsStatus(clinicId).catch(() => null),
+                      titoStudioApi.getYouTubeAnalytics(clinicId).catch(() => null),
+                      titoStudioApi.getMetaPageInsights(clinicId).catch(() => null),
+                    ]);
+
+                    const fbPosts = Array.isArray(metaInsights?.facebook?.recentPosts) ? metaInsights.facebook.recentPosts : [];
+                    const igMedia = Array.isArray(metaInsights?.instagram?.recentMedia) ? metaInsights.instagram.recentMedia : [];
+                    serverResponses.push({
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        brandName: snap?.name || targetQuery || clinicId,
+                        studioClinicId: clinicId,
+                        facebook: metaInsights?.facebook
+                          ? {
+                              connected: Boolean(metaInsights.facebook.connected ?? connStatus?.facebook),
+                              pageName: metaInsights.facebook.pageName || connStatus?.accounts?.metaPageName || "",
+                              fans: Number(metaInsights.facebook.fans || 0),
+                              followers: Number(metaInsights.facebook.followers || 0),
+                              recentPostsCount: fbPosts.length,
+                              totalRecentLikes: fbPosts.reduce((s: number, p: any) => s + (Number(p?.likes) || 0), 0),
+                              totalRecentComments: fbPosts.reduce((s: number, p: any) => s + (Number(p?.comments) || 0), 0),
+                              totalRecentShares: fbPosts.reduce((s: number, p: any) => s + (Number(p?.shares) || 0), 0),
+                              topPost: metaInsights.facebook.topPost || null,
+                              recentPosts: fbPosts.slice(0, 5),
+                              viewsAvailable: false,
+                              note: "Facebook posts endpoint provides likes, comments, and shares; post reach/views require page_insights permissions.",
+                            }
+                          : { connected: Boolean(connStatus?.facebook), viewsAvailable: false },
+                        instagram: metaInsights?.instagram
+                          ? {
+                              connected: Boolean(metaInsights.instagram.connected ?? connStatus?.instagram),
+                              username: metaInsights.instagram.username || connStatus?.accounts?.instagramUsername || "",
+                              followers: Number(metaInsights.instagram.followers || 0),
+                              mediaCount: Number(metaInsights.instagram.mediaCount || 0),
+                              recentMediaCount: igMedia.length,
+                              totalRecentLikes: igMedia.reduce((s: number, m: any) => s + (Number(m?.likes) || 0), 0),
+                              totalRecentComments: igMedia.reduce((s: number, m: any) => s + (Number(m?.comments) || 0), 0),
+                              topMedia: metaInsights.instagram.topMedia || null,
+                              recentMedia: igMedia.slice(0, 5),
+                            }
+                          : { connected: Boolean(connStatus?.instagram) },
+                        youtube: {
+                          channelsCount: Array.isArray(ytAnalytics?.channels) ? ytAnalytics.channels.length : 0,
+                          channels: Array.isArray(ytAnalytics?.channels) ? ytAnalytics.channels.slice(0, 4) : [],
+                        },
+                      },
+                    });
+                  }
+                } catch (socialErr: any) {
+                  serverResponses.push({
+                    id: call.id,
+                    name: call.name,
+                    response: { ok: false, error: socialErr?.message || "تعذر جلب تحليلات ميتا ويوتيوب" },
+                  });
+                }
               } else if (call?.name === "analyze_market_technicals") {
                 if (!isAdminLiveSession) {
                   serverResponses.push({

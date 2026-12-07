@@ -377,6 +377,31 @@ const jarvisBrainTools: FunctionDeclaration[] = [
     },
   },
   {
+    name: "toggle_matrix_wall",
+    description:
+      "حصري للماستر تيتو: فتح أو إغلاق شاشة المراقبة الموحدة Matrix Wall (/wall-matrix) بملء الشاشة بدون تبويبات.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: { type: Type.STRING, enum: ["open", "close"], description: "open لفتح الشاشة أو close لإغلاقها" },
+      },
+      required: ["action"],
+    },
+  },
+  {
+    name: "switch_workspace_scope",
+    description:
+      "حصري للماستر تيتو: التبديل بين وضع القيادة الشاملة للمنظومة ('global') أو الدخول لبراند محدد ('brand').",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        scope: { type: Type.STRING, enum: ["global", "brand"] },
+        brandNameOrId: { type: Type.STRING, description: "اسم البراند عند اختيار scope=brand" },
+      },
+      required: ["scope"],
+    },
+  },
+  {
     name: "analyze_market_technicals",
     description:
       "حصري للماستر تيتو: تحليل فني حي وحقيقي بالشموع ومؤشرات EMA20/EMA50/RSI-14/MACD والدعوم والمقاومات لأي عملة رقمية أو الذهب XAUUSD أو الفوركس أو نازداك.",
@@ -1377,14 +1402,35 @@ export async function runJarvisBrainConversation(
 
         if (metaInsights?.facebook?.connected) {
           const fb = metaInsights.facebook;
+          const fbPosts = Array.isArray(fb.recentPosts) ? fb.recentPosts : [];
+          const fbLikesSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.likes) || 0), 0);
+          const fbCommentsSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.comments) || 0), 0);
+          const fbSharesSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.shares) || 0), 0);
+          const fbPostsSummary = fbPosts
+            .slice(0, 5)
+            .map(
+              (p: any, idx: number) =>
+                `  [${idx + 1}] "${String(p?.message || p?.id || "منشور").slice(0, 55)}" -> إعجاب: ${p?.likes || 0} | تعليق: ${p?.comments || 0} | مشاركة: ${p?.shares || 0}`
+            )
+            .join("\n");
           lines.push(
-            `- تحليلات صفحة فيسبوك الحية ("${fb.pageName || accts.metaPageName}"): المعجبين (Fans): ${fb.fans || 0} | المتابعين: ${fb.followers || 0}${fb.topPost ? ` | أعلى بوست: "${fb.topPost.message || fb.topPost.id}" (تفاعل ${fb.topPost.engagement}: ${fb.topPost.likes} إعجاب، ${fb.topPost.comments} تعليق، ${fb.topPost.shares} مشاركة)` : ""}${fb.note ? ` | ملاحظة: ${fb.note}` : ""}`
+            `- تحليلات صفحة فيسبوك الحية ("${fb.pageName || accts.metaPageName}"): المعجبين (Fans): ${fb.fans || 0} | المتابعين: ${fb.followers || 0} | إجمالي آخر ${fbPosts.length} منشورات: (${fbLikesSum} إعجاب، ${fbCommentsSum} تعليق، ${fbSharesSum} مشاركة)${fb.topPost ? ` | أعلى تفاعل: "${fb.topPost.message || fb.topPost.id}" (${fb.topPost.likes} إعجاب، ${fb.topPost.comments} تعليق، ${fb.topPost.shares} مشاركة)` : ""}${fb.note ? ` | ملاحظة: ${fb.note}` : ""}\n  (ملاحظة صارمة: واجهة Graph API لمنشورات فيسبوك تعيد الإعجابات والتعليقات والمشاركات فقط ولا تعيد عدد مشاهدات views — ممنوع اختراع أو تخمين أرقام مشاهدات للبوستات!)${fbPostsSummary ? `\n${fbPostsSummary}` : ""}`
           );
         }
         if (metaInsights?.instagram?.connected) {
           const ig = metaInsights.instagram;
+          const igMedia = Array.isArray(ig.recentMedia) ? ig.recentMedia : [];
+          const igLikesSum = igMedia.reduce((sum: number, m: any) => sum + (Number(m?.likes) || 0), 0);
+          const igCommentsSum = igMedia.reduce((sum: number, m: any) => sum + (Number(m?.comments) || 0), 0);
+          const igSummary = igMedia
+            .slice(0, 5)
+            .map(
+              (m: any, idx: number) =>
+                `  [${idx + 1}] "${String(m?.caption || m?.id || "منشور").slice(0, 55)}" -> إعجاب: ${m?.likes || 0} | تعليق: ${m?.comments || 0}`
+            )
+            .join("\n");
           lines.push(
-            `- تحليلات إنستجرام الحية (@${ig.username || accts.instagramUsername || ig.accountId}): المتابعين: ${ig.followers || 0} | المنشورات: ${ig.mediaCount || 0}${ig.topMedia ? ` | أعلى منشور: "${ig.topMedia.caption || ig.topMedia.id}" (تفاعل ${ig.topMedia.engagement})` : ""}${ig.note ? ` | ملاحظة: ${ig.note}` : ""}`
+            `- تحليلات إنستجرام الحية (@${ig.username || accts.instagramUsername || ig.accountId}): المتابعين: ${ig.followers || 0} | المنشورات: ${ig.mediaCount || 0} | تفاعل آخر ${igMedia.length} منشورات: (${igLikesSum} إعجاب، ${igCommentsSum} تعليق)${ig.topMedia ? ` | أعلى منشور: "${ig.topMedia.caption || ig.topMedia.id}" (تفاعل ${ig.topMedia.engagement})` : ""}${ig.note ? ` | ملاحظة: ${ig.note}` : ""}${igSummary ? `\n${igSummary}` : ""}`
           );
         }
 
@@ -1425,7 +1471,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
     "tito_studio_omnichannel_publish",
     "t2_agent_remote_execute",
     "manage_store_erp",
-    ...(persona === "tito" ? ["edit_tenant_repo_code", "analyze_market_technicals", "open_live_trading_chart"] : []),
+    ...(persona === "tito" ? ["edit_tenant_repo_code", "analyze_market_technicals", "open_live_trading_chart", "toggle_matrix_wall", "switch_workspace_scope"] : []),
     "create_and_publish_post",
     "onboard_new_client_brand",
     "navigate_jarvis_ui",
@@ -3626,6 +3672,49 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         break;
       }
 
+      case "toggle_matrix_wall": {
+        if (persona !== "tito") {
+          backendExecutionResult = { success: false, error: "شاشة Matrix Wall متاحة للماستر تيتو فقط." };
+          break;
+        }
+        const act = String(args.action || "open").toLowerCase() === "close" ? "close" : "open";
+        backendExecutionResult = {
+          success: true,
+          message: act === "open" ? "أمرك يا ماستر تيتو، تم فتح شاشة Matrix Wall بملء الشاشة." : "تم إغلاق شاشة Matrix Wall والعودة لنواة جارفس.",
+        };
+        executedAction = {
+          type: act === "open" ? "OPEN_MATRIX_WALL" : "CLOSE_MATRIX_WALL",
+        };
+        break;
+      }
+
+      case "switch_workspace_scope": {
+        if (persona !== "tito") {
+          backendExecutionResult = { success: false, error: "التبديل للقيادة الشاملة متاح للماستر تيتو فقط." };
+          break;
+        }
+        const scope = String(args.scope || "global").toLowerCase() === "brand" ? "brand" : "global";
+        const resolvedScopeBrand =
+          scope === "brand" && args.brandNameOrId
+            ? resolveBrandDynamically(String(args.brandNameOrId), message, unifiedBrands) || targetBrand
+            : null;
+        backendExecutionResult = {
+          success: true,
+          scope,
+          brandId: scope === "global" ? "__ALL__" : (resolvedScopeBrand?.slug || resolvedScopeBrand?.id || brandId),
+          message:
+            scope === "global"
+              ? "أمرك يا ماستر، تم التبديل إلى وضع القيادة الشاملة لكل المنظومة."
+              : `أمرك يا ماستر، تم فتح مساحة براند ${resolvedScopeBrand?.name || targetBrand.name}.`,
+        };
+        executedAction = {
+          type: "SWITCH_WORKSPACE_SCOPE",
+          scope,
+          brandId: scope === "global" ? "__ALL__" : (resolvedScopeBrand?.slug || resolvedScopeBrand?.id || brandId),
+        };
+        break;
+      }
+
       case "analyze_market_technicals":
       case "open_live_trading_chart": {
         if (persona !== "tito") {
@@ -3826,6 +3915,12 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         embedUrl: titoStudioApi.buildStudioEmbedUrl("generator", cid),
         actionExecuted: "ui.navigate",
       };
+    } else if (/اقفل\s*(?:ال)?ماتركس|غلق\s*(?:ال)?ماتركس|اغلاق\s*(?:ال)?ماتركس|ارجع\s*(?:ل|إلى)?جارفس|matrix\s*close/i.test(message)) {
+      executedAction = { type: "CLOSE_MATRIX_WALL" };
+    } else if (/ماتركس|matrix\s*wall|وول\s*ماتركس|شاشة\s*العمليات\s*الكاملة/i.test(message)) {
+      executedAction = { type: "OPEN_MATRIX_WALL" };
+    } else if (/القيادة\s*الشاملة|الوضع\s*العام|كل\s*المنظومة|اطلع\s*من\s*البراند/i.test(message)) {
+      executedAction = { type: "SWITCH_WORKSPACE_SCOPE", scope: "global", brandId: "__ALL__" };
     } else if (/خريطة ذهنية|الخريطة الذهنية|mind\s*map/i.test(message)) {
       executedAction = {
         type: "SWITCH_TAB",

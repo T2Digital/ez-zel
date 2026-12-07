@@ -268,17 +268,27 @@ export function speakEmergencyArabicFallback(text: string, voice: string = 'male
         utter.rate = 1.02;
         const voices = window.speechSynthesis.getVoices() || [];
         const isFemale = String(voice).toLowerCase() === 'female';
+        const femaleRe = /salma|hoda|zariyah|amina|laila|mariam|female/i;
+        const maleRe = /shakir|naayf|hamdan|hamed|maged|tarik|male/i;
         const arabicVoices = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith('ar'));
+        const genderPool = arabicVoices.filter((v) =>
+            isFemale ? femaleRe.test(v.name) : !femaleRe.test(v.name)
+        );
+        const searchPool = genderPool.length > 0 ? genderPool : arabicVoices;
         const preferred =
-            arabicVoices.find((v) => {
+            searchPool.find((v) => {
                 const n = v.name.toLowerCase();
-                const matchesGender = isFemale ? n.includes('salma') || n.includes('hoda') || n.includes('female') : n.includes('shakir') || n.includes('naayf') || n.includes('male');
+                const matchesGender = isFemale ? femaleRe.test(n) : maleRe.test(n);
                 return (n.includes('natural') || n.includes('online') || n.includes('google')) && matchesGender;
             }) ||
-            arabicVoices.find((v) => /natural|online|google|shakir|salma/i.test(v.name)) ||
-            arabicVoices.find((v) => String(v.lang || '').toLowerCase() === 'ar-eg') ||
-            arabicVoices[0];
+            searchPool.find((v) => (isFemale ? femaleRe.test(v.name) : maleRe.test(v.name))) ||
+            searchPool.find((v) => /natural|online|google/i.test(v.name)) ||
+            searchPool.find((v) => String(v.lang || '').toLowerCase() === 'ar-eg') ||
+            searchPool[0];
         if (preferred) utter.voice = preferred;
+        if (!isFemale && (!preferred || !maleRe.test(preferred.name))) {
+            utter.pitch = 0.85;
+        }
 
         let settled = false;
         let safetyTimer: any = null;

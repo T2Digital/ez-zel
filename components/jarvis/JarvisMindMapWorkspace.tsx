@@ -17,6 +17,8 @@ import {
   StickyNote,
   CheckCircle2,
   BrainCircuit,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { resolveBrandWebUrl } from '../../services/brandUrlResolver';
 
@@ -76,8 +78,21 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
   onStartTrial,
 }) => {
   const isAdminScope = isMasterAdmin && !adminPreviewVisitor;
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sectorFilter, setSectorFilter] = useState('all');
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [isFullscreen]);
   const [inspectedBrandId, setInspectedBrandId] = useState<string>(
     String(selectedBrand?.id || selectedBrand?.slug || brands?.[0]?.id || '')
   );
@@ -220,7 +235,13 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
   };
 
   return (
-    <div className="relative w-full rounded-3xl border border-cyan-500/30 bg-[#030916]/95 p-4 md:p-5 text-right font-['Cairo'] shadow-[0_0_50px_rgba(6,182,212,0.12)] space-y-4">
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[9990] h-screen w-screen overflow-y-auto bg-[#030916] p-4 md:p-6 text-right font-['Cairo'] space-y-4"
+          : "relative w-full rounded-3xl border border-cyan-500/30 bg-[#030916]/95 p-4 md:p-5 text-right font-['Cairo'] shadow-[0_0_50px_rgba(6,182,212,0.12)] space-y-4"
+      }
+    >
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
         <div className="flex items-center gap-2.5">
@@ -242,6 +263,15 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((v) => !v)}
+            className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-100 text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span>{isFullscreen ? 'إغلاق ملء الشاشة' : 'ملء الشاشة'}</span>
+          </button>
         {isAdminScope && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -272,12 +302,17 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Main Layout: Interactive Zoom-Pan Canvas + Strategic Inspector Drawer */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Interactive Zoom/Pan Mind-Map Canvas */}
-        <div className="xl:col-span-8 relative h-[480px] md:h-[540px] rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.12)_0%,rgba(2,6,23,0.98)_70%)] overflow-hidden">
+        <div
+          className={`xl:col-span-8 relative ${
+            isFullscreen ? 'h-[calc(100vh-170px)] min-h-[520px]' : 'h-[480px] md:h-[540px]'
+          } rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.12)_0%,rgba(2,6,23,0.98)_70%)] overflow-hidden`}
+        >
           {scopedBrands.length === 0 && !isAdminScope ? (
             <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-4">
               <div className="w-16 h-16 rounded-3xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300">
@@ -355,6 +390,10 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                           {visibleGridBrands.map((b) => {
                             const bId = String(b?.id || b?.slug || '');
                             const isSelected = String(inspectedBrand?.id || inspectedBrand?.slug) === bId;
+                            const bProds = Array.isArray(b?.productsCatalog) ? b.productsCatalog.length : Number(b?.productsCount || 0);
+                            const bPosts = Array.isArray(b?.weekContentPlan) ? b.weekContentPlan.length : Number(b?.studioPostsCount || 0);
+                            const bWa = Boolean(b?.whatsappConnected || b?.agentConnected);
+                            const bMeta = Boolean(b?.metaConnected || b?.facebookConnected || b?.instagramConnected);
                             return (
                               <button
                                 key={bId}
@@ -373,7 +412,21 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                                   </span>
                                 </div>
                                 <div className="text-[10px] text-slate-400 truncate mt-1">
-                                  {b?.industry || b?.category || b?.slug || bId}
+                                  {b?.industry || b?.category || b?.businessType || b?.slug || bId}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1 mt-2 text-[9px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-400/25">
+                                    {bProds} منتج
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-200 border border-purple-400/25">
+                                    {bPosts} محتوى
+                                  </span>
+                                  <span className={`px-1.5 py-0.5 rounded border ${bWa ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30' : 'bg-white/5 text-slate-400 border-white/10'}`}>
+                                    {bWa ? 'WA ✓' : 'WA —'}
+                                  </span>
+                                  <span className={`px-1.5 py-0.5 rounded border ${bMeta ? 'bg-sky-500/15 text-sky-200 border-sky-400/30' : 'bg-white/5 text-slate-400 border-white/10'}`}>
+                                    {bMeta ? 'Meta ✓' : 'Meta —'}
+                                  </span>
                                 </div>
                               </button>
                             );
@@ -448,11 +501,50 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
             </div>
             {inspectedBrand ? (
               <div className="space-y-2.5">
-                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                  <div className="text-sm font-black text-white">{inspectedBrand.name}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {inspectedBrand.industry || inspectedBrand.category || 'نشاط تجاري متكامل'} •{' '}
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-black text-white truncate">{inspectedBrand.name}</div>
+                    {resolveBrandWebUrl(inspectedBrand) && (
+                      <a
+                        href={resolveBrandWebUrl(inspectedBrand)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-black text-emerald-300 hover:text-emerald-200 shrink-0"
+                      >
+                        المتجر ↗
+                      </a>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {inspectedBrand.industry || inspectedBrand.category || inspectedBrand.businessType || 'نشاط تجاري متكامل'} •{' '}
                     {inspectedBrand.slug || inspectedBrand.id}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10px]">
+                    <div className="p-2 rounded-lg bg-black/35 border border-white/10">
+                      <div className="text-slate-400">المنتجات / الخدمات</div>
+                      <div className="font-black text-amber-300">
+                        {Array.isArray(inspectedBrand.productsCatalog) ? inspectedBrand.productsCatalog.length : Number(inspectedBrand.productsCount || 0)} عنصر
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-black/35 border border-white/10">
+                      <div className="text-slate-400">منشورات الاستوديو</div>
+                      <div className="font-black text-purple-300">
+                        {Array.isArray(inspectedBrand.weekContentPlan) ? inspectedBrand.weekContentPlan.length : Number(inspectedBrand.studioPostsCount || 0)} منشور
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-black/35 border border-white/10">
+                      <div className="text-slate-400">الطلبات / الحجوزات</div>
+                      <div className="font-black text-cyan-300">
+                        {Number(inspectedBrand.ordersCount || inspectedBrand.bookingsCount || 0)}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-black/35 border border-white/10">
+                      <div className="text-slate-400">واتساب وميتا</div>
+                      <div className="font-black text-emerald-300">
+                        {inspectedBrand.whatsappConnected ? 'WA متصل' : 'WA جاهز'} •{' '}
+                        {inspectedBrand.metaConnected || inspectedBrand.facebookConnected ? 'Meta متصل' : 'Meta جاهز'}
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
