@@ -1,6 +1,15 @@
 import fs from "fs";
 import path from "path";
-import { isPostgresConfigured, initPostgresSchema, pgGetKv, pgSetKv } from "./postgresService";
+import {
+  isPostgresConfigured,
+  initPostgresSchema,
+  pgGetKv,
+  pgSetKv,
+  pgListSubscriptions,
+  pgSeedSubscriptionsIfMissing,
+  pgListMindMapNotes,
+  pgSeedMindMapNotesIfMissing,
+} from "./postgresService";
 
 const kvMemoryCache = new Map<string, any>();
 
@@ -223,6 +232,7 @@ export const CRITICAL_PERSISTENT_STATE_KEYS = [
   { docKey: "tito_studio_cache", filename: "tito_studio_cache.json" },
   { docKey: "turbo_flow_queue", filename: "turbo_flow_queue.json" },
   { docKey: "t2_affiliate_commissions", filename: "t2_affiliate_commissions.json" },
+  { docKey: "mindmap_notes_v1", filename: "mindmap_notes_v1.json" },
 ] as const;
 
 /**
@@ -271,4 +281,37 @@ export async function hydrateCriticalStateOnBoot(): Promise<void> {
       }
     })
   );
+
+  // One-time relational table migration & mirror sync for high-volume collections
+  if (pgReady) {
+    try {
+      const localSubs = readPersistentJson<any[]>("paymob_subscriptions.json", []);
+      if (Array.isArray(localSubs) && localSubs.length > 0) {
+        const seededSubs = await pgSeedSubscriptionsIfMissing(localSubs);
+        if (seededSubs > 0) {
+          console.log(`[PersistentStorage] Seeded ${seededSubs} subscriptions into PostgreSQL t2_subscriptions.`);
+        }
+      }
+      const pgSubs = await pgListSubscriptions(1000);
+      if (Array.isArray(pgSubs) && pgSubs.length > 0) {
+        kvMemoryCache.set("paymob_subscriptions.json", pgSubs);
+        writeJsonAtomic(getPersistentFilePath("paymob_subscriptions.json"), pgSubs);
+      }
+    } catch {}
+
+    try {
+      const localNotes = readPersistentJson<any[]>("mindmap_notes_v1.json", []);
+      if (Array.isArray(localNotes) && localNotes.length > 0) {
+        const seededNotes = await pgSeedMindMapNotesIfMissing(localNotes);
+        if (seededNotes > 0) {
+          console.log(`[PersistentStorage] Seeded ${seededNotes} mind-map notes into PostgreSQL t2_mindmap_notes.`);
+        }
+      }
+      const pgNotes = await pgListMindMapNotes({ isAdmin: true });
+      if (Array.isArray(pgNotes) && pgNotes.length > 0) {
+        kvMemoryCache.set("mindmap_notes_v1.json", pgNotes);
+        writeJsonAtomic(getPersistentFilePath("mindmap_notes_v1.json"), pgNotes);
+      }
+    } catch {}
+  }
 }

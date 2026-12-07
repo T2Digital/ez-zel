@@ -2,6 +2,14 @@ import type { Express, Request, Response } from "express";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
 import { verifyClientPortalToken } from "./tenantErpRoutes";
 import { readPersistentJson, savePersistentJson } from "../services/persistentStorage";
+import {
+  isPostgresConfigured,
+  pgListMindMapNotes,
+  pgGetMindMapNoteById,
+  pgCreateMindMapNote,
+  pgUpdateMindMapNote,
+  pgDeleteMindMapNote,
+} from "../services/postgresService";
 
 export interface MindMapCloudNote {
   id: string;
@@ -67,6 +75,16 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
     if (!actor.ok) {
       return res.status(401).json({ ok: false, error: "Authentication required for cloud mind-map notes" });
     }
+    if (isPostgresConfigured()) {
+      const pgNotes = await pgListMindMapNotes({
+        ownerScope: actor.ownerScope,
+        brandId,
+        isAdmin: actor.isAdmin,
+      });
+      if (Array.isArray(pgNotes)) {
+        return res.json({ ok: true, storage: "postgres", notes: pgNotes });
+      }
+    }
     const all = readAllMindMapNotes();
     const scoped = all.filter((n) => {
       if (!actor.isAdmin && n.ownerScope !== actor.ownerScope) return false;
@@ -75,7 +93,7 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
       }
       return true;
     });
-    return res.json({ ok: true, notes: scoped });
+    return res.json({ ok: true, storage: "json", notes: scoped });
   });
 
   app.post("/api/mindmap/notes", async (req: Request, res: Response) => {
@@ -96,10 +114,11 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
       done: false,
       createdAt: Date.now(),
     };
+    const usedPg = isPostgresConfigured() ? await pgCreateMindMapNote(newNote) : false;
     const all = readAllMindMapNotes();
     all.unshift(newNote);
     saveAllMindMapNotes(all);
-    return res.status(201).json({ ok: true, note: newNote });
+    return res.status(201).json({ ok: true, storage: usedPg ? "postgres" : "json", note: newNote });
   });
 
   app.patch("/api/mindmap/notes/:id", async (req: Request, res: Response) => {
@@ -107,6 +126,21 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
     const actor = await resolveMindMapActor(req, deps);
     if (!actor.ok) {
       return res.status(401).json({ ok: false, error: "Authentication required" });
+    }
+    if (isPostgresConfigured()) {
+      const pgTarget = await pgGetMindMapNoteById(noteId);
+      if (pgTarget) {
+        if (!actor.isAdmin && pgTarget.ownerScope !== actor.ownerScope) {
+          return res.status(403).json({ ok: false, error: "Forbidden" });
+        }
+        const updated = await pgUpdateMindMapNote(noteId, {
+          done: typeof req.body?.done === "boolean" ? req.body.done : undefined,
+          text: typeof req.body?.text === "string" ? req.body.text : undefined,
+        });
+        if (updated) {
+          return res.json({ ok: true, storage: "postgres", note: updated });
+        }
+      }
     }
     const all = readAllMindMapNotes();
     const idx = all.findIndex((n) => n.id === noteId);
@@ -121,7 +155,7 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
       all[idx].text = req.body.text.trim().slice(0, 400);
     }
     saveAllMindMapNotes(all);
-    return res.json({ ok: true, note: all[idx] });
+    return res.json({ ok: true, storage: "json", note: all[idx] });
   });
 
   app.delete("/api/mindmap/notes/:id", async (req: Request, res: Response) => {
@@ -129,6 +163,18 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
     const actor = await resolveMindMapActor(req, deps);
     if (!actor.ok) {
       return res.status(401).json({ ok: false, error: "Authentication required" });
+    }
+    if (isPostgresConfigured()) {
+      const pgTarget = await pgGetMindMapNoteById(noteId);
+      if (pgTarget) {
+        if (!actor.isAdmin && pgTarget.ownerScope !== actor.ownerScope) {
+          return res.status(403).json({ ok: false, error: "Forbidden" });
+        }
+        await pgDeleteMindMapNote(noteId);
+        const all = readAllMindMapNotes();
+        saveAllMindMapNotes(all.filter((n) => n.id !== noteId));
+        return res.json({ ok: true, storage: "postgres" });
+      }
     }
     const all = readAllMindMapNotes();
     const target = all.find((n) => n.id === noteId);
@@ -139,6 +185,6 @@ export function registerMindMapRoutes(app: Express, deps: MindMapRoutesDeps = {}
       return res.status(403).json({ ok: false, error: "Forbidden" });
     }
     saveAllMindMapNotes(all.filter((n) => n.id !== noteId));
-    return res.json({ ok: true });
+    return res.json({ ok: true, storage: "json" });
   });
 }

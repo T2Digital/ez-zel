@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { readPersistentJson, savePersistentJson } from './persistentStorage';
+import { isPostgresConfigured, pgListSubscriptions, pgUpsertSubscription } from './postgresService';
 
 export interface PaymobCheckoutRequest {
     brandId: string;
@@ -170,7 +171,29 @@ export function savePaymobSubscriptionRecord(record: any): void {
             list.unshift(record);
         }
         savePersistentJson('paymob_subscriptions', 'paymob_subscriptions.json', list);
+        if (isPostgresConfigured()) {
+            void pgUpsertSubscription(record).catch(() => {});
+        }
     } catch {}
+}
+
+export async function readPaymobSubscriptionsAsync(): Promise<any[]> {
+    if (isPostgresConfigured()) {
+        const pgRows = await pgListSubscriptions(500);
+        if (Array.isArray(pgRows)) {
+            return pgRows;
+        }
+    }
+    return readPaymobSubscriptions();
+}
+
+export async function savePaymobSubscriptionRecordAsync(record: any): Promise<{ storage: 'postgres' | 'json' }> {
+    let usedPg = false;
+    if (isPostgresConfigured()) {
+        usedPg = await pgUpsertSubscription(record);
+    }
+    savePaymobSubscriptionRecord(record);
+    return { storage: usedPg ? 'postgres' : 'json' };
 }
 
 /**
@@ -508,6 +531,13 @@ export function markPaymobSubscriptionRefundedOrRevoked(
         });
         if (changed) {
             savePersistentJson('paymob_subscriptions', 'paymob_subscriptions.json', next);
+            if (isPostgresConfigured()) {
+                for (const item of next) {
+                    if (String(item?.status || '') === 'refunded') {
+                        void pgUpsertSubscription(item).catch(() => {});
+                    }
+                }
+            }
         }
         return changed;
     } catch {

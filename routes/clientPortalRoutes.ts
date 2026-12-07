@@ -135,7 +135,21 @@ export function registerClientPortalRoutes(
     try {
       const slug = String(req.params.slug || "").toLowerCase();
       const brands = getUnifiedGrowthBrands();
-      const brand: any = findMatchingBrandRecord(brands, slug);
+      let brand: any = findMatchingBrandRecord(brands, slug);
+      if (!brand && slug === "e2e-smoke-sandbox") {
+        brand = {
+          id: "e2e-smoke-sandbox",
+          slug: "e2e-smoke-sandbox",
+          name: "E2E Smoke Sandbox",
+          businessType: "خدمات اختبار آلي",
+          status: "trial",
+          subscriptionStatus: "trial",
+          ownerEmail: String(process.env.E2E_SANDBOX_CLIENT_EMAIL || "e2e-client-smoke@t2os.app")
+            .trim()
+            .toLowerCase(),
+          isSandbox: true,
+        };
+      }
       if (!brand) return res.status(404).json({ ok: false, error: "Brand not found" });
 
       const subWindow = resolveBrandSubscriptionWindow(brand);

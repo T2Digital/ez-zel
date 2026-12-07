@@ -6,8 +6,11 @@ import {
   getPaymobGatewayStatus,
   verifyPaymobWebhookHmac,
   readPaymobSubscriptions,
+  readPaymobSubscriptionsAsync,
   savePaymobSubscriptionRecord,
+  savePaymobSubscriptionRecordAsync,
 } from "../services/paymobService";
+import { isPostgresConfigured, pgGetSubscriptionByOrderId } from "../services/postgresService";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
 
 export interface PaymobRoutesDeps {
@@ -38,7 +41,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
     });
   });
 
-  app.post("/api/payments/manual-receipt", (req: Request, res: Response) => {
+  app.post("/api/payments/manual-receipt", async (req: Request, res: Response) => {
     try {
       const {
         brandId,
@@ -81,7 +84,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
       const cleanBrandName = String(brandName || customerName || cleanBrandId).trim();
       const orderId = `MAN_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-      savePaymobSubscriptionRecord({
+      const persisted = await savePaymobSubscriptionRecordAsync({
         orderId,
         brandId: cleanBrandId,
         brandName: cleanBrandName,
@@ -103,6 +106,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         ok: true,
         orderId,
         status: "pending_manual_review",
+        storage: persisted.storage,
         message: "تم استلام إيصال التحويل بنجاح وجاري المراجعة والتفعيل الفوري!",
       });
     } catch (err: any) {
@@ -115,13 +119,15 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
     if (!auth.ok) {
       return res.status(403).json({ ok: false, error: auth.error || "Forbidden: Admin access required" });
     }
-    const sorted = [...readPaymobSubscriptions()].sort((a: any, b: any) => {
+    const subsList = await readPaymobSubscriptionsAsync();
+    const sorted = [...subsList].sort((a: any, b: any) => {
       const ta = new Date(a?.createdAt || a?.paidAt || 0).getTime() || 0;
       const tb = new Date(b?.createdAt || b?.paidAt || 0).getTime() || 0;
       return tb - ta;
     });
     res.json({
       ok: true,
+      storage: isPostgresConfigured() ? "postgres" : "json",
       subscriptions: sorted,
     });
   });
@@ -139,20 +145,22 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         return res.status(400).json({ ok: false, error: "decision must be 'approve' or 'reject'" });
       }
 
-      const existing = readPaymobSubscriptions().find((r: any) => String(r?.orderId || "") === orderId);
+      const existing =
+        (isPostgresConfigured() ? await pgGetSubscriptionByOrderId(orderId) : null) ||
+        readPaymobSubscriptions().find((r: any) => String(r?.orderId || "") === orderId);
       if (!existing) {
         return res.status(404).json({ ok: false, error: "طلب التفعيل غير موجود" });
       }
 
       const nowIso = new Date().toISOString();
       if (decision === "reject") {
-        savePaymobSubscriptionRecord({
+        const persisted = await savePaymobSubscriptionRecordAsync({
           ...existing,
           status: "rejected",
           rejectedAt: nowIso,
           adminNote: adminNote || "تم رفض الإيصال من الأدمن",
         });
-        return res.json({ ok: true, orderId, status: "rejected" });
+        return res.json({ ok: true, orderId, status: "rejected", storage: persisted.storage });
       }
 
       const days = existing.billingCycle === "yearly" ? 365 : 30;
@@ -162,7 +170,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
       const appAccessMode = resolveBrandAppAccessMode({ planId: planSpec.id, planAmount: existing.amountEgp || planSpec.priceEgp });
       const amountEgp = Number(existing.amountEgp || planSpec.priceEgp || 0);
 
-      savePaymobSubscriptionRecord({
+      const persisted = await savePaymobSubscriptionRecordAsync({
         ...existing,
         status: "paid",
         activationSource: "admin_manual_verified",
@@ -219,6 +227,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         orderId,
         brandId: targetBrandId,
         status: "paid",
+        storage: persisted.storage,
         expiresAt,
       });
     } catch (err: any) {
@@ -325,7 +334,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
 
         const nowIso = new Date().toISOString();
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        savePaymobSubscriptionRecord({
+        await savePaymobSubscriptionRecordAsync({
           orderId,
           brandId,
           planId: planSpec.id,

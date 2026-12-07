@@ -84,6 +84,40 @@ export async function initPostgresSchema(): Promise<boolean> {
 
         CREATE INDEX IF NOT EXISTS idx_t2_ai_cost_brand_date
           ON t2_ai_cost_ledger (brand_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS t2_subscriptions (
+          order_id TEXT PRIMARY KEY,
+          brand_id TEXT NOT NULL,
+          brand_name TEXT,
+          plan_id TEXT,
+          plan_name TEXT,
+          amount_egp INTEGER NOT NULL DEFAULT 0,
+          billing_cycle TEXT DEFAULT 'monthly',
+          payment_method TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          customer_email TEXT,
+          customer_phone TEXT,
+          proof_image_url TEXT,
+          payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_subscriptions_brand_status
+          ON t2_subscriptions (brand_id, status, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS t2_mindmap_notes (
+          id TEXT PRIMARY KEY,
+          owner_scope TEXT NOT NULL,
+          brand_id TEXT NOT NULL DEFAULT 'global',
+          text TEXT NOT NULL,
+          done BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at BIGINT NOT NULL,
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_mindmap_notes_scope_brand
+          ON t2_mindmap_notes (owner_scope, brand_id, created_at DESC);
       `);
       schemaReady = true;
       return true;
@@ -399,11 +433,13 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
   const p = getPgPool();
   if (!p) return null;
   try {
-    const [kv, tenants, erp, aiRecent] = await Promise.all([
+    const [kv, tenants, erp, aiRecent, subs, notes] = await Promise.all([
       p.query("SELECT doc_key, filename, payload, updated_at FROM t2_kv_store"),
       p.query("SELECT * FROM t2_tenants"),
       p.query("SELECT slug, state, auth_record, updated_at FROM t2_tenant_erp_states"),
       p.query("SELECT * FROM t2_ai_cost_ledger ORDER BY id DESC LIMIT 5000"),
+      p.query("SELECT * FROM t2_subscriptions ORDER BY updated_at DESC LIMIT 1000"),
+      p.query("SELECT * FROM t2_mindmap_notes ORDER BY created_at DESC LIMIT 1000"),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -411,6 +447,8 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
       t2_tenants: tenants.rows,
       t2_tenant_erp_states: erp.rows,
       t2_ai_cost_ledger_recent: aiRecent.rows,
+      t2_subscriptions: subs.rows,
+      t2_mindmap_notes: notes.rows,
     };
   } catch {
     return null;
@@ -451,4 +489,320 @@ export async function pgDeleteTenantErp(slug: string): Promise<boolean> {
     console.warn(`[Postgres] pgDeleteTenantErp(${clean}) failed:`, err?.message);
     return false;
   }
+}
+
+function normalizePgSubscriptionRow(row: any): any {
+  const payload = row?.payload && typeof row.payload === "object" ? row.payload : {};
+  return {
+    ...payload,
+    orderId: payload.orderId || row.order_id,
+    brandId: payload.brandId || row.brand_id,
+    brandName: payload.brandName || row.brand_name || row.brand_id,
+    planId: payload.planId || row.plan_id,
+    planName: payload.planName || row.plan_name,
+    amountEgp: payload.amountEgp !== undefined ? Number(payload.amountEgp) : Number(row.amount_egp || 0),
+    billingCycle: payload.billingCycle || row.billing_cycle || "monthly",
+    method: payload.method || row.payment_method,
+    status: payload.status || row.status || "pending",
+    customerEmail: payload.customerEmail || row.customer_email,
+    customerPhone: payload.customerPhone || row.customer_phone,
+    proofImageUrl: payload.proofImageUrl || row.proof_image_url,
+    createdAt: payload.createdAt || (row.created_at ? new Date(row.created_at).toISOString() : undefined),
+  };
+}
+
+export async function pgUpsertSubscription(record: Record<string, any>): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const orderId = String(record?.orderId || "").trim();
+  if (!orderId) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_subscriptions (
+        order_id, brand_id, brand_name, plan_id, plan_name, amount_egp,
+        billing_cycle, payment_method, status, customer_email, customer_phone,
+        proof_image_url, payload, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,COALESCE($14::timestamptz, NOW()),NOW())
+      ON CONFLICT (order_id) DO UPDATE SET
+        brand_id = COALESCE(EXCLUDED.brand_id, t2_subscriptions.brand_id),
+        brand_name = COALESCE(EXCLUDED.brand_name, t2_subscriptions.brand_name),
+        plan_id = COALESCE(EXCLUDED.plan_id, t2_subscriptions.plan_id),
+        plan_name = COALESCE(EXCLUDED.plan_name, t2_subscriptions.plan_name),
+        amount_egp = CASE WHEN EXCLUDED.amount_egp > 0 THEN EXCLUDED.amount_egp ELSE t2_subscriptions.amount_egp END,
+        billing_cycle = COALESCE(EXCLUDED.billing_cycle, t2_subscriptions.billing_cycle),
+        payment_method = COALESCE(EXCLUDED.payment_method, t2_subscriptions.payment_method),
+        status = COALESCE(EXCLUDED.status, t2_subscriptions.status),
+        customer_email = COALESCE(EXCLUDED.customer_email, t2_subscriptions.customer_email),
+        customer_phone = COALESCE(EXCLUDED.customer_phone, t2_subscriptions.customer_phone),
+        proof_image_url = COALESCE(EXCLUDED.proof_image_url, t2_subscriptions.proof_image_url),
+        payload = t2_subscriptions.payload || EXCLUDED.payload,
+        updated_at = NOW()`,
+      [
+        orderId,
+        String(record.brandId || "unknown"),
+        record.brandName || record.brandId || null,
+        record.planId || null,
+        record.planName || null,
+        Math.round(Number(record.amountEgp || 0)),
+        record.billingCycle === "yearly" ? "yearly" : "monthly",
+        record.method || record.activationSource || null,
+        String(record.status || "pending"),
+        record.customerEmail || null,
+        record.customerPhone || null,
+        record.proofImageUrl || null,
+        JSON.stringify(record),
+        record.createdAt ? new Date(record.createdAt).toISOString() : null,
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn(`[Postgres] pgUpsertSubscription(${orderId}) failed:`, err?.message);
+    return false;
+  }
+}
+
+export async function pgListSubscriptions(limit = 500): Promise<any[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const safeLimit = Math.max(1, Math.min(2000, Number(limit) || 500));
+    const res = await p.query(
+      "SELECT * FROM t2_subscriptions ORDER BY updated_at DESC, created_at DESC LIMIT $1",
+      [safeLimit]
+    );
+    return (res.rows || []).map(normalizePgSubscriptionRow);
+  } catch (err: any) {
+    console.warn("[Postgres] pgListSubscriptions failed:", err?.message);
+    return null;
+  }
+}
+
+export async function pgGetSubscriptionByOrderId(orderId: string): Promise<any | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  const cleanId = String(orderId || "").trim();
+  if (!cleanId) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_subscriptions WHERE order_id = $1 LIMIT 1", [cleanId]);
+    if (!res.rows[0]) return null;
+    return normalizePgSubscriptionRow(res.rows[0]);
+  } catch {
+    return null;
+  }
+}
+
+export async function pgSeedSubscriptionsIfMissing(records: any[]): Promise<number> {
+  if (!Array.isArray(records) || records.length === 0) return 0;
+  if (!(await initPostgresSchema())) return 0;
+  const p = getPgPool();
+  if (!p) return 0;
+  let inserted = 0;
+  for (const r of records) {
+    const orderId = String(r?.orderId || "").trim();
+    if (!orderId) continue;
+    try {
+      const res = await p.query(
+        `INSERT INTO t2_subscriptions (
+          order_id, brand_id, brand_name, plan_id, plan_name, amount_egp,
+          billing_cycle, payment_method, status, customer_email, customer_phone,
+          proof_image_url, payload, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,COALESCE($14::timestamptz, NOW()),NOW())
+        ON CONFLICT (order_id) DO NOTHING`,
+        [
+          orderId,
+          String(r.brandId || "unknown"),
+          r.brandName || r.brandId || null,
+          r.planId || null,
+          r.planName || null,
+          Math.round(Number(r.amountEgp || 0)),
+          r.billingCycle === "yearly" ? "yearly" : "monthly",
+          r.method || r.activationSource || null,
+          String(r.status || "pending"),
+          r.customerEmail || null,
+          r.customerPhone || null,
+          r.proofImageUrl || null,
+          JSON.stringify(r),
+          r.createdAt ? new Date(r.createdAt).toISOString() : null,
+        ]
+      );
+      if (res.rowCount && res.rowCount > 0) inserted++;
+    } catch {}
+  }
+  return inserted;
+}
+
+function normalizePgMindMapNoteRow(row: any) {
+  return {
+    id: String(row.id),
+    ownerScope: String(row.owner_scope),
+    brandId: String(row.brand_id || "global"),
+    text: String(row.text || ""),
+    done: Boolean(row.done),
+    createdAt: Number(row.created_at || Date.now()),
+  };
+}
+
+export async function pgListMindMapNotes(filter?: {
+  ownerScope?: string;
+  brandId?: string;
+  isAdmin?: boolean;
+}): Promise<any[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const conds: string[] = [];
+    const params: any[] = [];
+    const isAdmin = Boolean(filter?.isAdmin);
+    const ownerScope = String(filter?.ownerScope || "").trim();
+    const brandId = String(filter?.brandId || "").trim();
+
+    if (!isAdmin && ownerScope) {
+      params.push(ownerScope);
+      conds.push(`owner_scope = $${params.length}`);
+    }
+    if (brandId && brandId !== "__ALL__" && brandId !== "global") {
+      params.push(brandId);
+      if (isAdmin) {
+        conds.push(`(brand_id = $${params.length} OR brand_id = 'global')`);
+      } else {
+        conds.push(`brand_id = $${params.length}`);
+      }
+    }
+
+    const where = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
+    const res = await p.query(
+      `SELECT id, owner_scope, brand_id, text, done, created_at
+       FROM t2_mindmap_notes
+       ${where}
+       ORDER BY created_at DESC
+       LIMIT 600`,
+      params
+    );
+    return (res.rows || []).map(normalizePgMindMapNoteRow);
+  } catch (err: any) {
+    console.warn("[Postgres] pgListMindMapNotes failed:", err?.message);
+    return null;
+  }
+}
+
+export async function pgGetMindMapNoteById(id: string): Promise<any | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query(
+      "SELECT id, owner_scope, brand_id, text, done, created_at FROM t2_mindmap_notes WHERE id = $1 LIMIT 1",
+      [String(id || "").trim()]
+    );
+    return res.rows[0] ? normalizePgMindMapNoteRow(res.rows[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pgCreateMindMapNote(note: {
+  id: string;
+  ownerScope: string;
+  brandId: string;
+  text: string;
+  done: boolean;
+  createdAt: number;
+}): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_mindmap_notes (id, owner_scope, brand_id, text, done, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        String(note.id),
+        String(note.ownerScope),
+        String(note.brandId || "global"),
+        String(note.text),
+        Boolean(note.done),
+        Math.round(Number(note.createdAt || Date.now())),
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn("[Postgres] pgCreateMindMapNote failed:", err?.message);
+    return false;
+  }
+}
+
+export async function pgUpdateMindMapNote(
+  id: string,
+  patch: { done?: boolean; text?: string }
+): Promise<any | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const sets: string[] = ["updated_at = NOW()"];
+    const params: any[] = [String(id || "").trim()];
+    if (typeof patch.done === "boolean") {
+      params.push(patch.done);
+      sets.push(`done = $${params.length}`);
+    }
+    if (typeof patch.text === "string" && patch.text.trim()) {
+      params.push(patch.text.trim().slice(0, 400));
+      sets.push(`text = $${params.length}`);
+    }
+    const res = await p.query(
+      `UPDATE t2_mindmap_notes SET ${sets.join(", ")} WHERE id = $1
+       RETURNING id, owner_scope, brand_id, text, done, created_at`,
+      params
+    );
+    return res.rows[0] ? normalizePgMindMapNoteRow(res.rows[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pgDeleteMindMapNote(id: string): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  try {
+    const res = await p.query("DELETE FROM t2_mindmap_notes WHERE id = $1", [String(id || "").trim()]);
+    return Boolean(res.rowCount && res.rowCount > 0);
+  } catch {
+    return false;
+  }
+}
+
+export async function pgSeedMindMapNotesIfMissing(notes: any[]): Promise<number> {
+  if (!Array.isArray(notes) || notes.length === 0) return 0;
+  if (!(await initPostgresSchema())) return 0;
+  const p = getPgPool();
+  if (!p) return 0;
+  let inserted = 0;
+  for (const n of notes) {
+    const id = String(n?.id || "").trim();
+    const text = String(n?.text || "").trim().slice(0, 400);
+    if (!id || !text) continue;
+    try {
+      const res = await p.query(
+        `INSERT INTO t2_mindmap_notes (id, owner_scope, brand_id, text, done, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          id,
+          String(n.ownerScope || "admin"),
+          String(n.brandId || "global"),
+          text,
+          Boolean(n.done),
+          Math.round(Number(n.createdAt || Date.now())),
+        ]
+      );
+      if (res.rowCount && res.rowCount > 0) inserted++;
+    } catch {}
+  }
+  return inserted;
 }

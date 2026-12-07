@@ -1,72 +1,34 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  X, ShieldCheck, Zap, Activity, Users, DollarSign, 
-  Cpu, Sparkles, Volume2, VolumeX, ArrowRight, ExternalLink, 
-  Smartphone, Globe, Building2, Car, ShoppingBag, Truck, HeartPulse, 
-  CheckCircle, Play, Pause, RefreshCw, Layers, TrendingUp,
-  Video, Share2, MessageSquare, Bot, FileText, Send, Radio, Maximize2, Minimize2,
-  Mic, MicOff, MousePointer, Monitor, Terminal, CheckCircle2, ChevronRight, Compass,
-  Search, Sliders, PhoneCall, Trash2, Key, Bell, Copy, Check, ChevronDown, Server,
-  Calendar, CalendarDays, Clock, Megaphone
+import {
+  Sparkles, ArrowRight, ExternalLink, Layers,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { playShadowVoice, stopVoice, speakBrowserNaturalVoice, isShadowVoicePlaying } from '../services/speechService';
-import { WakeWordEngine, playWakeChime } from '../services/wakeWordService';
+import { playShadowVoice, stopVoice } from '../services/speechService';
 const JarvisAutonomousAgencyDeck = React.lazy(() => import('./jarvis/JarvisAutonomousAgencyDeck').then(m => ({ default: m.JarvisAutonomousAgencyDeck })));
 const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
 const VisitorIntelligenceOnboarding = React.lazy(() => import('./chat/VisitorIntelligenceOnboarding').then(m => ({ default: m.VisitorIntelligenceOnboarding })));
-import { LiveTelemetryNotifier } from './LiveTelemetryNotifier';
-import { FluidLuminescentOrb } from './FluidLuminescentOrb';
-const ObsidianHolographicConstellation = React.lazy(() =>
-  import('./ObsidianHolographicConstellation').then((m) => ({
-    default: m.ObsidianHolographicConstellation,
-  }))
-);
 const SpaceCanvas = React.lazy(() => import('./SpaceCanvas'));
-const JarvisGrowthRadarDeck = React.lazy(() => import('./jarvis/JarvisGrowthRadarDeck').then(m => ({ default: m.JarvisGrowthRadarDeck })));
 const JarvisUnifiedCatalogModal = React.lazy(() => import('./jarvis/JarvisUnifiedCatalogModal').then(m => ({ default: m.JarvisUnifiedCatalogModal })));
-import { JarvisMasterVoiceDock } from './jarvis/JarvisMasterVoiceDock';
 import { JarvisContentPostCard } from './jarvis/JarvisContentPostCard';
 const JarvisStudioCalendarDeck = React.lazy(() => import('./jarvis/JarvisStudioCalendarDeck').then(m => ({ default: m.JarvisStudioCalendarDeck })));
 const JarvisAgentFleetDeck = React.lazy(() => import('./jarvis/JarvisAgentFleetDeck').then(m => ({ default: m.JarvisAgentFleetDeck })));
-import { JarvisArcReactorCore, JarvisVoicePhase } from './jarvis/JarvisArcReactorCore';
-const JarvisDynamicWidgetHUD = React.lazy(() => import('./jarvis/JarvisDynamicWidgetHUD').then(m => ({ default: m.JarvisDynamicWidgetHUD })));
-const JarvisConnectionModals = React.lazy(() => import('./jarvis/JarvisConnectionModals').then(m => ({ default: m.JarvisConnectionModals })));
 import { resolveBrandWebUrl } from '../services/brandUrlResolver';
 const JarvisBrandCommandHub = React.lazy(() => import('./jarvis/JarvisBrandCommandHub').then(m => ({ default: m.JarvisBrandCommandHub })));
 const JarvisOperationsDecks = React.lazy(() => import('./jarvis/JarvisOperationsDecks').then(m => ({ default: m.JarvisOperationsDecks })));
-const JarvisExecutiveBrowserModal = React.lazy(() => import('./jarvis/JarvisExecutiveBrowserModal').then(m => ({ default: m.JarvisExecutiveBrowserModal })));
-const JarvisBrandSuperWindowModal = React.lazy(() => import('./jarvis/JarvisBrandSuperWindowModal').then(m => ({ default: m.JarvisBrandSuperWindowModal })));
-const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
-const JarvisMindMapWorkspace = React.lazy(() => import('./jarvis/JarvisMindMapWorkspace').then(m => ({ default: m.JarvisMindMapWorkspace })));
-const JarvisTradingDesk = React.lazy(() => import('./jarvis/JarvisTradingDesk').then(m => ({ default: m.JarvisTradingDesk })));
-const CommandWallMatrix = React.lazy(() => import('./CommandWallMatrix').then(m => ({ default: m.CommandWallMatrix })));
-import { jarvisVoiceSocket, type VoiceSocketState } from '../services/jarvisVoiceSocketService';
+import { JarvisTopStatusBar } from './jarvis/JarvisTopStatusBar';
+import { JarvisHeroConstellationSection } from './jarvis/JarvisHeroConstellationSection';
+import { JarvisWorkspaceNavBar } from './jarvis/JarvisWorkspaceNavBar';
+import { JarvisEmbeddedLiveDocks } from './jarvis/JarvisEmbeddedLiveDocks';
+import { JarvisModalsOverlayStack } from './jarvis/JarvisModalsOverlayStack';
 import { useJarvisBrandScope, SOVEREIGN_GLOBAL_SCOPE } from '../hooks/useJarvisBrandScope';
 import { useJarvisVoiceSession } from '../hooks/useJarvisVoiceSession';
+import { useJarvisVoiceBridge } from '../hooks/useJarvisVoiceBridge';
 import { useJarvisActions } from '../hooks/useJarvisActions';
 import { normalizeArabicBrandText, normalizeIdKey, normalizePhoneKey } from '../services/brandCanonicalizer';
 import { BRAND_VAULT } from '../services/brandVault';
 import { shadowDB } from '../services/dbService';
 import { useAppStore } from '../services/store';
 import { isMasterAdminEmail, getAdminAuthHeaders } from '../services/adminIdentity';
-
-const MissionClock: React.FC = React.memo(() => {
-  const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString('en-GB', { hour12: false })
-  );
-  useEffect(() => {
-    const id = setInterval(() => {
-      setClock(new Date().toLocaleTimeString('en-GB', { hour12: false }));
-    }, 1000);
-    return () => clearInterval(id);
-  }, []);
-  return (
-    <span className="hidden sm:inline font-mono text-xs md:text-sm font-black text-cyan-300 tracking-wider">
-      {clock}
-    </span>
-  );
-});
+import { jarvisVoiceSocket } from '../services/jarvisVoiceSocketService';
 
 const toast = {
   success: (msg: string) => console.log('[Toast Success]:', msg),
@@ -145,17 +107,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   });
   const [textCommandInput, setTextCommandInput] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
+  const [hasMicPermission, setHasMicPermission] = useState(false);
+  const voiceSession = useJarvisVoiceSession({ isOpen });
   const {
     wakeWordEnabled,
     wakeArmed,
-    setWakeArmed,
-    wakeWordEnabledRef,
-    wakeArmedUntilRef,
-    manualDirectListenRef,
     isListening,
-    setIsListening,
-    voiceSocketState,
-    setVoiceSocketState,
     isPlayingVoice,
     setIsPlayingVoice,
     isThinking,
@@ -169,17 +126,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     isPlayingVoiceRef,
     isThinkingRef,
     autoLoopEnabledRef,
-    isOpenRef,
     liveVoiceModeRef,
-    micRestartTimerRef,
-    startListeningLoopRef,
-    startGeminiLiveVoiceRef,
-    jarvisWakeEngineRef,
     handleSendLiveCommandRef,
     clearMicRestartTimer,
-    startWakeStandbySafely,
     scheduleMicRestart,
-  } = useJarvisVoiceSession({ isOpen });
+  } = voiceSession;
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isAdkVentureOpen, setIsAdkVentureOpen] = useState(false);
   const [adkPresetName, setAdkPresetName] = useState('');
@@ -239,186 +190,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       return '';
     }
   });
-  const buildConciseSpokenSummary = useCallback((fullText: string): string => {
-    const cleaned = String(fullText || '')
-      .replace(/https?:\/\/\S+/g, '')
-      .replace(/[*_`~#>]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (cleaned.length <= 250) return cleaned;
-    const sentences = cleaned.split(/(?<=[.!؟])\s+/).filter(Boolean);
-    let summary = '';
-    for (const s of sentences) {
-      if ((summary + ' ' + s).trim().length > 240) break;
-      summary = (summary ? `${summary} ` : '') + s;
-      if (summary.length >= 130) break;
-    }
-    return summary || cleaned.slice(0, 235);
-  }, []);
   useEffect(() => {
     if (transcript) {
       try { localStorage.setItem('ezzel_last_jarvis_transcript', transcript); } catch {}
     }
   }, [transcript]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const syncSpeaking = () => {
-      if (typeof window !== 'undefined' && window.speechSynthesis?.speaking) {
-        setIsPlayingVoice(true);
-        isPlayingVoiceRef.current = true;
-        setVoicePhaseSync('speaking');
-      }
-    };
-    syncSpeaking();
-    const t = setInterval(() => {
-      const directAudioPlaying = Boolean(activeAudioRef.current && !activeAudioRef.current.paused && !activeAudioRef.current.ended);
-      if (typeof window !== 'undefined' && isPlayingVoiceRef.current && !isShadowVoicePlaying() && !directAudioPlaying && !window.speechSynthesis?.speaking) {
-        if (Date.now() - speechStartedAtRef.current > 20000) {
-          setIsPlayingVoice(false);
-          isPlayingVoiceRef.current = false;
-          if (voicePhaseRef.current === 'speaking') {
-            setVoicePhaseSync('idle');
-          }
-        }
-      }
-    }, 800);
-    return () => clearInterval(t);
-  }, [isOpen, setVoicePhaseSync]);
-  const transcriptRef = useRef<string>('');
-  const streamTimerRef = useRef<any>(null);
-  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
-  const speechStartedAtRef = useRef<number>(0);
-  const lastJarvisSpokenTextRef = useRef<string>('');
-  const lastSpeechEndedAtRef = useRef<number>(0);
-  const speechSeqRef = useRef<number>(0);
-  const silenceTimerRef = useRef<any>(null);
-  const speechTimeoutRef = useRef<any>(null);
-  const accumulatedFinalRef = useRef<string>('');
-
-  const stopListeningForSpeech = useCallback(() => {
-    clearMicRestartTimer();
-    try { jarvisWakeEngineRef.current?.stop(); } catch {}
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onresult = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.onend = null;
-        recognitionRef.current.abort();
-      } catch {}
-      recognitionRef.current = null;
-    }
-    setIsListening(false);
-    if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
-      setVoicePhaseSync('idle');
-    }
-  }, [clearMicRestartTimer, setVoicePhaseSync]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      try { jarvisWakeEngineRef.current?.stop(); } catch {}
-      return;
-    }
-    jarvisWakeEngineRef.current = new WakeWordEngine((heardText?: string) => {
-      if (
-        !isOpenRef.current ||
-        voicePhaseRef.current === 'thinking' ||
-        voicePhaseRef.current === 'speaking' ||
-        isThinkingRef.current ||
-        isPlayingVoiceRef.current ||
-        isShadowVoicePlaying()
-      ) {
-        return;
-      }
-      playWakeChime('wake');
-      autoLoopEnabledRef.current = true;
-      const raw = String(heardText || '').trim();
-      const lower = raw.toLowerCase();
-      const wakePrefixes = ['يا جارفيس', 'يا جارفس', 'يا جارفز', 'جارفيس', 'جارفس', 'جارفز', 'يا ظل', 'الظل', 'يا ضل', 'يا زل', 'يا شادو', 'يا تيتو', 'jarvis', 'shadow', 'tito'];
-      let remainder = raw;
-      for (const wp of wakePrefixes) {
-        const idx = lower.indexOf(wp);
-        if (idx >= 0) {
-          remainder = raw.slice(idx + wp.length).replace(/^[،,:!؟\s]+/, '').trim();
-          break;
-        }
-      }
-      if (liveVoiceModeRef.current) {
-        const trailing = remainder.length >= 4 && !/^(نعم|ايه|أيوة|ايوه|الو|ألو)$/.test(remainder) ? remainder : '';
-        if (trailing) setTranscript(trailing);
-        void startGeminiLiveVoiceRef.current().then((connected) => {
-          if (connected) {
-            if (trailing) jarvisVoiceSocket.sendTextMessage(trailing);
-            return;
-          }
-          if (trailing) {
-            clearMicRestartTimer();
-            setVoicePhaseSync('thinking');
-            isThinkingRef.current = true;
-            setIsThinking(true);
-            handleSendLiveCommandRef.current(trailing);
-          } else {
-            setTimeout(() => startListeningLoopRef.current(true), 120);
-          }
-        });
-        return;
-      }
-      if (remainder.length >= 4 && !/^(نعم|ايه|أيوة|ايوه|الو|ألو)$/.test(remainder)) {
-        clearMicRestartTimer();
-        setVoicePhaseSync('thinking');
-        isThinkingRef.current = true;
-        setIsThinking(true);
-        setTranscript(remainder);
-        handleSendLiveCommandRef.current(remainder);
-      } else {
-        setTimeout(() => startListeningLoopRef.current(true), 120);
-      }
-    });
-    const standbyBootTimer = setTimeout(() => {
-      if (isOpenRef.current && !jarvisVoiceSocket.active && voicePhaseRef.current === 'idle') {
-        startWakeStandbySafely();
-      }
-    }, 550);
-    return () => {
-      clearTimeout(standbyBootTimer);
-      try { jarvisWakeEngineRef.current?.stop(); } catch {}
-      jarvisWakeEngineRef.current = null;
-      if (typeof window !== 'undefined') {
-        (window as any).__T2_JARVIS_SPEAKING__ = false;
-      }
-    };
-  }, [isOpen, clearMicRestartTimer, setVoicePhaseSync]);
-
-  const stopAllJarvisAudio = useCallback(() => {
-    clearMicRestartTimer();
-    speechSeqRef.current += 1;
-    if (typeof window !== 'undefined') {
-      (window as any).__T2_JARVIS_SPEAKING__ = false;
-    }
-    if (speechTimeoutRef.current) {
-      clearTimeout(speechTimeoutRef.current);
-      speechTimeoutRef.current = null;
-    }
-    try { stopVoice(); } catch {}
-    if (activeAudioRef.current) {
-      try {
-        activeAudioRef.current.onended = null;
-        activeAudioRef.current.onerror = null;
-        activeAudioRef.current.pause();
-        activeAudioRef.current.src = '';
-      } catch {}
-      activeAudioRef.current = null;
-    }
-    setIsPlayingVoice(false);
-    isPlayingVoiceRef.current = false;
-    if (voicePhaseRef.current === 'speaking') {
-      setVoicePhaseSync('idle');
-    }
-  }, [clearMicRestartTimer, setVoicePhaseSync]);
   const [quickChips, setQuickChips] = useState<string[]>([
     'عندي بيزنس قائم بالفعل',
     'فكرة جديدة من الصفر',
@@ -453,27 +230,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const openRealStudioRef = useRef<(view?: string, targetBrandId?: string) => void>(() => {});
   const openRealAgentRef = useRef<(windowName?: string, targetBrandId?: string) => void>(() => {});
 
-  const streamTranscriptWords = useCallback((fullText: string) => {
-    if (streamTimerRef.current) clearInterval(streamTimerRef.current);
-    const words = String(fullText || '').split(/\s+/).filter(Boolean);
-    if (words.length <= 4) {
-      setTranscript(fullText);
-      return;
-    }
-    let idx = 3;
-    setTranscript(words.slice(0, idx).join(' '));
-    streamTimerRef.current = setInterval(() => {
-      idx += 3;
-      if (idx >= words.length) {
-        setTranscript(fullText);
-        clearInterval(streamTimerRef.current);
-        streamTimerRef.current = null;
-      } else {
-        setTranscript(words.slice(0, idx).join(' '));
-      }
-    }, 55);
-  }, []);
-  const liveOutputBufferRef = useRef<string>('');
   const [isConstellationCollapsed, setIsConstellationCollapsed] = useState<boolean>(false);
   const [isMoreAdminMenuOpen, setIsMoreAdminMenuOpen] = useState<boolean>(false);
   const [showQaBrands, setShowQaBrands] = useState<boolean>(false);
@@ -502,16 +258,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, [conversationHistory]);
   const [pendingGreetingPlay, setPendingGreetingPlay] = useState(false);
   const autoGreetedKeyRef = useRef<string>('');
-  const recognitionRef = useRef<any>(null);
-  useEffect(() => {
-    if (!isOpen) {
-      autoLoopEnabledRef.current = false;
-      autoGreetedKeyRef.current = '';
-      stopListeningForSpeech();
-      stopAllJarvisAudio();
-      setVoicePhaseSync('idle');
-    }
-  }, [isOpen, stopListeningForSpeech, stopAllJarvisAudio, setVoicePhaseSync]);
   useEffect(() => {
     const onAutoplayBlocked = () => setPendingGreetingPlay(true);
     window.addEventListener('shadow_autoplay_blocked', onAutoplayBlocked);
@@ -668,6 +414,55 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     setAgentEmbed,
     setSelectedPost,
   });
+
+  const {
+    streamTranscriptWords,
+    stopListeningForSpeech,
+    stopAllJarvisAudio,
+    handleExplicitMicRequest,
+    speakJarvisReply,
+    handlePlayPersonaGreeting,
+    handleToggleListening,
+    recognitionRef,
+    speechSeqRef,
+  } = useJarvisVoiceBridge({
+    isOpen,
+    persona,
+    visitorName,
+    storeUserEmail,
+    allBrandsList,
+    selectedBrandId,
+    currentSelectedBrand,
+    isMasterAdmin,
+    adminPreviewVisitor,
+    readScopedTrialBrand,
+    openRealStudioUnderCore: (v, b) => openRealStudioRef.current(v, b),
+    openRealAgentUnderCore: (w, b) => openRealAgentRef.current(w, b),
+    setStudioEmbed,
+    setAgentEmbed,
+    setActiveDeckTab: (tab) => setActiveDeckTab(tab),
+    scrollToWorkspace: () => scrollToWorkspace(),
+    setTradingDeskState,
+    setIsMatrixWallOpen,
+    handleSelectBrand,
+    setHasMicPermission,
+    setConversationHistory,
+    setTranscript,
+    setLastJarvisReply,
+    setAudioLevel,
+    setPendingGreetingPlay,
+    voiceSession,
+  });
+
+  useEffect(() => {
+    if (!isOpen) {
+      autoLoopEnabledRef.current = false;
+      autoGreetedKeyRef.current = '';
+      stopListeningForSpeech();
+      stopAllJarvisAudio();
+      setVoicePhaseSync('idle');
+    }
+  }, [isOpen, autoLoopEnabledRef, stopListeningForSpeech, stopAllJarvisAudio, setVoicePhaseSync]);
 
   useEffect(() => {
     if (!isOpen || !selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE || persona === 'visitor' || adminPreviewVisitor) return;
@@ -920,23 +715,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     generatedTags: '#الخضر_لتأجير_السيارات #ليموزين_VIP #مطار_القاهرة #خدمات_رجال_الأعمال'
   });
 
-  // Explicit Mic Permission Handler (Fixed Chrome security gesture requirement)
-  const handleExplicitMicRequest = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      setHasMicPermission(true);
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') await ctx.resume();
-      }
-      stream.getTracks().forEach(t => t.stop());
-      // Silent button activation
-    } catch (e: any) {
-      console.warn("Explicit mic request error:", e);
-      toast.error("يرجى الضغط على علامة القفل بجوار رابط الموقع في المتصفح واختيار (Allow) للميكروفون.");
-    }
-  };
+  // Auto-request Microphone & Notification Permissions on mount (Like Google AI Studio)
 
   const fetchObsidianVault = async (scopedBrandId?: string) => {
     const canReadFullGraph = isMasterAdmin && !adminPreviewVisitor && persona === 'tito';
@@ -1151,7 +930,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   // Center View Mode: 'deck' (Unified Operational Command Deck) vs 'vault' (Brand Vault & CRM)
   const [centerViewMode, setCenterViewMode] = useState<'deck' | 'vault'>('deck');
   const [dockedAppTab, setDockedAppTab] = useState<'t2_studio' | 't2_agent' | 'sandbox'>('t2_studio');
-  const [hasMicPermission, setHasMicPermission] = useState(false);
 
   // Auto-request Microphone & Notification Permissions on mount (Like Google AI Studio)
   useEffect(() => {
@@ -1180,24 +958,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const stamp = new Date().toLocaleTimeString('en-GB', { hour12: false });
     setCyberLogs(prev => [`[${stamp}] ${entry}`, ...prev.slice(0, 24)]);
   };
-
-  // Listen to audio level for pulsing reactor HUD
-  useEffect(() => {
-    const handleAudioLevel = (e: any) => {
-      setAudioLevel(e.detail?.level || 0);
-    };
-    const handleVoiceEnd = () => {
-      setIsPlayingVoice(false);
-      setAudioLevel(0);
-    };
-
-    window.addEventListener('shadow_audio_level', handleAudioLevel);
-    window.addEventListener('shadow_voice_ended', handleVoiceEnd);
-    return () => {
-      window.removeEventListener('shadow_audio_level', handleAudioLevel);
-      window.removeEventListener('shadow_voice_ended', handleVoiceEnd);
-    };
-  }, []);
 
   const fetchDatabaseStats = async () => {
     if (!isMasterAdmin || adminPreviewVisitor) return;
@@ -2001,677 +1761,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
   };
 
-  const isMobile = typeof window !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
-  const isContinuousLiveRef = useRef<boolean>(false);
-
-  const dedupeAndroidSpeechResults = (results: any): { finals: string; interim: string } => {
-    const finalSegments: string[] = [];
-    let latestInterim = '';
-    for (let i = 0; i < (results?.length || 0); i++) {
-      const r = results[i];
-      const chunk = String(r?.[0]?.transcript || '').trim();
-      if (!chunk) continue;
-      if (r.isFinal) {
-        const prev = finalSegments[finalSegments.length - 1];
-        if (prev && chunk.startsWith(prev)) {
-          finalSegments[finalSegments.length - 1] = chunk;
-        } else if (!prev || (!prev.endsWith(chunk) && prev !== chunk)) {
-          finalSegments.push(chunk);
-        }
-      } else {
-        latestInterim = chunk;
-      }
-    }
-    return { finals: finalSegments.join(' ').trim(), interim: latestInterim.trim() };
-  };
-
-  const extractWakeWordCommand = (rawText: string): { matched: boolean; command: string } => {
-    const txt = String(rawText || '').trim();
-    const wakeRegex =
-      /(?:^|[\s،,.!؟])(?:و)?(?:يا\s*)?(?:جارفيس|جارفز|جارفس|جارف|جرفس|جرفيس|جرفز|جارڤيس|جارڤس|جرڤس|جافيس|يارفس|قارفس|كارفس|جورج|جرجس|تشارلز|دارفس|جارس|سرفس|الظل|ظل|ظلي|الضل|ضل|زل|الزل|تيتو|jarvis|garvis|shadow)(?:[\s،,:!؟]+|$)/i;
-    const m = txt.match(wakeRegex);
-    if (!m || m.index === undefined) return { matched: false, command: txt };
-    const afterWake = txt.slice(m.index + m[0].length).replace(/^[،,:!؟\s]+/, '').trim();
-    return { matched: true, command: afterWake };
-  };
-
-  const isLikelySpeakerEcho = (spokenText: string): boolean => {
-    if (manualDirectListenRef.current) return false;
-    if (Date.now() - lastSpeechEndedAtRef.current > 2000) return false;
-    const reference = String(lastJarvisSpokenTextRef.current || '').trim();
-    if (!reference) return false;
-    const normWords = (s: string) =>
-      s.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2);
-    const spokenWords = normWords(spokenText);
-    const refSet = new Set(normWords(reference));
-    if (spokenWords.length < 4 || refSet.size === 0) return false;
-    let overlap = 0;
-    for (const w of spokenWords) {
-      if (refSet.has(w)) overlap++;
-    }
-    return overlap / spokenWords.length >= 0.80;
-  };
-
-  const startListeningLoop = (isManualTap: boolean = false) => {
-    // Hard Half-Duplex Seal: NEVER open microphone while thinking, synthesizing TTS, or speaking
-    if (
-      voicePhaseRef.current === 'thinking' ||
-      voicePhaseRef.current === 'speaking' ||
-      isPlayingVoiceRef.current ||
-      isThinkingRef.current ||
-      isShadowVoicePlaying()
-    ) {
-      return;
-    }
-
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      toast.error('المتصفح لا يدعم الميكروفون المباشر، استخدم Google Chrome أو Microsoft Edge');
-      return;
-    }
-
-    try {
-      stopListeningForSpeech();
-      accumulatedFinalRef.current = '';
-      transcriptRef.current = '';
-      if (isManualTap) {
-        manualDirectListenRef.current = true;
-        wakeArmedUntilRef.current = Date.now() + 25000;
-        setWakeArmed(true);
-      }
-
-      const recognition = new SpeechRec();
-      recognition.lang = 'ar-EG';
-      recognition.continuous = !isMobile;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-
-      let hasCommitted = false;
-      const commitSpokenCommand = () => {
-        if (hasCommitted) return;
-        hasCommitted = true;
-        clearMicRestartTimer();
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = null;
-        }
-        const finalRecorded = (accumulatedFinalRef.current || transcriptRef.current || '').trim();
-        const wasManualTap = manualDirectListenRef.current;
-        manualDirectListenRef.current = false;
-        accumulatedFinalRef.current = '';
-        transcriptRef.current = '';
-        try {
-          recognition.onresult = null;
-          recognition.onerror = null;
-          recognition.onend = null;
-          recognition.stop();
-        } catch {}
-        if (recognitionRef.current === recognition) {
-          recognitionRef.current = null;
-        }
-        setIsListening(false);
-        if (finalRecorded && !finalRecorded.includes('اتفضل اتكلم') && !finalRecorded.includes('قل «يا جارفس»') && !finalRecorded.includes('سامعك مباشرة') && finalRecorded.length > 1) {
-          if (!wasManualTap && isLikelySpeakerEcho(finalRecorded)) {
-            setVoicePhaseSync('idle');
-            if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              scheduleMicRestart(500, false);
-            }
-            return;
-          }
-
-          const { matched, command } = extractWakeWordCommand(finalRecorded);
-          const isWindowArmed = wasManualTap || Date.now() < wakeArmedUntilRef.current;
-
-          if (wakeWordEnabledRef.current && !matched && !isWindowArmed) {
-            setVoicePhaseSync('idle');
-            setTranscript(`👂 سمعت: "${finalRecorded.slice(0, 34)}" — قل «يا جارفس» أو «يا ظل» أو اضغط النواة`);
-            if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              scheduleMicRestart(350, false);
-            }
-            return;
-          }
-
-          if (matched && !command) {
-            wakeArmedUntilRef.current = Date.now() + 18000;
-            setWakeArmed(true);
-            setVoicePhaseSync('listening');
-            setTranscript('🟢 نعم، سامعك الآن — قل طلبك...');
-            if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-              scheduleMicRestart(250, true);
-            }
-            return;
-          }
-
-          wakeArmedUntilRef.current = 0;
-          setWakeArmed(false);
-          const cleanCmd = matched ? command : finalRecorded;
-          // Seal immediately into 'thinking' BEFORE dispatching command so zero timers can reopen mic
-          clearMicRestartTimer();
-          setVoicePhaseSync('thinking');
-          isThinkingRef.current = true;
-          setIsThinking(true);
-          stopListeningForSpeech();
-          handleSendLiveCommand(cleanCmd);
-          return;
-        } else {
-          setVoicePhaseSync('idle');
-          if (isOpenRef.current && autoLoopEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current) {
-            scheduleMicRestart(450, false);
-          }
-        }
-      };
-
-      recognition.onstart = () => {
-        // Double-check seal in case thinking/speaking started while STT was booting
-        if (
-          voicePhaseRef.current === 'thinking' ||
-          voicePhaseRef.current === 'speaking' ||
-          isPlayingVoiceRef.current ||
-          isThinkingRef.current ||
-          isShadowVoicePlaying()
-        ) {
-          try { recognition.abort(); } catch {}
-          setIsListening(false);
-          return;
-        }
-        try { jarvisWakeEngineRef.current?.stop(); } catch {}
-        setIsListening(true);
-        setHasMicPermission(true);
-        setWakeArmed(true);
-        setVoicePhaseSync('listening');
-        setTranscript('🎙️ سامعك الآن — اتكلم براحتك...');
-      };
-
-      recognition.onresult = (event: any) => {
-        if (
-          voicePhaseRef.current === 'thinking' ||
-          voicePhaseRef.current === 'speaking' ||
-          isPlayingVoiceRef.current ||
-          isThinkingRef.current ||
-          isShadowVoicePlaying() ||
-          (!manualDirectListenRef.current && Date.now() - lastSpeechEndedAtRef.current < (isMobile ? 950 : 750))
-        ) {
-          return;
-        }
-        const { finals, interim } = dedupeAndroidSpeechResults(event.results);
-        if (finals) accumulatedFinalRef.current = finals;
-        const combined = interim && !finals.endsWith(interim)
-          ? [accumulatedFinalRef.current, interim].filter(Boolean).join(' ').trim()
-          : (accumulatedFinalRef.current || interim);
-        transcriptRef.current = combined;
-        if (combined && combined.length >= 2) {
-          setTranscript(combined);
-          if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = setTimeout(() => {
-            playWakeChime('done');
-            commitSpokenCommand();
-          }, isMobile ? 2100 : 1900);
-        }
-      };
-
-      recognition.onerror = (err: any) => {
-        const code = String(err?.error || '');
-        console.warn('[Speech Recognition Error]:', code || err);
-        setIsListening(false);
-        manualDirectListenRef.current = false;
-        setWakeArmed(false);
-        setVoicePhaseSync('idle');
-        if (code === 'not-allowed' || code === 'service-not-allowed') {
-          autoLoopEnabledRef.current = false;
-          setHasMicPermission(false);
-          toast.error('يرجى السماح بالوصول للميكروفون من إعدادات المتصفح');
-        }
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-        if (recognitionRef.current === recognition) {
-          recognitionRef.current = null;
-        }
-        const pending = (accumulatedFinalRef.current || transcriptRef.current || '').trim();
-        if (!hasCommitted && pending && !pending.includes('سامعك الآن') && !pending.includes('قل «يا جارفس»') && pending.length > 1) {
-          commitSpokenCommand();
-        } else if (!hasCommitted) {
-          // One-shot command recording ended with no speech -> return silently to wake standby (if enabled) or idle
-          setWakeArmed(false);
-          setVoicePhaseSync('idle');
-          if (isOpenRef.current && wakeWordEnabledRef.current && !isPlayingVoiceRef.current && !isThinkingRef.current && !isShadowVoicePlaying()) {
-            setTimeout(() => startWakeStandbySafely(), 400);
-          }
-        }
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-      setIsListening(true);
-    } catch (e: any) {
-      console.error('[Speech Recognition Start Error]:', e);
-      setIsListening(false);
-      manualDirectListenRef.current = false;
-      if (voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
-        setVoicePhaseSync('idle');
-      }
-    }
-  };
-  startListeningLoopRef.current = startListeningLoop;
-
-  const speakJarvisReply = useCallback((replyText: string, audioBase64?: string, forceFullSpeech: boolean = true, skipAutoListen: boolean = false) => {
-    clearMicRestartTimer();
-    stopListeningForSpeech();
-    stopAllJarvisAudio();
-    if (typeof window !== 'undefined') {
-      (window as any).__T2_JARVIS_SPEAKING__ = true;
-    }
-    setPendingGreetingPlay(false);
-    const activeSeq = speechSeqRef.current;
-    speechStartedAtRef.current = Date.now();
-    const spokenText = (!audioBase64 && !forceFullSpeech) ? buildConciseSpokenSummary(replyText) : String(replyText || '').slice(0, 950);
-    lastJarvisSpokenTextRef.current = spokenText;
-    setVoicePhaseSync('speaking');
-    setIsPlayingVoice(true);
-    isPlayingVoiceRef.current = true;
-
-    let finished = false;
-    const onSpeechEnd = () => {
-      if (finished) return;
-      finished = true;
-      lastSpeechEndedAtRef.current = Date.now();
-      if (speechTimeoutRef.current) {
-        clearTimeout(speechTimeoutRef.current);
-        speechTimeoutRef.current = null;
-      }
-      if (speechSeqRef.current !== activeSeq) return;
-      if (typeof window !== 'undefined') {
-        (window as any).__T2_JARVIS_SPEAKING__ = false;
-      }
-      setIsPlayingVoice(false);
-      isPlayingVoiceRef.current = false;
-      setVoicePhaseSync('idle');
-      if (!skipAutoListen && isOpenRef.current && wakeWordEnabledRef.current) {
-        // Silently re-arm background WakeWordEngine ("يا ظل / يا جارفس") ONLY after speech fully ends + audio hardware cooldown
-        setTimeout(() => {
-          if (wakeWordEnabledRef.current) {
-            startWakeStandbySafely();
-          }
-        }, isMobile ? 1600 : 1400);
-      }
-    };
-
-    // Smart watchdog: waits patiently during Gemini TTS synthesis (isSynthesizingShadowVoice) AND audio playback (up to 95s ceiling)
-    const scheduleWatchdog = () => {
-      speechTimeoutRef.current = setTimeout(() => {
-        if (finished || speechSeqRef.current !== activeSeq) return;
-        const directPlaying = Boolean(activeAudioRef.current && !activeAudioRef.current.paused && !activeAudioRef.current.ended);
-        if ((isShadowVoicePlaying() || directPlaying) && (Date.now() - speechStartedAtRef.current < 95000)) {
-          scheduleWatchdog();
-          return;
-        }
-        onSpeechEnd();
-      }, 4000);
-    };
-    scheduleWatchdog();
-
-    // Yield 180ms after releasing SpeechRecognition so browser/OS releases mic audio session before speaker output
-    setTimeout(() => {
-      if (speechSeqRef.current !== activeSeq || !isOpenRef.current) return;
-      if (audioBase64) {
-        const mime = audioBase64.startsWith('UklGR') ? 'audio/wav' : 'audio/mp3';
-        const audio = new Audio(`data:${mime};base64,${audioBase64}`);
-        activeAudioRef.current = audio;
-        audio.onended = () => {
-          if (activeAudioRef.current === audio) activeAudioRef.current = null;
-          onSpeechEnd();
-        };
-        audio.onerror = () => {
-          if (activeAudioRef.current === audio) activeAudioRef.current = null;
-          if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-        };
-        audio.play().catch(() => {
-          if (activeAudioRef.current === audio) activeAudioRef.current = null;
-          if (speechSeqRef.current === activeSeq) playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-        });
-      } else {
-        playShadowVoice(spokenText, 'male', undefined, onSpeechEnd);
-      }
-    }, 180);
-  }, [clearMicRestartTimer, stopListeningForSpeech, stopAllJarvisAudio, buildConciseSpokenSummary, setVoicePhaseSync, startWakeStandbySafely, isMobile]);
-
-  const handlePlayPersonaGreeting = async (
-    targetPersona?: 'visitor' | 'trial' | 'client' | 'tito',
-    opts?: { skipAutoListen?: boolean; brandNameOverride?: string }
-  ) => {
-    const activeP = targetPersona || persona;
-    clearMicRestartTimer();
-    stopListeningForSpeech();
-    stopAllJarvisAudio();
-    setPendingGreetingPlay(false);
-    setVoicePhaseSync('speaking');
-    setIsPlayingVoice(true);
-    isPlayingVoiceRef.current = true;
-
-    const tbScoped = readScopedTrialBrand();
-    const savedTrialName = tbScoped?.name || '';
-    let savedJourney: any = null;
-    try {
-      const raw = !storeUserEmail ? localStorage.getItem('ezzel_visitor_journey_v1') : null;
-      if (raw) savedJourney = JSON.parse(raw);
-    } catch {}
-    const activeBrandName =
-      opts?.brandNameOverride ||
-      savedTrialName ||
-      savedJourney?.generatedBrand?.name ||
-      allBrandsList.find((b) => b.id === selectedBrandId || b.slug === selectedBrandId)?.name ||
-      allBrandsList[0]?.name ||
-      '';
-
-    let text = '';
-    if (activeP === 'tito') {
-      text = 'أهلاً يا تيتو، تحب نعمل إيه؟';
-    } else if ((activeP === 'trial' || activeP === 'client') && activeBrandName) {
-      text = visitorName
-        ? `أهلاً يا ${visitorName}، براند ${activeBrandName} جاهز معاك — تحب نعمل إيه؟`
-        : `أهلاً بيك في ${activeBrandName}، تحب نعمل إيه النهاردة؟`;
-    } else if (activeP === 'trial' || activeP === 'client') {
-      text = visitorName
-        ? `أهلاً يا ${visitorName} في منظومة T2OS، جاهزين نبدأ معاك — تحب نعمل إيه؟`
-        : 'أهلاً بيك في منظومة T2OS، جاهزين نبدأ معاك — تحب نعمل إيه؟';
-    } else if (savedJourney?.generatedBrand?.name) {
-      text = `أهلاً يا ${savedJourney.generatedBrand.name}، تحب نعمل إيه؟`;
-    } else {
-      text = visitorName
-        ? `أهلاً يا ${visitorName} في منظومة T2OS من تيتو ديجيتال! أنا جارفس مديرك التنفيذي، ومعانا 3 إدارات متكاملة: التقنية (T2 Tech)، التسويق (T2 Studio)، والمبيعات (T2 Sales). تحب نبدأ بفكرة جديدة ولا نطوّر بيزنسك الحالي؟`
-        : 'أهلاً بيك في منظومة T2OS من تيتو ديجيتال! أنا جارفس مديرك التنفيذي، ومعانا 3 إدارات متكاملة بتشتغل ليك 24/7: إدارة التقنية (T2 Tech)، إدارة التسويق (T2 Studio)، وإدارة المبيعات (T2 Sales). تحب نبدأ بفكرة جديدة ولا نطوّر بيزنسك الحالي؟';
-    }
-
-    setTranscript(text);
-    setLastJarvisReply(text);
-    streamTranscriptWords(text);
-    setConversationHistory(prev => (prev.length === 0 ? [{ role: 'model', text }] : prev));
-    speakJarvisReply(text, undefined, true, opts?.skipAutoListen ?? false);
-  };
-
-  // Real Bidirectional Gemini 3.8 Live Voice Connector (with non-blocking Tool Calling & Fallback)
-  const startGeminiLiveVoice = async (): Promise<boolean> => {
-    clearMicRestartTimer();
-    stopListeningForSpeech();
-    stopAllJarvisAudio();
-    liveOutputBufferRef.current = '';
-    setVoicePhaseSync('thinking');
-
-    let authHeaders: Record<string, string> = {};
-    try {
-      authHeaders = await getAdminAuthHeaders();
-    } catch {}
-
-    jarvisVoiceSocket.setCallbacks({
-      onStateChange: (st: VoiceSocketState) => {
-        if (st === 'connecting') {
-          setVoicePhaseSync('thinking');
-          setIsLiveApiConnected(false);
-        } else if (st === 'connected' || st === 'listening') {
-          setIsLiveApiConnected(true);
-          setIsPlayingVoice(false);
-          isPlayingVoiceRef.current = false;
-          setIsListening(true);
-          setVoicePhaseSync('listening');
-        } else if (st === 'speaking') {
-          setIsLiveApiConnected(true);
-          setIsListening(false);
-          setIsPlayingVoice(true);
-          isPlayingVoiceRef.current = true;
-          setVoicePhaseSync('speaking');
-        } else {
-          setIsLiveApiConnected(false);
-          setIsListening(false);
-          setIsPlayingVoice(false);
-          isPlayingVoiceRef.current = false;
-          setVoicePhaseSync('idle');
-        }
-      },
-      onVolumeChange: (rms: number) => {
-        setAudioLevel(rms);
-      },
-      onInputTranscript: (txt: string) => {
-        const clean = String(txt || '').trim();
-        if (clean) {
-          setTranscript(clean);
-          liveOutputBufferRef.current = '';
-        }
-      },
-      onOutputTranscript: (chunk: string) => {
-        const clean = String(chunk || '');
-        if (!clean) return;
-        liveOutputBufferRef.current = `${liveOutputBufferRef.current}${clean}`.trimStart();
-        setLastJarvisReply(liveOutputBufferRef.current);
-      },
-      onTurnComplete: () => {
-        setIsPlayingVoice(false);
-        isPlayingVoiceRef.current = false;
-        setVoicePhaseSync('listening');
-      },
-      onToolCall: async (toolCall: any) => {
-        const calls = Array.isArray(toolCall?.functionCalls) ? toolCall.functionCalls : [];
-        if (calls.length === 0) return;
-        const responses = await Promise.all(calls.map(async (call: any) => {
-          const name = String(call?.name || '');
-          const args = call?.args || {};
-          if (name === 'open_t2os_workspace') {
-            const tab = String(args.tab || 'brand_hub');
-            if (tab === 'studio') {
-              void openRealStudioUnderCore('calendar');
-            } else if (tab === 'meta_ads') {
-              void openRealStudioUnderCore('metaAds');
-            } else if (tab === 'sales') {
-              void openRealAgentUnderCore('crm');
-            } else if (tab === 'catalog') {
-              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setActiveDeckTab('catalog');
-              scrollToWorkspace();
-            } else if (tab === 'mind_map') {
-              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setActiveDeckTab('mind_map');
-              scrollToWorkspace();
-            } else if (tab === 'trading_desk' && isMasterAdmin && !adminPreviewVisitor) {
-              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setActiveDeckTab('trading_desk');
-              scrollToWorkspace();
-            } else if (tab === 'pricing') {
-              window.location.href = '/pricing';
-            } else {
-              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-              setActiveDeckTab('brand_hub');
-              scrollToWorkspace();
-            }
-            return { id: call.id, name, response: { ok: true, openedTab: tab } };
-          }
-          if (name === 'open_live_trading_chart') {
-            if (!isMasterAdmin || adminPreviewVisitor) {
-              return { id: call.id, name, response: { ok: false, error: 'Trading desk is admin-only' } };
-            }
-            setTradingDeskState({
-              symbol: String(args.symbol || 'BTCUSDT').toUpperCase(),
-              interval: String(args.interval || '1h'),
-              analysis: null,
-            });
-            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setActiveDeckTab('trading_desk');
-            scrollToWorkspace();
-            return { id: call.id, name, response: { ok: true, openedSymbol: args.symbol || 'BTCUSDT' } };
-          }
-          if (name === 'toggle_matrix_wall') {
-            if (!isMasterAdmin || adminPreviewVisitor) {
-              return { id: call.id, name, response: { ok: false, error: 'Matrix Wall is admin-only' } };
-            }
-            const shouldOpen = String(args.action || 'open').toLowerCase() !== 'close';
-            setIsMatrixWallOpen(shouldOpen);
-            return { id: call.id, name, response: { ok: true, matrixWallOpen: shouldOpen } };
-          }
-          if (name === 'switch_workspace_scope') {
-            if (!isMasterAdmin || adminPreviewVisitor) {
-              return { id: call.id, name, response: { ok: false, error: 'Scope switching is admin-only' } };
-            }
-            const sc = String(args.scope || 'global').toLowerCase();
-            if (sc === 'global') {
-              handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
-              return { id: call.id, name, response: { ok: true, scope: 'global' } };
-            }
-            const query = String(args.brandNameOrId || '').trim().toLowerCase();
-            const found = allBrandsList.find(
-              (b: any) =>
-                String(b?.id || '').toLowerCase() === query ||
-                String(b?.slug || '').toLowerCase() === query ||
-                String(b?.name || '').toLowerCase().includes(query)
-            );
-            if (found) {
-              handleSelectBrand(found.id || found.slug);
-              setActiveDeckTab('brand_hub');
-              scrollToWorkspace();
-              return { id: call.id, name, response: { ok: true, scope: 'brand', brandName: found.name } };
-            }
-            return { id: call.id, name, response: { ok: false, error: 'لم أجد براند بهذا الاسم' } };
-          }
-          if (name === 'close_voice_session') {
-            setTimeout(() => {
-              jarvisVoiceSocket.disconnect();
-              setIsLiveApiConnected(false);
-              setIsListening(false);
-              setIsPlayingVoice(false);
-              isPlayingVoiceRef.current = false;
-              setTranscript('');
-              if (isOpenRef.current) {
-                setTimeout(() => startWakeStandbySafely(), 250);
-              } else {
-                setVoicePhaseSync('idle');
-              }
-            }, 1400);
-            return { id: call.id, name, response: { ok: true, closing: true } };
-          }
-          if (name === 'execute_jarvis_action') {
-            const cmd = String(args.command || '').trim();
-            if (!cmd) return { id: call.id, name, response: { ok: false, error: 'Missing command' } };
-            const res = await handleSendLiveCommandRef.current?.(cmd, { silent: true });
-            return {
-              id: call.id,
-              name,
-              response: {
-                ok: Boolean(res?.ok),
-                replySummary: String(res?.replyText || 'تم التنفيذ بنجاح').slice(0, 450),
-                actionType: res?.action?.type || '',
-              },
-            };
-          }
-          return { id: call.id, name, response: { ok: false, error: 'Unknown tool' } };
-        }));
-        jarvisVoiceSocket.sendToolResponse(responses);
-      },
-      onError: (errMsg: string) => {
-        setIsLiveApiConnected(false);
-        if (errMsg) toast.info(errMsg);
-      },
-      onIdleTimeout: () => {
-        setIsLiveApiConnected(false);
-        setIsListening(false);
-        setIsPlayingVoice(false);
-        isPlayingVoiceRef.current = false;
-        if (isOpenRef.current && wakeWordEnabledRef.current) {
-          setTimeout(() => startWakeStandbySafely(), 250);
-        } else {
-          setVoicePhaseSync('idle');
-        }
-      },
-    });
-
-    const ok = await jarvisVoiceSocket.connect({
-      userName: visitorName || (persona === 'tito' ? 'ماستر تيتو' : 'شريك T2OS'),
-      voicePreference: 'male',
-      brandId: String(currentSelectedBrand?.slug || currentSelectedBrand?.id || ''),
-      brandName: String(currentSelectedBrand?.name || ''),
-      persona,
-      authHeaders,
-      idleTimeoutMs: 22000,
-    });
-    if (!ok) {
-      setIsLiveApiConnected(false);
-      setVoicePhaseSync('idle');
-    }
-    return ok;
-  };
-  startGeminiLiveVoiceRef.current = startGeminiLiveVoice;
-
-  // Unified Single-Core Voice Controller (Gemini 3.8 Live API primary + Half-Duplex Fallback)
-  const handleToggleListening = async () => {
-    // 1. Immediately unlock browser audio context on user gesture
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') await ctx.resume();
-      }
-    } catch {}
-
-    // If Jarvis is actively thinking/executing, do not open mic or corrupt state
-    if (voicePhaseRef.current === 'thinking' || isThinkingRef.current) {
-      toast.info('جارفيس يعالج أمرك الآن، ثوانٍ وسيرد عليك...');
-      return;
-    }
-
-    // Active Gemini Live session: tap to barge-in if speaking, or cleanly end live stream
-    if (jarvisVoiceSocket.active) {
-      if (voicePhaseRef.current === 'speaking' || isPlayingVoiceRef.current) {
-        jarvisVoiceSocket.interruptPlayback();
-        setIsPlayingVoice(false);
-        isPlayingVoiceRef.current = false;
-        setVoicePhaseSync('listening');
-        return;
-      }
-      jarvisVoiceSocket.disconnect();
-      setIsLiveApiConnected(false);
-      setIsListening(false);
-      setVoicePhaseSync('idle');
-      setTranscript('');
-      return;
-    }
-
-    // Barge-In: clicking Core/Interrupt while legacy TTS is speaking stops audio & opens direct listening
-    if (voicePhaseRef.current === 'speaking' || isPlayingVoiceRef.current || isShadowVoicePlaying()) {
-      stopAllJarvisAudio();
-      if (liveVoiceMode) {
-        const started = await startGeminiLiveVoice();
-        if (started) return;
-      }
-      autoLoopEnabledRef.current = true;
-      startListeningLoop(true);
-      return;
-    }
-
-    // If already listening or in wake-word standby, stop mic cleanly
-    if (isListening || voicePhaseRef.current === 'listening' || voicePhaseRef.current === 'standby_wake') {
-      autoLoopEnabledRef.current = false;
-      manualDirectListenRef.current = false;
-      wakeArmedUntilRef.current = 0;
-      setWakeArmed(false);
-      stopListeningForSpeech();
-      stopAllJarvisAudio();
-      setVoicePhaseSync('idle');
-      setTranscript('');
-      return;
-    }
-
-    if (liveVoiceMode) {
-      const connected = await startGeminiLiveVoice();
-      if (connected) return;
-    }
-
-    autoLoopEnabledRef.current = true;
-    stopAllJarvisAudio();
-    playWakeChime('wake');
-    startListeningLoop(true);
-  };
+  // Voice session orchestration delegated to modular useJarvisVoiceBridge hook.
 
   // Autonomous Marketing Agency Operator: 1-Month Plan (4 Weeks / 12 Posts) + Firestore Sync + First Post Spotlight
   const handleExecuteAutonomousAgency = async (brandId?: string, isVoiceTriggered: boolean = false) => {
@@ -2986,7 +2076,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         if (autoLoopEnabledRef.current && !isPlayingVoiceRef.current) {
           scheduleMicRestart(900, false);
         }
-        return;
+        return { ok: false, replyText: retryErr };
       }
       if (data.detectedVisitorName) {
         setVisitorName(data.detectedVisitorName);
@@ -3117,7 +2207,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setTranscript(fallbackMsg);
       if (!isSilentExecution) {
         toast.error(fallbackMsg);
-        if (isContinuousLiveRef.current || autoLoopEnabledRef.current) {
+        if (liveVoiceModeRef.current || autoLoopEnabledRef.current) {
           scheduleMicRestart(1000, false);
         }
       }
@@ -3229,800 +2319,100 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         />
 
         {/* TOP STATUS BAR: Responsive Second Brain OS & Multi-Window Header */}
-        <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cyan-500/30 bg-[#010410]/95">
-          {/* Left: Real Ecosystem Telemetry & Clock */}
-          <div className="hidden sm:flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-400 shadow-[0_0_12px_#00f0ff]" />
-              </span>
-              <MissionClock />
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] font-['Cairo'] border-r border-white/10 pr-2 shrink-0">
-              {isMasterAdmin && !adminPreviewVisitor ? (
-                <>
-                  <span className="hidden md:inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black whitespace-nowrap">
-                    👑 الماستر تيتو
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
-                    className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/25 border border-cyan-400/25 hover:border-cyan-400/60 text-cyan-200 font-bold whitespace-nowrap transition cursor-pointer"
-                    title="عرض وإدارة جميع البراندات الموحدة"
-                  >
-                    {allBrandsList.length || realStats.totalVaultBrandsCount || 0} براند متصل
-                  </button>
-                </>
-              ) : persona === 'client' ? (
-                <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black whitespace-nowrap">
-                  💎 باقة مفعّلة • شريك نجاح
-                </span>
-              ) : persona === 'trial' ? (
-                <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold whitespace-nowrap">
-                  🚀 تجربة مجانية 7 أيام (0 ج.م اليوم)
-                </span>
-              ) : (
-                <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold whitespace-nowrap">
-                  تجربة مجانية 7 أيام
-                </span>
-              )}
-              {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
-                <select
-                  aria-label="اختيار البراند النشط"
-                  value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : (currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE)}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    if (nextId === SOVEREIGN_GLOBAL_SCOPE) {
-                      handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
-                      if (activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && activeDeckTab !== 'vault_crm') {
-                        setActiveDeckTab('mind_map');
-                      }
-                    } else if (nextId) {
-                      handleSelectBrand(nextId);
-                      handleInspectObsidianNode(nextId);
-                      scrollToWorkspace();
-                    }
-                  }}
-                  className="max-w-[195px] px-2 py-0.5 rounded-xl bg-[#041028] border border-cyan-400/35 text-[11px] font-bold text-cyan-100 focus:outline-none focus:border-cyan-300 cursor-pointer"
-                >
-                  <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
-                    👑 القيادة الشاملة (كل المنظومة)
-                  </option>
-                  {allBrandsList
-                    .filter((b: any) => Boolean((b?.id || b?.slug) && (String(b?.name || b?.businessName || b?.englishName || b?.slug || b?.id || '').trim())))
-                    .map((b: any) => {
-                      const optVal = b.id || b.slug;
-                      const optLabel =
-                        String(b.name || '').trim() ||
-                        String(b.businessName || '').trim() ||
-                        String(b.englishName || '').trim() ||
-                        String(b.slug || b.id || '').replace(/[-_]+/g, ' ').trim();
-                      return (
-                        <option key={optVal} value={optVal} className="bg-[#020614] text-white">
-                          {optLabel}
-                        </option>
-                      );
-                    })}
-                </select>
-              )}
-            </div>
-          </div>
-
-          {/* Center: Clean Minimalist Title */}
-          <div className="flex items-center justify-between w-full sm:w-auto gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="relative flex sm:hidden h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
-              </span>
-              <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-              <h1 className="text-xs md:text-sm font-black tracking-wider text-white/95 font-['Cairo'] whitespace-nowrap truncate">
-                جارفس <span className="hidden sm:inline text-cyan-400">//</span> <span className="hidden sm:inline">{(isMasterAdmin && !adminPreviewVisitor) ? 'العقل التنفيذي الموحد' : 'المستشار التنفيذي لأعمالك'}</span>
-              </h1>
-            </div>
-            {isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0 && (
-              <select
-                aria-label="اختيار البراند النشط للموبايل"
-                value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : (currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE)}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  if (nextId === SOVEREIGN_GLOBAL_SCOPE) {
-                    handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
-                    if (activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && activeDeckTab !== 'vault_crm') {
-                      setActiveDeckTab('mind_map');
-                    }
-                  } else if (nextId) {
-                    handleSelectBrand(nextId);
-                    handleInspectObsidianNode(nextId);
-                    scrollToWorkspace();
-                  }
-                }}
-                className="sm:hidden max-w-[165px] px-2 py-1 rounded-xl bg-[#041028] border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 focus:outline-none cursor-pointer"
-              >
-                <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
-                  👑 القيادة الشاملة
-                </option>
-                {allBrandsList
-                  .filter((b: any) => Boolean((b?.id || b?.slug) && (String(b?.name || b?.businessName || b?.englishName || b?.slug || b?.id || '').trim())))
-                  .map((b: any) => {
-                    const optVal = b.id || b.slug;
-                    const optLabel =
-                      String(b.name || '').trim() ||
-                      String(b.businessName || '').trim() ||
-                      String(b.englishName || '').trim() ||
-                      String(b.slug || b.id || '').replace(/[-_]+/g, ' ').trim();
-                    return (
-                      <option key={optVal} value={optVal} className="bg-[#020614] text-white">
-                        {optLabel}
-                      </option>
-                    );
-                  })}
-              </select>
-            )}
-          </div>
-
-          {/* Right: Role-Separated Action Buttons (Dedicated Full-Width Row on <640px Mobile, Inline on Desktop) */}
-          <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
-            <div className="flex items-center gap-1.5 w-full sm:w-auto flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5 pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0">
-              {isMasterAdmin && !adminPreviewVisitor ? (
-              <>
-                <button
-                  onClick={() => setIsOnboardingOpen(true)}
-                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>براند جديد</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
-                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer ${
-                    activeDeckTab === 'vault_crm'
-                      ? 'bg-amber-400 text-slate-950 border-amber-200'
-                      : 'bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border-amber-400/40'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>إدارة الأسطول</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={isStartingGoogleTrial}
-                  onClick={handleStartTrialClick}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer disabled:opacity-60"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isStartingGoogleTrial ? 'جاري تسجيل الدخول...' : 'تجهيز براندك الآن'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopAllJarvisAudio();
-                    if (onNavigateTo) onNavigateTo('/pricing?upgrade=1');
-                    else window.location.href = '/pricing';
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-purple-500/20 text-purple-200 border border-purple-400/35 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
-                >
-                  <span>الباقات والأسعار</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopAllJarvisAudio();
-                    const dest = storeUser
-                      ? isMasterAdmin
-                        ? '/admin'
-                        : currentSelectedBrand?.slug
-                          ? `/client/${encodeURIComponent(currentSelectedBrand.slug)}`
-                          : '/command-center'
-                      : '/auth';
-                    if (onNavigateTo) onNavigateTo(dest);
-                    else { onClose(); window.location.assign(dest); }
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
-                >
-                  <span>{storeUser ? 'لوحة التحكم' : 'دخول العملاء'}</span>
-                </button>
-              </>
-            )}
-            </div>
-
-            {/* Pinned Header Controls + Consolidated More Dropdown */}
-            <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto relative">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsEzZelNavOpen((v) => !v)}
-                  className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
-                    isEzZelNavOpen
-                      ? 'bg-cyan-400 text-slate-950 border-cyan-200'
-                      : 'bg-white/5 hover:bg-cyan-500/15 text-cyan-200 border-cyan-500/35'
-                  }`}
-                  title="أدوات إضافية وتطبيق الظل وصحة المنظومة"
-                >
-                  <span>⋯ المزيد</span>
-                  <ChevronDown className={`w-3 h-3 transition-transform ${isEzZelNavOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isEzZelNavOpen && (
-                  <div
-                    className="absolute left-0 sm:right-0 top-full mt-2 w-64 rounded-2xl bg-[#040b1f]/98 border border-cyan-400/45 shadow-[0_12px_40px_rgba(0,240,255,0.28)] backdrop-blur-2xl p-2 flex flex-col gap-1 z-[9999] text-right font-['Cairo']"
-                    dir="rtl"
-                  >
-                    {isMasterAdmin && !adminPreviewVisitor && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setIsEzZelNavOpen(false);
-                          try {
-                            const res = await fetch('/api/system/ecosystem-health');
-                            const json = await res.json();
-                            if (json.ok) {
-                              setActiveDynamicWidget({ widgetType: 'ecosystem_health', data: json });
-                            }
-                          } catch {}
-                        }}
-                        className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-300 flex items-center justify-between cursor-pointer text-right"
-                      >
-                        <span>📡 صحة المنظومة والربط</span>
-                        <span className="text-[10px] text-emerald-400 font-mono">Live</span>
-                      </button>
-                    )}
-                    {isMasterAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEzZelNavOpen(false);
-                          setAdminPreviewVisitor((prev) => {
-                            const next = !prev;
-                            setPersona(next ? 'visitor' : 'tito');
-                            return next;
-                          });
-                        }}
-                        className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-cyan-200 flex items-center justify-between cursor-pointer text-right"
-                      >
-                        <span>{adminPreviewVisitor ? '🛡️ العودة لوضع الإدارة' : '👁️ معاينة كزائر'}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEzZelNavOpen(false);
-                        stopAllJarvisAudio();
-                        if (onNavigateTo) onNavigateTo('/planet');
-                        else window.location.assign('/planet');
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
-                    >
-                      <span>🪐 داشبورد الكوكب والمدارات</span>
-                      <span className="text-[10px] text-cyan-300 font-mono">/planet</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEzZelNavOpen(false);
-                        stopAllJarvisAudio();
-                        if (onNavigateTo) onNavigateTo('/chat');
-                        else window.location.assign('/chat');
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-200 flex items-center justify-between cursor-pointer text-right"
-                    >
-                      <span>💬 الشات الشخصي مع الظل</span>
-                      <span className="text-[10px] text-emerald-300 font-mono">/chat</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEzZelNavOpen(false);
-                        stopAllJarvisAudio();
-                        if (onNavigateTo) onNavigateTo('/affiliate');
-                        else window.location.assign('/affiliate');
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-amber-500/20 text-xs font-black text-amber-200 flex items-center justify-between cursor-pointer text-right"
-                    >
-                      <span>💸 برنامج اعمل فلوس (العمولة)</span>
-                      <span className="text-[10px] text-amber-300 font-mono">/affiliate</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEzZelNavOpen(false);
-                        stopAllJarvisAudio();
-                        if (onNavigateTo) onNavigateTo('/pricing');
-                        else window.location.assign('/pricing');
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-purple-500/20 text-xs font-black text-purple-200 flex items-center justify-between cursor-pointer text-right"
-                    >
-                      <span>💳 الباقات والاشتراكات</span>
-                      <span className="text-[10px] text-purple-300 font-mono">/pricing</span>
-                    </button>
-                    {persona !== 'visitor' && currentSelectedBrand?.slug && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEzZelNavOpen(false);
-                          window.open(`/client/${encodeURIComponent(currentSelectedBrand.slug)}`, '_blank', 'noopener,noreferrer');
-                        }}
-                        className="w-full px-3 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/25 border border-cyan-400/30 text-xs font-black text-cyan-200 flex items-center justify-between cursor-pointer text-right"
-                      >
-                        <span>🎯 بوابة العميل الموحدة</span>
-                        <span className="text-[10px] text-cyan-300">↗</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-            <button
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              title={isFullscreen ? 'تصغير' : 'ملء الشاشة بالكامل'}
-              className="p-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-all shrink-0"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-
-            <button
-              onClick={() => {
-                if (isPlayingVoice) {
-                  stopVoice();
-                  setIsPlayingVoice(false);
-                } else {
-                  handlePlayPersonaGreeting(persona);
-                }
-              }}
-              title="تشغيل / إيقاف الصوت"
-              className={`p-2 rounded-xl border transition-all shrink-0 ${
-                isPlayingVoice 
-                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 shadow-[0_0_15px_rgba(244,63,94,0.4)]'
-                  : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30 hover:bg-cyan-500/20'
-              }`}
-            >
-              {isPlayingVoice ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-
-            {!isHomePage && (
-            <button
-              type="button"
-              onClick={() => {
-                stopAllJarvisAudio();
-                onClose();
-                if (typeof window !== 'undefined' && window.location.pathname === '/jarvis') {
-                  window.history.replaceState({}, '', '/pricing');
-                }
-              }}
-              title="إغلاق المحطة"
-              aria-label="إغلاق المحطة"
-              className="p-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 border border-white/10 hover:border-rose-500/40 transition-all cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            )}
-            </div>
-          </div>
-        </div>
+        <JarvisTopStatusBar
+          isMasterAdmin={isMasterAdmin}
+          adminPreviewVisitor={adminPreviewVisitor}
+          setAdminPreviewVisitor={setAdminPreviewVisitor}
+          persona={persona}
+          setPersona={setPersona}
+          allBrandsList={allBrandsList}
+          realStats={realStats}
+          isGlobalMasterScope={isGlobalMasterScope}
+          currentSelectedBrand={currentSelectedBrand}
+          selectedBrandId={selectedBrandId}
+          activeDeckTab={activeDeckTab}
+          setActiveDeckTab={setActiveDeckTab}
+          handleSelectBrand={handleSelectBrand}
+          handleInspectObsidianNode={handleInspectObsidianNode}
+          scrollToWorkspace={scrollToWorkspace}
+          setIsOnboardingOpen={setIsOnboardingOpen}
+          isStartingGoogleTrial={isStartingGoogleTrial}
+          handleStartTrialClick={handleStartTrialClick}
+          stopAllJarvisAudio={stopAllJarvisAudio}
+          onNavigateTo={onNavigateTo}
+          storeUser={storeUser}
+          onClose={onClose}
+          isEzZelNavOpen={isEzZelNavOpen}
+          setIsEzZelNavOpen={setIsEzZelNavOpen}
+          setActiveDynamicWidget={setActiveDynamicWidget}
+          isFullscreen={isFullscreen}
+          setIsFullscreen={setIsFullscreen}
+          isPlayingVoice={isPlayingVoice}
+          setIsPlayingVoice={setIsPlayingVoice}
+          handlePlayPersonaGreeting={handlePlayPersonaGreeting}
+          isHomePage={isHomePage}
+        />
 
         {/* MAIN HUD INTERACTION VIEWPORT (Zero-Overlap Vertical Stack) */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-start gap-2.5 p-2 md:p-3 w-full max-w-[96vw] xl:max-w-[1780px] mx-auto overflow-y-auto overscroll-contain pb-10">
 
           {/* CENTER HERO: VOICE DOCK + INPUT + CONSTELLATION */}
-          <div className="w-full flex flex-col items-center justify-start gap-2.5 py-0 mx-auto font-['Cairo'] shrink-0">
-            
-            {/* DEDICATED MOBILE-FIRST HERO CORE (Zero overlap on <640px; 3D Constellation opens cleanly in Fullscreen) */}
-            <div className="flex sm:hidden w-full flex-col items-center justify-center gap-2 py-2.5 px-3 rounded-3xl bg-[#03091e]/80 border border-cyan-500/25 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={handleToggleListening}
-                title="اضغط على النواة للتحدث مع جارفس"
-                className="cursor-pointer rounded-full focus:outline-none active:scale-95 transition-transform"
-              >
-                <JarvisArcReactorCore
-                  isListening={isListening}
-                  isPlayingVoice={isPlayingVoice}
-                  isThinking={isThinking}
-                  audioLevel={audioLevel}
-                  voicePhase={voicePhase}
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsConstellationFullscreen(true)}
-                className="min-h-[40px] px-4 py-2 rounded-full bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition"
-              >
-                <span>🌐 فتح الشبكة الهولوغرامية 360°</span>
-              </button>
-            </div>
-
-            {/* ADMIN OBSIDIAN LIVING CORE HERO (COLLAPSIBLE & DECLUTTERED) */}
-            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
-              <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right shrink-0`}>
-                <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-sky-200">
-                    <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-                    <span>النواة المركزية 360°</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {qaHiddenCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const nextQa = !showQaBrands;
-                          setShowQaBrands(nextQa);
-                          try {
-                            const headers = await getAdminAuthHeaders();
-                            const r = await fetch(`/api/cloner/brands?includeAll=1${nextQa ? '&includeQa=1' : ''}`, { credentials: 'include', headers });
-                            const d = r.ok ? await r.json() : null;
-                            if (d?.success && Array.isArray(d.brands)) {
-                              setAllBrandsList(mergeBrandsDeduped([], d.brands, true));
-                            }
-                          } catch {}
-                        }}
-                        className={`t2-obsidian-pill px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${showQaBrands ? 'text-amber-200 border-amber-400/50' : 'text-slate-300'}`}
-                      >
-                        {showQaBrands ? 'إخفاء براندات الاختبار' : `إظهار الاختبار (${qaHiddenCount})`}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setShowAllEcosystemBrands((v) => !v)}
-                      className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-cyan-200 cursor-pointer"
-                    >
-                      {showAllEcosystemBrands ? '🌐 الكل' : '⚡ النشطة فقط'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsConstellationCollapsed((v) => !v)}
-                      className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-sky-200 cursor-pointer"
-                    >
-                      {isConstellationCollapsed ? '👁️ إظهار الخريطة' : '🔽 إخفاء الخريطة'}
-                    </button>
-                  </div>
-                </div>
-                {!isConstellationCollapsed && (
-                <div className="w-full relative overflow-hidden rounded-3xl h-[240px] sm:h-[295px] shrink-0 t2-obsidian-panel border-sky-400/20">
-                  <React.Suspense fallback={null}>
-                    <ObsidianHolographicConstellation
-                      compact={false}
-                      showSectorFilters={isMasterAdmin && !adminPreviewVisitor}
-                      isFullscreen={isConstellationFullscreen}
-                      onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
-                      brands={(showAllEcosystemBrands
-                        ? allBrandsList
-                        : allBrandsList.filter((b: any) => b?.metaConnected || b?.whatsappConnected || b?.youtubeConnected || b?.lifecycleStage !== 'paused_archive')
-                      ).map((b: any) => ({
-                        id: b.id,
-                        slug: b.slug,
-                        name: b.name,
-                        businessType: b.businessType,
-                        sourceApp: b.sourceApp,
-                        phone: b.phone,
-                        logoUrl: b.logo || b.logoUrl || b.brandKit?.logoUrl || '',
-                        primaryColor: b.primaryColor,
-                        postsCount: Number((b as any).studioPostsCount ?? (Array.isArray(b.weekContentPlan) ? b.weekContentPlan.length : 0)),
-                        conversationsCount: Number((b as any).liveWhatsappMessagesCount ?? 0),
-                        hasWhatsApp: Boolean((b as any).whatsappConnected),
-                        hasMeta: Boolean((b as any).metaConnected || (b as any).metaPageId),
-                      }))}
-                      selectedBrandId={selectedBrandId}
-                      onSelectBrand={(id) => {
-                        handleSelectBrand(id);
-                        handleInspectObsidianNode(id);
-                      }}
-                      onOpenStore={(slug) => {
-                        const matched = allBrandsList.find((item: any) => item.slug === slug || item.id === slug);
-                        const u = resolveBrandWebUrl(matched || { slug });
-                        if (u) window.open(u, '_blank', 'noopener,noreferrer');
-                      }}
-                      onOpenChat={(bId) => {
-                        openRealAgentUnderCore('crm', bId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
-                      }}
-                      onOpenStudio={(bId) => {
-                        openRealStudioUnderCore('calendar', bId || currentSelectedBrand?.titoStudioClinicId || currentSelectedBrand?.slug || currentSelectedBrand?.id);
-                      }}
-                      centerCore={
-                        <button
-                          type="button"
-                          onClick={handleToggleListening}
-                          title="اضغط على النواة للتحدث مع جارفس"
-                          className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
-                        >
-                          <JarvisArcReactorCore
-                            isListening={isListening}
-                            isPlayingVoice={isPlayingVoice}
-                            isThinking={isThinking}
-                            audioLevel={audioLevel}
-                            voicePhase={voicePhase}
-                          />
-                        </button>
-                      }
-                      className="!bg-transparent !border-transparent !shadow-none"
-                    />
-                  </React.Suspense>
-                </div>
-                )}
-                {isConstellationCollapsed && (
-                  <div className="w-full flex justify-center py-1">
-                    <button
-                      type="button"
-                      onClick={handleToggleListening}
-                      title="اضغط على النواة للتحدث مع جارفس"
-                      className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
-                    >
-                      <JarvisArcReactorCore
-                        isListening={isListening}
-                        isPlayingVoice={isPlayingVoice}
-                        isThinking={isThinking}
-                        audioLevel={audioLevel}
-                        voicePhase={voicePhase}
-                      />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
-            {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
-              <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : 'h-[180px] sm:h-[215px]'} sm:min-h-[180px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
-                <React.Suspense fallback={null}>
-                  <ObsidianHolographicConstellation
-                  compact={true}
-                  showSectorFilters={false}
-                  isFullscreen={isConstellationFullscreen}
-                  onToggleFullscreen={() => setIsConstellationFullscreen((v) => !v)}
-                  brands={
-                    persona !== 'visitor' && !adminPreviewVisitor && allBrandsList.length > 0
-                      ? (() => {
-                          const targetNorm = String(selectedBrandId || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                          const userEmail = String(storeUser?.email || '').trim().toLowerCase();
-                          const scoped = allBrandsList.filter((b: any) => {
-                            const idNorm = String(b?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                            const slugNorm = String(b?.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                            const ownerMail = String(b?.ownerEmail || b?.email || '').trim().toLowerCase();
-                            return (
-                              (targetNorm && (idNorm === targetNorm || slugNorm === targetNorm)) ||
-                              (userEmail && ownerMail && ownerMail === userEmail)
-                            );
-                          });
-                          return (scoped.length > 0 ? scoped : currentSelectedBrand ? [currentSelectedBrand] : []).map((b: any) => ({
-                            id: b.id,
-                            slug: b.slug,
-                            name: b.name,
-                            businessType: b.businessType,
-                            postsCount: Number((b as any).studioPostsCount ?? 1),
-                            logoUrl: b.logo || b.logoUrl || b.brandKit?.logoUrl || '',
-                            hasWhatsApp: Boolean((b as any).whatsappConnected),
-                            hasMeta: Boolean((b as any).metaConnected),
-                          }));
-                        })()
-                      : []
-                  }
-                  selectedBrandId={selectedBrandId || ''}
-                  onSelectBrand={(id) => {
-                    handleSelectBrand(id);
-                  }}
-                  centerCore={
-                    <button
-                      type="button"
-                      onClick={handleToggleListening}
-                      title="اضغط على النواة للتحدث مع جارفس"
-                      className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
-                    >
-                      <JarvisArcReactorCore
-                        isListening={isListening}
-                        isPlayingVoice={isPlayingVoice}
-                        isThinking={isThinking}
-                        audioLevel={audioLevel}
-                        voicePhase={voicePhase}
-                      />
-                    </button>
-                  }
-                  className="!bg-transparent !border-cyan-400/20 !shadow-none"
-                />
-                </React.Suspense>
-              </div>
-            )}
-
-            {/* DEDICATED NON-OVERLAPPING TOP CONTROL STACK (Voice Dock + Wake Guard + Text Bar) */}
-            <div className="shrink-0 relative z-20 w-full max-w-2xl flex flex-col items-center gap-2 px-1 pt-1">
-              <JarvisMasterVoiceDock
-                transcript={transcript}
-                lastReplyText={lastJarvisReply}
-                onClearLastReply={() => setLastJarvisReply('')}
-                onReplayFullReply={() => speakJarvisReply(lastJarvisReply, undefined, true, true)}
-                pendingGreetingPlay={pendingGreetingPlay}
-                onPlayPendingGreeting={() => handlePlayPersonaGreeting(persona, { skipAutoListen: true })}
-                wakeWordEnabled={wakeWordEnabled}
-                wakeArmed={wakeArmed}
-                voicePhase={voicePhase}
-                liveVoiceMode={liveVoiceMode}
-                isLiveApiConnected={isLiveApiConnected}
-                activeBrandName={persona === 'visitor' || isGlobalMasterScope ? undefined : currentSelectedBrand?.name}
-                onQuickCommand={(cmd) => {
-                  if (isThinking || isThinkingRef.current) return;
-                  stopAllJarvisAudio();
-                  handleSendLiveCommand(cmd);
-                }}
-                isThinking={isThinking}
-                isListening={isListening}
-                isPlayingVoice={isPlayingVoice}
-                audioLevel={audioLevel}
-                persona={persona}
-                handleToggleListening={handleToggleListening}
-                handlePlayPersonaGreeting={handlePlayPersonaGreeting}
-                setIsPlayingVoice={setIsPlayingVoice}
-                onCancelThinking={handleCancelThinking}
-              />
-
-              {/* Live ReAct Agentic Loop Trace Pills */}
-              {jarvisLoopTraces.length > 0 && (
-                <div className="shrink-0 w-full max-w-2xl px-2 py-1.5 rounded-2xl bg-[#041026]/85 border border-cyan-500/30 flex flex-wrap items-center gap-1.5 justify-center text-[10px] font-['Cairo']">
-                  <span className="text-cyan-300 font-black">حلقات تنفيذ جارفس:</span>
-                  {jarvisLoopTraces.map((tr) => (
-                    <span
-                      key={`${tr.step}_${tr.toolName}`}
-                      className={`px-2 py-0.5 rounded-full border font-bold ${
-                        tr.status === 'running'
-                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 animate-pulse'
-                          : tr.status === 'error'
-                            ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                            : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                      }`}
-                    >
-                      #{tr.step} {tr.toolName} {tr.status === 'running' ? '⏳' : tr.status === 'error' ? '⚠️' : '✓'}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Visible Briefing Card (Morning / Evening Executive Report) */}
-              {briefingPreview && (
-                <div className="shrink-0 w-full max-w-xl p-3 rounded-2xl bg-[#041129]/95 border-2 border-amber-400/50 shadow-[0_0_24px_rgba(245,158,11,0.2)] text-right space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-amber-200">{briefingPreview.title}</span>
-                    <button
-                      type="button"
-                      onClick={() => setBriefingPreview(null)}
-                      aria-label="إغلاق التقرير"
-                      className="text-[11px] px-2 py-0.5 rounded-lg bg-white/10 hover:bg-rose-500/25 text-white/80 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="text-[11px] text-white/85 whitespace-pre-line leading-relaxed">{briefingPreview.text}</div>
-                </div>
-              )}
-
-              {/* Pending Brand Creation Confirmation Card (Never silently hijacks Cockpit on vague prompt) */}
-              {pendingBrandCreation && (
-                <div className="shrink-0 w-full max-w-xl p-3 rounded-2xl bg-[#041129]/95 border-2 border-amber-400/50 shadow-[0_0_24px_rgba(245,158,11,0.2)] text-right space-y-2">
-                  <div className="text-xs font-black text-amber-200">
-                    تأكيد إنشاء براند جديد: {pendingBrandCreation.brandName} ({pendingBrandCreation.industry})
-                  </div>
-                  <div className="text-[11px] text-white/75">
-                    سيتم إنشاء مساحة عمل مستقلة بنموذج ({pendingBrandCreation.appTemplate === 'services_booking' ? 'تطبيق حجوزات وخدمات' : 'متجر إلكتروني'}) دون المساس ببيانات براندك الحالي.
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={pendingBrandCreation.brandName}
-                      onChange={(e) => setPendingBrandCreation((prev) => prev ? { ...prev, brandName: e.target.value } : prev)}
-                      placeholder="اكتب اسم البراند المختصر..."
-                      className="px-2.5 py-1.5 rounded-xl bg-black/55 border border-white/15 text-xs text-white focus:border-amber-400 focus:outline-none"
-                    />
-                    <input
-                      type="tel"
-                      value={pendingBrandCreation.phone || ''}
-                      onChange={(e) => setPendingBrandCreation((prev) => prev ? { ...prev, phone: e.target.value } : prev)}
-                      placeholder="رقم الواتساب (اختياري)..."
-                      className="px-2.5 py-1.5 rounded-xl bg-black/55 border border-white/15 text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
-                      dir="ltr"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const p = pendingBrandCreation;
-                        const cleanName = String(p.brandName || '').trim() || 'براند جديد';
-                        const phonePart = p.phone && p.phone.trim() ? ` ورقم واتساب ${p.phone.trim()}` : '';
-                        setPendingBrandCreation(null);
-                        handleSendLiveCommand(`تأكيد إنشاء البراند: اعمل ${p.appTemplate === 'services_booking' ? 'تطبيق حجوزات' : 'متجر إلكتروني'} باسم "${cleanName}" في مجال ${p.industry}${phonePart}`);
-                      }}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
-                    >
-                      ✅ تأكيد وإنشاء البراند الآن
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingBrandCreation(null)}
-                      className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/25 text-white/80 text-xs font-bold cursor-pointer"
-                    >
-                      ❌ إلغاء والبقاء على البراند الحالي
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Direct Free-Text Command Input Bar */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = textCommandInput.trim();
-                  if (!q) return;
-                  if (isThinking || isThinkingRef.current) {
-                    toast.info('جارفيس يجهز الرد على رسالتك السابقة حالياً، انتظر لحظة ثم أعد الإرسال.');
-                    return;
-                  }
-                  setTextCommandInput('');
-                  stopAllJarvisAudio();
-                  handleSendLiveCommand(q);
-                }}
-                className="shrink-0 w-full max-w-xl flex items-center gap-2 px-1"
-              >
-                <input
-                  type="text"
-                  value={textCommandInput}
-                  onChange={(e) => setTextCommandInput(e.target.value)}
-                  placeholder="اكتب أمرك أو سؤالك لجارفيس مباشرة..."
-                  className="flex-1 bg-[#03091e]/95 border border-cyan-500/40 focus:border-cyan-400 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder:text-white/45 focus:outline-none shadow-inner"
-                />
-                <button
-                  type="submit"
-                  disabled={isThinking || !textCommandInput.trim()}
-                  className="px-4 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-black font-black text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 shadow-[0_0_15px_rgba(0,240,255,0.25)]"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>إرسال</span>
-                </button>
-              </form>
-            </div>
-
-            {/* Voice conversation is synced directly to main Shadow Chat */}
-
-            {/* RETURN TO BRAND HUB WHEN IN SUB-DECKS */}
-            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && activeDeckTab !== 'brand_hub' && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveDeckTab('brand_hub')}
-                  className="min-h-[38px] py-1.5 px-3.5 rounded-full bg-cyan-950/75 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold flex items-center gap-1.5 transition backdrop-blur-xl cursor-pointer font-['Cairo']"
-                >
-                  <Layers className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>العودة إلى غرفة البراند الرئيسية</span>
-                </button>
-              </div>
-            )}
-
-            {persona === 'visitor' && detectedVisitorBrand.businessName && (
-              <div className="w-full max-w-md p-2.5 rounded-2xl bg-[#040b1e]/90 border border-emerald-500/35 flex items-center justify-between gap-3 shadow-lg" dir="rtl">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center text-black font-black text-xs shrink-0">
-                    {detectedVisitorBrand.businessName.slice(0, 2)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-white truncate">
-                      📱 معاينة حية: {detectedVisitorBrand.businessName}
-                    </div>
-                    <div className="text-[10px] text-emerald-300 truncate">
-                      تطبيق PWA متكامل بالهوية والألوان والكتالوج
-                    </div>
-                  </div>
-                </div>
-                <span className="text-[9px] font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-400/30 shrink-0">
-                  LIVE PREVIEW
-                </span>
-              </div>
-            )}
-
-            {/* SWARM & EXECUTIVE SERVICES SUMMARY DRAWER (Unified in BattleStation + Chat) */}
-            <LiveTelemetryNotifier
-              isMasterAdmin={isMasterAdmin}
-              activeBrandId={currentSelectedBrand?.id !== 'clean_master' ? currentSelectedBrand?.id : undefined}
-            />
+          <JarvisHeroConstellationSection
+            isMasterAdmin={isMasterAdmin}
+            adminPreviewVisitor={adminPreviewVisitor}
+            persona={persona}
+            isConstellationFullscreen={isConstellationFullscreen}
+            setIsConstellationFullscreen={setIsConstellationFullscreen}
+            isConstellationCollapsed={isConstellationCollapsed}
+            setIsConstellationCollapsed={setIsConstellationCollapsed}
+            qaHiddenCount={qaHiddenCount}
+            showQaBrands={showQaBrands}
+            setShowQaBrands={setShowQaBrands}
+            showAllEcosystemBrands={showAllEcosystemBrands}
+            setShowAllEcosystemBrands={setShowAllEcosystemBrands}
+            allBrandsList={allBrandsList}
+            setAllBrandsList={setAllBrandsList}
+            mergeBrandsDeduped={mergeBrandsDeduped}
+            selectedBrandId={selectedBrandId}
+            currentSelectedBrand={currentSelectedBrand}
+            isGlobalMasterScope={isGlobalMasterScope}
+            storeUser={storeUser}
+            handleSelectBrand={handleSelectBrand}
+            handleInspectObsidianNode={handleInspectObsidianNode}
+            openRealAgentUnderCore={openRealAgentUnderCore}
+            openRealStudioUnderCore={openRealStudioUnderCore}
+            handleToggleListening={handleToggleListening}
+            isListening={isListening}
+            isPlayingVoice={isPlayingVoice}
+            setIsPlayingVoice={setIsPlayingVoice}
+            isThinking={isThinking}
+            isThinkingRef={isThinkingRef}
+            audioLevel={audioLevel}
+            voicePhase={voicePhase}
+            transcript={transcript}
+            lastJarvisReply={lastJarvisReply}
+            setLastJarvisReply={setLastJarvisReply}
+            speakJarvisReply={speakJarvisReply}
+            pendingGreetingPlay={pendingGreetingPlay}
+            handlePlayPersonaGreeting={handlePlayPersonaGreeting}
+            wakeWordEnabled={wakeWordEnabled}
+            wakeArmed={wakeArmed}
+            liveVoiceMode={liveVoiceMode}
+            isLiveApiConnected={isLiveApiConnected}
+            stopAllJarvisAudio={stopAllJarvisAudio}
+            handleSendLiveCommand={handleSendLiveCommand}
+            handleCancelThinking={handleCancelThinking}
+            jarvisLoopTraces={jarvisLoopTraces}
+            briefingPreview={briefingPreview}
+            setBriefingPreview={setBriefingPreview}
+            pendingBrandCreation={pendingBrandCreation}
+            setPendingBrandCreation={setPendingBrandCreation}
+            textCommandInput={textCommandInput}
+            setTextCommandInput={setTextCommandInput}
+            activeDeckTab={activeDeckTab}
+            setActiveDeckTab={setActiveDeckTab}
+            detectedVisitorBrand={detectedVisitorBrand}
+          />
 
             {/* VISITOR INTELLIGENCE ONBOARDING (When Persona === 'visitor') */}
             {persona === 'visitor' ? (
@@ -4043,488 +2433,58 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </div>
             ) : (
               <>
-                {/* COMPACT CLIENT / TRIAL STATUS STRIP (NO DUPLICATE PORTAL BUTTONS OR FAKE MOCK VALUES) */}
-                {(persona === 'trial' || persona === 'client') && (
-                  <div className="w-full rounded-2xl bg-[#040c22]/90 border border-cyan-500/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-right font-['Cairo']">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                      <span className="text-xs font-black text-white truncate">
-                        {!currentSelectedBrand
-                          ? '🚀 ابدأ تأسيس براندك الأول الآن (تجربة مجانية 7 أيام)'
-                          : persona === 'trial'
-                          ? `🚀 تجربة مجانية 7 أيام لبراند: ${currentSelectedBrand.name}`
-                          : `💎 براند مفعّل: ${currentSelectedBrand.name}`}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onNavigateTo) onNavigateTo('/affiliate');
-                          else window.location.assign('/affiliate');
-                        }}
-                        className="px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[10px] font-black cursor-pointer"
-                      >
-                        💸 برنامج اعمل فلوس
-                      </button>
-                      {persona === 'trial' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const dest = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`;
-                            if (onNavigateTo) onNavigateTo(dest);
-                            else window.location.assign(dest);
-                          }}
-                          className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-black text-[10px] font-black cursor-pointer"
-                        >
-                          ⚡ تفعيل الاشتراك الدائم
-                        </button>
-                      )}
-                      {isMasterAdmin && (
-                        <button
-                          onClick={() => setPersona('tito')}
-                          className="text-[10px] text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 rounded-xl border border-amber-500/30 font-bold cursor-pointer"
-                        >
-                          👑 وضع الماستر تيتو
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <div ref={workspaceDeckRef} className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
+                  <JarvisWorkspaceNavBar
+                    persona={persona}
+                    setPersona={setPersona}
+                    isMasterAdmin={isMasterAdmin}
+                    adminPreviewVisitor={adminPreviewVisitor}
+                    isGlobalMasterScope={isGlobalMasterScope}
+                    currentSelectedBrand={currentSelectedBrand}
+                    onNavigateTo={onNavigateTo}
+                    activeDynamicWidget={activeDynamicWidget}
+                    setActiveDynamicWidget={setActiveDynamicWidget}
+                    handleSelectBrand={handleSelectBrand}
+                    activeDeckTab={activeDeckTab}
+                    setActiveDeckTab={setActiveDeckTab}
+                    studioEmbed={studioEmbed}
+                    setStudioEmbed={setStudioEmbed}
+                    agentEmbed={agentEmbed}
+                    setAgentEmbed={setAgentEmbed}
+                    scrollToWorkspace={scrollToWorkspace}
+                    setIsMatrixWallOpen={setIsMatrixWallOpen}
+                    openRealStudioUnderCore={openRealStudioUnderCore}
+                    openRealAgentUnderCore={openRealAgentUnderCore}
+                    activeBrandLiveBookings={activeBrandLiveBookings}
+                    activeBrandChannelsStatus={activeBrandChannelsStatus}
+                  />
 
-            {activeDynamicWidget && (
-              <JarvisDynamicWidgetHUD
-                widget={activeDynamicWidget}
-                onClose={() => setActiveDynamicWidget(null)}
-                onOpenCalendar={(bId) => { setActiveDynamicWidget(null); handleSelectBrand(bId); setActiveDeckTab('studio_calendar'); }}
-                onOpenBrandChannels={(bId) => { setActiveDynamicWidget(null); if (bId) handleSelectBrand(bId); setActiveDeckTab('brand_hub'); }}
-              />
-            )}
-
-            {/* UNIFIED 5-TAB WORKSPACE BAR (ZERO SHADOW-EYE DUPLICATION) */}
-              <div ref={workspaceDeckRef} className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
-                <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl t2-obsidian-panel">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        setActiveDeckTab('brand_hub');
-                        scrollToWorkspace();
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        activeDeckTab === 'brand_hub' && !studioEmbed?.open && !agentEmbed?.open
-                          ? 'bg-sky-400 text-slate-950 border-sky-300'
-                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                      }`}
-                    >
-                      🏢 غرفة البراند والـ 8 منصات
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        setActiveDeckTab('catalog');
-                        scrollToWorkspace();
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        activeDeckTab === 'catalog' && !studioEmbed?.open && !agentEmbed?.open
-                          ? 'bg-sky-400 text-slate-950 border-sky-300'
-                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                      }`}
-                    >
-                      📦 الكتالوج
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        setActiveDeckTab('mind_map');
-                        scrollToWorkspace();
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        activeDeckTab === 'mind_map' && !studioEmbed?.open && !agentEmbed?.open
-                          ? 'bg-cyan-400 text-slate-950 border-cyan-300'
-                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-cyan-400/40 hover:text-white'
-                      }`}
-                    >
-                      🧠 الخريطة الذهنية
-                    </button>
-                    {isMasterAdmin && !adminPreviewVisitor && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            setActiveDeckTab('trading_desk');
-                            scrollToWorkspace();
-                          }}
-                          className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                            activeDeckTab === 'trading_desk' && !studioEmbed?.open && !agentEmbed?.open
-                              ? 'bg-amber-400 text-slate-950 border-amber-300'
-                              : 'bg-amber-500/10 text-amber-200 border-amber-400/30 hover:border-amber-400 hover:text-white'
-                          }`}
-                        >
-                          📈 غرفة التداول
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsMatrixWallOpen(true)}
-                          className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer bg-indigo-500/15 text-indigo-200 border-indigo-400/35 hover:border-indigo-300 hover:text-white"
-                        >
-                          🖥️ Matrix Wall
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            setActiveDeckTab('studio_calendar');
-                            scrollToWorkspace();
-                          }}
-                          className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                            activeDeckTab === 'studio_calendar' && !studioEmbed?.open && !agentEmbed?.open
-                              ? 'bg-sky-400 text-slate-950 border-sky-300'
-                              : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                          }`}
-                        >
-                          📅 ملخص الخطة
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (studioEmbed?.open) {
-                          setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        } else {
-                          openRealStudioUnderCore(studioEmbed?.view || 'calendar');
-                        }
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        studioEmbed?.open
-                          ? 'bg-purple-500 text-white border-purple-300'
-                          : 't2-obsidian-pill text-purple-200 hover:bg-purple-500/20'
-                      }`}
-                    >
-                      {(isMasterAdmin && !adminPreviewVisitor) ? '🎬 تيتو ستوديو الحقيقي' : '🎬 استوديو المحتوى'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (agentEmbed?.open) {
-                          setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        } else {
-                          openRealAgentUnderCore(agentEmbed?.windowName || 'crm');
-                        }
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        agentEmbed?.open
-                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                          : 't2-obsidian-pill text-emerald-200 hover:bg-emerald-500/20'
-                      }`}
-                    >
-                      🤖 وكيل المبيعات والواتساب
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openRealStudioUnderCore('metaAds')}
-                      className="px-2.5 py-1 rounded-xl text-[10px] font-bold t2-obsidian-pill text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
-                    >
-                      📈 إعلانات ميتا
-                    </button>
-                  </div>
+                  <JarvisEmbeddedLiveDocks
+                    activeDeckTab={activeDeckTab}
+                    setActiveDeckTab={setActiveDeckTab}
+                    isMasterAdmin={isMasterAdmin}
+                    adminPreviewVisitor={adminPreviewVisitor}
+                    allBrandsList={allBrandsList}
+                    setAllBrandsList={setAllBrandsList}
+                    selectedBrandId={selectedBrandId}
+                    storeUser={storeUser}
+                    currentSelectedBrand={currentSelectedBrand}
+                    activeBrandChannelsStatus={activeBrandChannelsStatus}
+                    studioEmbed={studioEmbed}
+                    setStudioEmbed={setStudioEmbed}
+                    studioIframeRef={studioIframeRef}
+                    openRealStudioUnderCore={openRealStudioUnderCore}
+                    agentEmbed={agentEmbed}
+                    setAgentEmbed={setAgentEmbed}
+                    agentIframeRef={agentIframeRef}
+                    openRealAgentUnderCore={openRealAgentUnderCore}
+                    handleSelectBrand={handleSelectBrand}
+                    stopAllJarvisAudio={stopAllJarvisAudio}
+                    handleSendLiveCommand={handleSendLiveCommand}
+                    handleStartTrialClick={handleStartTrialClick}
+                    tradingDeskState={tradingDeskState}
+                  />
                 </div>
-
-                {/* SLIM 1-ROW ACTIVE BRAND SUMMARY STRIP WHEN INSPECTING SPECIFIC BRAND OUTSIDE BRAND HUB */}
-                {!isGlobalMasterScope && currentSelectedBrand && !studioEmbed?.open && !agentEmbed?.open && activeDeckTab !== 'brand_hub' && activeDeckTab !== 'trading_desk' && activeDeckTab !== 'mind_map' && (
-                  <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px]">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="font-black text-white truncate">{currentSelectedBrand.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-bold">
-                        {currentSelectedBrand.businessType || 'نشاط تجاري'}
-                      </span>
-                      <span className="text-slate-300 text-[10px]">
-                        {Array.isArray(currentSelectedBrand.productsCatalog) ? `${currentSelectedBrand.productsCatalog.length} عنصر` : '0 عنصر'} •{' '}
-                        {Number(activeBrandLiveBookings || 0)} حجز/طلب
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${(activeBrandChannelsStatus?.whatsapp?.connected ?? currentSelectedBrand?.whatsappConnected) ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30' : 'bg-amber-500/10 text-amber-300 border border-amber-400/25'}`}>
-                        {(activeBrandChannelsStatus?.whatsapp?.connected ?? currentSelectedBrand?.whatsappConnected) ? 'واتساب متصل' : 'واتساب جاهز للربط'}
-                      </span>
-                    </div>
-                    <a
-                      href={resolveBrandWebUrl(currentSelectedBrand)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold shrink-0"
-                    >
-                      فتح التطبيق ↗
-                    </a>
-                  </div>
-                )}
-
-                {/* IN-FLOW EMBEDDED TITO STUDIO LIVE DOCK (UNDER CORE) */}
-                {studioEmbed && (
-                  <div className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-purple-500/45 shadow-[0_0_35px_rgba(168,85,247,0.22)] overflow-hidden ${studioEmbed.open ? 'flex' : 'hidden'}`} dir="rtl">
-                    <div className="px-3 py-2 bg-purple-950/50 border-b border-purple-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى ({currentSelectedBrand?.name}):</span>
-                        {[
-                          { id: 'calendar', label: 'التقويم والجدولة' },
-                          { id: 'showroom', label: 'صالة الاعتماد' },
-                          { id: 'ideas', label: 'بنك الأفكار' },
-                          { id: 'generator', label: 'صانع المحتوى' },
-                          { id: 'videoHub', label: 'مركز الفيديو' },
-                          { id: 'dramaFilm', label: 'الفيلم الدرامي' },
-                          { id: 'workflowStudio', label: 'الأوتوبايلوت' },
-                          { id: 'marketResearch', label: 'أبحاث السوق' },
-                          { id: 'metaAds', label: 'إعلانات ميتا' },
-                          { id: 'settings', label: 'قنوات النشر' },
-                          { id: 'analytics', label: 'التحليلات' }
-                        ].map((v) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              openRealStudioUnderCore(v.id);
-                              try {
-                                studioIframeRef.current?.contentWindow?.postMessage(
-                                  { type: 'T2_REMOTE_COMMAND', command: 'SET_VIEW', view: v.id, clinicId: studioEmbed.clinicId },
-                                  '*'
-                                );
-                              } catch {}
-                            }}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                              studioEmbed.view === v.id
-                                ? 'bg-purple-500 text-white border-purple-300'
-                                : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
-                            }`}
-                          >
-                            {v.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {studioEmbed.fullUrl && (
-                          <button
-                            type="button"
-                            onClick={() => window.open(studioEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
-                            className="px-2 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/40 text-purple-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>فتح الكامل</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setStudioEmbed(prev => prev ? { ...prev, open: false } : null)}
-                          className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <iframe
-                      ref={studioIframeRef}
-                      src={studioEmbed.embedUrl}
-                      title="T2OS Studio Embed"
-                      className="w-full flex-1 border-0 bg-[#020617]"
-                      allow="clipboard-write; microphone; camera"
-                    />
-                  </div>
-                )}
-
-                {/* IN-FLOW EMBEDDED T2 AGENT LIVE DOCK (UNDER CORE) */}
-                {agentEmbed && (
-                  <div className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-emerald-500/45 shadow-[0_0_35px_rgba(16,185,129,0.22)] overflow-hidden ${agentEmbed.open ? 'flex' : 'hidden'}`} dir="rtl">
-                    <div className="px-3 py-2 bg-emerald-950/50 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-emerald-200">🤖 تيتو أجنت ({currentSelectedBrand?.name}):</span>
-                        {[
-                          { id: 'crm', label: 'المحادثات CRM' },
-                          { id: 'qr', label: 'واتساب QR' },
-                          { id: 'calendar', label: 'الحجوزات' },
-                          { id: 'catalog', label: 'الكتالوج والأسعار' },
-                          { id: 'broadcast-whatsapp', label: 'حملات واتساب' },
-                          { id: 'omnichannel', label: 'المنصات' },
-                          { id: 'playground', label: 'تدريب البوت' },
-                          ...(isMasterAdmin ? [{ id: 'brands', label: 'البراندات' }] : [])
-                        ].map((w) => (
-                          <button
-                            key={w.id}
-                            type="button"
-                            onClick={() => {
-                              openRealAgentUnderCore(w.id);
-                              try {
-                                agentIframeRef.current?.contentWindow?.postMessage(
-                                  { type: 'T2_NAVIGATE', payload: { window: w.id, brandId: agentEmbed.brandId } },
-                                  '*'
-                                );
-                              } catch {}
-                            }}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                              agentEmbed.windowName === w.id
-                                ? 'bg-emerald-500 text-black border-emerald-300'
-                                : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
-                            }`}
-                          >
-                            {w.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {agentEmbed.fullUrl && (
-                          <button
-                            type="button"
-                            onClick={() => window.open(agentEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
-                            className="px-2 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>فتح الكامل</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setAgentEmbed(prev => prev ? { ...prev, open: false } : null)}
-                          className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    {agentEmbed.embedUrl ? (
-                      <iframe
-                        key={agentEmbed.embedUrl}
-                        ref={agentIframeRef}
-                        src={agentEmbed.embedUrl}
-                        title="T2 Sales Embed"
-                        className="w-full flex-1 border-0 bg-[#020617]"
-                        allow="clipboard-write; microphone; camera"
-                      />
-                    ) : (
-                      <div className="w-full flex-1 bg-[#020617] flex items-center justify-center text-emerald-300 text-xs font-bold gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-                        <span>جاري تفعيل الدخول الموحد لإدارة المبيعات T2 Sales...</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* FLEXIBLE LIVING MIND-MAP WORKSPACE (ROLE-SCOPED) */}
-                {activeDeckTab === 'mind_map' && !studioEmbed?.open && !agentEmbed?.open && (
-                  <div className="relative z-20 w-full mt-1">
-                    <React.Suspense
-                      fallback={
-                        <div className="p-8 rounded-3xl bg-[#030916] border border-cyan-500/30 text-center text-cyan-200 text-xs font-bold">
-                          جاري تحميل الخريطة الذهنية التفاعلية...
-                        </div>
-                      }
-                    >
-                      <JarvisMindMapWorkspace
-                        brands={
-                          isMasterAdmin && !adminPreviewVisitor
-                            ? allBrandsList
-                            : (() => {
-                                const targetNorm = String(selectedBrandId || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                                const userEmail = String(storeUser?.email || '').trim().toLowerCase();
-                                const scoped = allBrandsList.filter((b: any) => {
-                                  const idNorm = String(b?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                                  const slugNorm = String(b?.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-                                  const ownerMail = String(b?.ownerEmail || b?.email || '').trim().toLowerCase();
-                                  return (
-                                    (targetNorm && (idNorm === targetNorm || slugNorm === targetNorm)) ||
-                                    (userEmail && ownerMail && ownerMail === userEmail)
-                                  );
-                                });
-                                return scoped.length > 0 ? scoped : currentSelectedBrand ? [currentSelectedBrand] : [];
-                              })()
-                        }
-                        selectedBrand={currentSelectedBrand}
-                        isMasterAdmin={isMasterAdmin}
-                        adminPreviewVisitor={adminPreviewVisitor}
-                        channelsStatus={activeBrandChannelsStatus}
-                        onSelectBrand={(id) => handleSelectBrand(id)}
-                        onOpenBrandHub={(id) => {
-                          if (id) handleSelectBrand(id);
-                          setActiveDeckTab('brand_hub');
-                        }}
-                        onOpenCatalog={(id) => {
-                          if (id) handleSelectBrand(id);
-                          setActiveDeckTab('catalog');
-                        }}
-                        onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
-                        onOpenAgent={(w) => openRealAgentUnderCore(w || 'crm')}
-                        onSendCommand={(cmd) => {
-                          stopAllJarvisAudio();
-                          handleSendLiveCommand(cmd);
-                        }}
-                        onStartTrial={handleStartTrialClick}
-                      />
-                    </React.Suspense>
-                  </div>
-                )}
-
-                {/* MASTER TITO EXCLUSIVE LIVE TRADING DESK */}
-                {activeDeckTab === 'trading_desk' && isMasterAdmin && !adminPreviewVisitor && !studioEmbed?.open && !agentEmbed?.open && (
-                  <div className="relative z-20 w-full mt-1">
-                    <React.Suspense
-                      fallback={
-                        <div className="p-8 rounded-3xl bg-[#030814] border border-amber-500/30 text-center text-amber-200 text-xs font-bold">
-                          جاري تشغيل غرفة التداول والشارت الحي...
-                        </div>
-                      }
-                    >
-                      <JarvisTradingDesk
-                        initialSymbol={tradingDeskState.symbol}
-                        initialInterval={tradingDeskState.interval}
-                        initialAnalysis={tradingDeskState.analysis}
-                        onSendCommand={(cmd) => {
-                          stopAllJarvisAudio();
-                          handleSendLiveCommand(cmd);
-                        }}
-                      />
-                    </React.Suspense>
-                  </div>
-                )}
-
-                {/* INLINE UNDER-CORE CATALOG TAB */}
-                {activeDeckTab === 'catalog' && !studioEmbed?.open && !agentEmbed?.open && (
-                  <div className="relative z-20 w-full mt-1">
-                    {currentSelectedBrand ? (
-                    <JarvisUnifiedCatalogModal
-                      isOpen={true}
-                      inlineMode={true}
-                      onClose={() => setActiveDeckTab('brand_hub')}
-                      brand={currentSelectedBrand}
-                      onProductSynced={(newCatalog) => {
-                        if (!currentSelectedBrand?.id) return;
-                        setAllBrandsList(prev => prev.map(b => b.id === currentSelectedBrand.id ? { ...b, productsCatalog: newCatalog } : b));
-                      }}
-                    />
-                    ) : (
-                      <div className="p-8 rounded-3xl bg-[#04091a]/95 border border-cyan-500/35 text-center space-y-4 font-['Cairo']">
-                        <div className="text-lg font-black text-white">أسّس براندك لإدارة الكتالوج والمنتجات</div>
-                        <p className="text-xs text-white/65 max-w-md mx-auto">
-                          بعد تأسيس براندك بحساب Google ستتمكن من إضافة وتعديل المنتجات والأسعار هنا ومزامنتها فوراً مع المتجر ووكيل الواتساب.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleStartTrialClick}
-                          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs shadow-lg cursor-pointer"
-                        >
-                          ✨ تأسيس براند جديد الآن (مجاناً 7 أيام)
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
 
             {/* TAB 0B: UNIFIED 4-PILLAR BRAND COMMAND HUB OR SOVEREIGN GLOBAL SCOPE */}
             {activeDeckTab === 'brand_hub' && (
@@ -4800,73 +2760,35 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </>
             )}
 
-
-
-          </div>
-
-          
-
         </div>
 
       </div>
 
-      {/* AUTONOMOUS EXECUTIVE LIVE BROWSER ACTUATOR (Lazy Modal) */}
-      {isExecutiveOpen && (
-        <JarvisExecutiveBrowserModal
-          isOpen={isExecutiveOpen}
-          onClose={() => setIsExecutiveOpen(false)}
-          executiveRunning={executiveRunning}
-          executiveUrl={executiveUrl}
-          executiveScreenshot={executiveScreenshot}
-          executiveLogs={executiveLogs}
-          isClickingCursor={isClickingCursor}
-          cursorPos={cursorPos}
-          handleRunExecutiveBrowser={handleRunExecutiveBrowser}
-        />
-      )}
-
-      {/* Unified Sovereign Product & Services Ingestion Modal */}
-      <JarvisUnifiedCatalogModal
-        isOpen={isCatalogModalOpen}
-        onClose={() => setIsCatalogModalOpen(false)}
-        brand={currentSelectedBrand}
-        onProductSynced={(newCatalog) => {
-          if (!currentSelectedBrand?.id) return;
-          setAllBrandsList(prev => prev.map(b => b.id === currentSelectedBrand.id ? { ...b, productsCatalog: newCatalog } : b));
-        }}
-      />
-
-      {/* Client Onboarding Modal for New Brand Registration (Unified Wizard) */}
-      <ClientOnboardingModal
-        isOpen={isOnboardingOpen}
-        onClose={() => setIsOnboardingOpen(false)}
-        initialBusinessName={adkPresetName}
-        isMasterAdmin={isMasterAdmin && !adminPreviewVisitor}
-        onBrandProvisioned={bindProvisionedBrandState}
-        onSuccess={(createdTenant) => {
-          setIsOnboardingOpen(false);
-          setAdkPresetName('');
-          bindProvisionedBrandState(createdTenant);
-          scrollToWorkspace();
-        }}
-      />
-
-      {/* ADK Venture Architect (0 -> 1 Business Invention & Feasibility Study) */}
-      <React.Suspense fallback={null}>
-        <AdkVentureArchitectModal
-          isOpen={isAdkVentureOpen}
-          onClose={() => setIsAdkVentureOpen(false)}
-          onLaunchBusiness={(venture) => {
-            setAdkPresetName(venture?.recommendedBrandName || '');
-            setIsAdkVentureOpen(false);
-            setIsOnboardingOpen(true);
-            playShadowVoice(`رائع! تم اعتماد دراسة مشروع ${venture?.recommendedBrandName || 'البراند الجديد'} — أكمل خطوات التأسيس لإطلاق التطبيق فوراً.`, 'male');
-          }}
-        />
-      </React.Suspense>
-
-            {/* AUXILIARY CONNECTION MODALS (Modular Component) */}
-      <JarvisConnectionModals
+      <JarvisModalsOverlayStack
+        isExecutiveOpen={isExecutiveOpen}
+        setIsExecutiveOpen={setIsExecutiveOpen}
+        executiveRunning={executiveRunning}
+        executiveUrl={executiveUrl}
+        executiveScreenshot={executiveScreenshot}
+        executiveLogs={executiveLogs}
+        isClickingCursor={isClickingCursor}
+        cursorPos={cursorPos}
+        handleRunExecutiveBrowser={handleRunExecutiveBrowser}
+        isCatalogModalOpen={isCatalogModalOpen}
+        setIsCatalogModalOpen={setIsCatalogModalOpen}
+        currentSelectedBrand={currentSelectedBrand}
+        allBrandsList={allBrandsList}
+        setAllBrandsList={setAllBrandsList}
+        isOnboardingOpen={isOnboardingOpen}
+        setIsOnboardingOpen={setIsOnboardingOpen}
+        adkPresetName={adkPresetName}
+        setAdkPresetName={setAdkPresetName}
+        isMasterAdmin={isMasterAdmin}
+        adminPreviewVisitor={adminPreviewVisitor}
+        bindProvisionedBrandState={bindProvisionedBrandState}
+        scrollToWorkspace={scrollToWorkspace}
+        isAdkVentureOpen={isAdkVentureOpen}
+        setIsAdkVentureOpen={setIsAdkVentureOpen}
         isCrmModalOpen={isCrmModalOpen}
         setIsCrmModalOpen={setIsCrmModalOpen}
         isMetaReadinessOpen={isMetaReadinessOpen}
@@ -4878,7 +2800,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         isBrandingModalOpen={isBrandingModalOpen}
         setIsBrandingModalOpen={setIsBrandingModalOpen}
         waPairingInfo={waPairingInfo}
-        currentSelectedBrand={currentSelectedBrand}
         realStats={realStats}
         waPhoneInput={waPhoneInput}
         setWaPhoneInput={setWaPhoneInput}
@@ -4896,60 +2817,32 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         handleGenerateBrandingKit={handleGenerateBrandingKit}
         isGeneratingBranding={isGeneratingBranding}
         generatedBrandingKit={generatedBrandingKit}
+        isBrandSuperWindowOpen={isBrandSuperWindowOpen}
+        setIsBrandSuperWindowOpen={setIsBrandSuperWindowOpen}
+        handleSelectBrand={handleSelectBrand}
+        handleInspectObsidianNode={handleInspectObsidianNode}
+        newServiceTitle={newServiceTitle}
+        setNewServiceTitle={setNewServiceTitle}
+        newServicePrice={newServicePrice}
+        setNewServicePrice={setNewServicePrice}
+        handleAddCatalogService={handleAddCatalogService}
+        isSavingCatalog={isSavingCatalog}
+        handlePublishPost={handlePublishPost}
+        isPublishingPost={isPublishingPost}
+        handleOpenMetaConnectModal={handleOpenMetaConnectModal}
+        botPromptInput={botPromptInput}
+        setBotPromptInput={setBotPromptInput}
+        handleUpdateBotPrompt={handleUpdateBotPrompt}
+        obsidianNodeMarkdown={obsidianNodeMarkdown}
+        setObsidianNodeMarkdown={setObsidianNodeMarkdown}
+        isEditingObsidianMd={isEditingObsidianMd}
+        setIsEditingObsidianMd={setIsEditingObsidianMd}
+        handleSaveObsidianMarkdown={handleSaveObsidianMarkdown}
+        isSavingObsidianMd={isSavingObsidianMd}
+        isMatrixWallOpen={isMatrixWallOpen}
+        setIsMatrixWallOpen={setIsMatrixWallOpen}
+        isLiveApiConnected={isLiveApiConnected}
       />
-
-      {/* MULTI-WINDOW BRAND SUPER-WINDOW (Lazy Modal) */}
-      {isBrandSuperWindowOpen && currentSelectedBrand && (
-        <JarvisBrandSuperWindowModal
-          isOpen={isBrandSuperWindowOpen}
-          onClose={() => setIsBrandSuperWindowOpen(false)}
-          currentSelectedBrand={currentSelectedBrand}
-          allBrandsList={allBrandsList}
-          handleSelectBrand={handleSelectBrand}
-          handleInspectObsidianNode={handleInspectObsidianNode}
-          newServiceTitle={newServiceTitle}
-          setNewServiceTitle={setNewServiceTitle}
-          newServicePrice={newServicePrice}
-          setNewServicePrice={setNewServicePrice}
-          handleAddCatalogService={handleAddCatalogService}
-          isSavingCatalog={isSavingCatalog}
-          handlePublishPost={handlePublishPost}
-          isPublishingPost={isPublishingPost}
-          handleOpenWhatsAppConnectModal={handleOpenWhatsAppConnectModal}
-          handleOpenMetaConnectModal={handleOpenMetaConnectModal}
-          botPromptInput={botPromptInput}
-          setBotPromptInput={setBotPromptInput}
-          handleUpdateBotPrompt={handleUpdateBotPrompt}
-          obsidianNodeMarkdown={obsidianNodeMarkdown}
-          setObsidianNodeMarkdown={setObsidianNodeMarkdown}
-          isEditingObsidianMd={isEditingObsidianMd}
-          setIsEditingObsidianMd={setIsEditingObsidianMd}
-          handleSaveObsidianMarkdown={handleSaveObsidianMarkdown}
-          isSavingObsidianMd={isSavingObsidianMd}
-        />
-      )}
-
-      {/* VOICE-CONTROLLED FULLSCREEN MATRIX WALL (ZERO TABS) */}
-      {isMatrixWallOpen && isMasterAdmin && !adminPreviewVisitor && (
-        <div className="fixed inset-0 z-[9995] bg-[#010409] flex flex-col" dir="rtl">
-          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-950/90 border border-cyan-400/45 shadow-[0_0_25px_rgba(34,211,238,0.28)] backdrop-blur-md">
-            <span className={`w-2 h-2 rounded-full ${isLiveApiConnected ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400 animate-pulse'}`} />
-            <span className="text-[11px] font-black text-cyan-100">
-              {isLiveApiConnected ? 'الصوت الحي متصل — قل «اقفل ماتركس وول» للعودة' : 'Matrix Wall بملء الشاشة'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsMatrixWallOpen(false)}
-              className="px-2.5 py-0.5 rounded-full bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/50 text-rose-100 text-[10.5px] font-black cursor-pointer"
-            >
-              ✕ العودة إلى جارفس
-            </button>
-          </div>
-          <div className="w-full h-full flex-1 overflow-hidden">
-            <CommandWallMatrix />
-          </div>
-        </div>
-      )}
 
       </React.Suspense>
     </div>

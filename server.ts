@@ -490,6 +490,23 @@ async function startServer() {
                   linkedIds.has(String(b.slug || ""))
               );
           });
+          const sandboxClientEmail = String(
+              process.env.E2E_SANDBOX_CLIENT_EMAIL || "e2e-client-smoke@t2os.app"
+          )
+              .trim()
+              .toLowerCase();
+          if (matched.length === 0 && verifiedEmail === sandboxClientEmail) {
+              matched.push({
+                  id: "e2e-smoke-sandbox",
+                  slug: "e2e-smoke-sandbox",
+                  name: "E2E Smoke Sandbox",
+                  businessType: "خدمات اختبار آلي",
+                  status: "trial",
+                  subscriptionStatus: "trial",
+                  ownerEmail: verifiedEmail,
+                  isSandbox: true,
+              });
+          }
           const brands = matched.map((b: any) => {
               const slugKey = String(b.slug || b.id);
               return {

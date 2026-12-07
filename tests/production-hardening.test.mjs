@@ -31,9 +31,31 @@ const readModularJarvisModalSource = () =>
     path.join("components", "jarvis", "JarvisOperationsDecks.tsx"),
     path.join("components", "jarvis", "JarvisExecutiveBrowserModal.tsx"),
     path.join("components", "jarvis", "JarvisBrandSuperWindowModal.tsx"),
+    path.join("components", "jarvis", "JarvisTopStatusBar.tsx"),
+    path.join("components", "jarvis", "JarvisHeroConstellationSection.tsx"),
+    path.join("components", "jarvis", "JarvisWorkspaceNavBar.tsx"),
+    path.join("components", "jarvis", "JarvisEmbeddedLiveDocks.tsx"),
+    path.join("components", "jarvis", "JarvisModalsOverlayStack.tsx"),
     path.join("hooks", "useJarvisBrandScope.ts"),
     path.join("hooks", "useJarvisVoiceSession.ts"),
+    path.join("hooks", "useJarvisVoiceBridge.ts"),
     path.join("hooks", "useJarvisActions.ts"),
+  ]
+    .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
+    .join("\n");
+
+const readModularJarvisBrainSource = () =>
+  [
+    path.join("services", "jarvisBrainEngine.ts"),
+    path.join("services", "jarvisTools", "types.ts"),
+    path.join("services", "jarvisTools", "toolDeclarations.ts"),
+    path.join("services", "jarvisTools", "metaAnalyticsFormatter.ts"),
+    path.join("services", "jarvisTools", "tradingAndWallTools.ts"),
+    path.join("services", "jarvisTools", "navigationTools.ts"),
+    path.join("services", "jarvisTools", "storeErpTool.ts"),
+    path.join("services", "jarvisTools", "studioTools.ts"),
+    path.join("services", "jarvisTools", "onboardingAndDeployTools.ts"),
+    path.join("services", "jarvisTools", "agentAndOpsTools.ts"),
   ]
     .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
     .join("\n");
@@ -934,16 +956,16 @@ test("23) No hardcoded fake metrics in brandVault/Jarvis UI & jarvisBrainEngine 
     path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"),
     "utf8"
   );
-  const jarvisModalSrc = fs.readFileSync(
-    path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"),
-    "utf8"
-  );
+  const jarvisModalSrc = readModularJarvisModalSource();
   assert.equal(/\.postsCount\s*\|\|\s*7/.test(constellationSrc), false, "ObsidianHolographicConstellation must not fallback postsCount to 7");
   assert.equal(/\.weekContentPlan\s*\|\|\s*\[\]\)\.length\s*\|\|\s*7/.test(jarvisModalSrc), false, "JarvisBattleStationModal must not fallback weekContentPlan length to 7");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(brainSrc.includes('name: "deploy_brand_web_app"'), "jarvisBrainEngine must declare deploy_brand_web_app tool");
-  assert.ok(brainSrc.includes('case "deploy_brand_web_app"'), "jarvisBrainEngine must handle deploy_brand_web_app");
+  assert.ok(
+    brainSrc.includes('case "deploy_brand_web_app"') || brainSrc.includes('callName === "deploy_brand_web_app"'),
+    "jarvisBrainEngine must handle deploy_brand_web_app"
+  );
   assert.ok(brainSrc.includes("provisionDedicatedRepoAndVercel"), "jarvisBrainEngine must invoke provisionDedicatedRepoAndVercel");
 });
 
@@ -980,7 +1002,7 @@ test("25) Ecosystem watchdog handles Agent disconnect webhooks & Daily Brief; Fa
   assert.ok(depSrc.includes("/sync-catalog"), "dedicatedDeployService must sync catalog to T2 Agent");
   assert.ok(depSrc.includes("welcomeKit"), "dedicatedDeployService must return Welcome Kit links");
 
-  const jarvisSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const jarvisSrc = readModularJarvisModalSource();
   assert.equal(jarvisSrc.includes("358 real chats"), false, "Jarvis must not show hardcoded 358 real chats");
   assert.equal(jarvisSrc.includes("25 Unified Brands"), false, "Jarvis must not show hardcoded 25 Unified Brands");
   assert.ok(jarvisSrc.includes("ObsidianHolographicConstellation") && jarvisSrc.includes("centerCore="), "Jarvis must render Single Obsidian Hero Core with centerCore");
@@ -1371,7 +1393,7 @@ test("34) Legacy admin_managed brands are tagged separately from public_signup &
     assert.ok(serverSrc.includes(`'${requiredAction}'`), `Expected ${requiredAction} in ADMIN_ONLY_JARVIS_ACTIONS`);
   }
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(!modalSrc.includes("jarvisWorkspaceMode"), "Dual Jarvis core mode toggle should be removed in favor of single Obsidian Hero Core");
 });
 
@@ -1391,7 +1413,7 @@ test("35) Deprecated 2500 EGP tier removed, minimum 5000 EGP enforced, Keep-Aliv
   const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
   assert.ok(vaultSrc.includes("consumeBrandMonthlyQuota"), "TRIGGER_STUDIO_GENERATION must enforce monthly quota");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(modalSrc.includes("studioEmbed.open ? 'flex' : 'hidden'"), "Studio embed iframe must stay Keep-Alive");
   assert.ok(modalSrc.includes("agentEmbed.open ? 'flex' : 'hidden'"), "Agent embed iframe must stay Keep-Alive");
 });
@@ -1462,7 +1484,7 @@ test("38) Voice/Mic anti-echo & single-prosody TTS, restored QA/Catalog/Ads HUD,
   assert.ok(speechSrc.includes(".length > 360"), "speechService must keep short replies up to 360 chars in a single TTS call and stream longer replies cleanly");
   assert.equal(speechSrc.includes("[.!؟،؛\\n]"), false, "playShadowVoiceStreaming must NOT split on Arabic commas (causes choppy multi-voice audio)");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(modalSrc.includes("dedupeAndroidSpeechResults"), "JarvisBattleStationModal must dedupe Android Chrome speech transcripts");
   assert.ok(modalSrc.includes("isLikelySpeakerEcho"), "JarvisBattleStationModal must filter speaker echo");
   assert.ok(modalSrc.includes("isShadowVoicePlaying()"), "JarvisBattleStationModal must poll real audio playback state before restarting mic");
@@ -1481,7 +1503,7 @@ test("39) Live-QA UX fixes: single Obsidian selection dock, persistent Jarvis re
   assert.ok(obsidianSrc.includes("isCompactCanvas"), "ObsidianHolographicConstellation must clamp mobile node labels cleanly");
   assert.equal(obsidianSrc.includes("setHoveredNode({\n            brand: item.brand"), false, "Clicking an Obsidian node must NOT spawn a second duplicate popover");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(modalSrc.includes("lastJarvisReply"), "JarvisBattleStationModal must persist lastJarvisReply visibly");
   assert.ok(modalSrc.includes("buildConciseSpokenSummary"), "JarvisBattleStationModal must use concise voice summary for faster TTS");
   assert.ok(modalSrc.includes("flex-nowrap sm:flex-wrap") && modalSrc.includes("overflow-x-auto"), "Mobile BattleStation header must stay 1 horizontal row");
@@ -1511,7 +1533,7 @@ test("40) New-client Mystery Shopper 6 fixes: domain image isolation, auto-fill 
   assert.ok(clonerSrc.includes("isEcommerceProductDomain"), "appClonerCrawlerService must separate products_erp from services_booking copy");
   assert.ok(bridgeSrc.includes("isProductsStore"), "titoStudioFirestoreBridge must separate products_erp captions from booking deposit copy");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(modalSrc.includes("setDetectedVisitorBrand"), "VISITOR_DIAGNOSTIC_UPDATE must populate detectedVisitorBrand");
   assert.ok(modalSrc.includes("isMasterAdmin && !adminPreviewVisitor ?"), "Admin action strip must stay hidden during adminPreviewVisitor mode");
   assert.ok(modalSrc.includes("Pinned Header Controls"), "BattleStation close X control must stay pinned outside horizontal overflow strip");
@@ -1520,7 +1542,7 @@ test("40) New-client Mystery Shopper 6 fixes: domain image isolation, auto-fill 
   assert.ok(wizSrc.includes("initialPhone = ''"), "VisitorIntelligenceOnboarding must accept & prefill initialPhone");
   assert.equal(wizSrc.includes("وضع الماستر تيتو"), false, "VisitorIntelligenceOnboarding must not leak Master Tito button inside visitor wizard");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(brainSrc.includes("الإجمالي ${p.priceEgp"), "Dynamic plans prompt must state exact total monthly EGP price");
   assert.ok(brainSrc.includes("استوديو المحتوى") && brainSrc.includes("وكيل الواتساب الذكي"), "Non-admin output sanitizer must rewrite internal platform names");
 
@@ -1577,7 +1599,7 @@ test("42) Final touches: Jarvis Home route on /, 4-persona greetings, Tito Digit
   const routesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
   assert.ok(routesSrc.includes("isHomePage={true}") && routesSrc.includes('path="/"'), "AppRoutes must mount JarvisBattleStationModal directly on /");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("autoGreetedKeyRef") &&
       modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
@@ -1586,7 +1608,7 @@ test("42) Final touches: Jarvis Home route on /, 4-persona greetings, Tito Digit
     "JarvisBattleStationModal must deliver T2OS system intro for visitors and concise greeting for registered/trial brands"
   );
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(brainSrc.includes('else if (persona === "trial")') && brainSrc.includes('else if (persona === "client")'), "jarvisBrainEngine must split trial and client system prompts cleanly");
 
   const studioSrv = fs.readFileSync(path.join("D:\\t2-studio", "server.ts"), "utf8");
@@ -1604,7 +1626,7 @@ test("43) 360° Fullscreen Obsidian, touch rotation, SpaceCanvas backdrop, wake-
   );
   assert.ok(obsidianSrc.includes("toggleFullscreen") && obsidianSrc.includes("compact ? 'min-h-0'"), "ObsidianHolographicConstellation must support fullscreen & compact zero-overlap mode");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(modalSrc.includes("extractWakeWordCommand") && modalSrc.includes("wakeWordEnabled"), "JarvisBattleStationModal must support wake-word gating");
   assert.ok(modalSrc.includes("t2_jarvis_ui_state_v1") && modalSrc.includes("t2JarvisGuard"), "JarvisBattleStationModal must persist PWA UI state and guard back-button navigation");
   assert.ok(modalSrc.includes("trimmedCmd.length <= 28"), "Bare publish shortcut must not intercept creative topic post requests");
@@ -1652,7 +1674,7 @@ test("44) Frictionless 7-day trial (no Google gate), smart brand naming + dropsh
   assert.equal(routesSrc.includes("shadowDB.loginWithGoogle()"), false, "Pricing onTrialStart must not force Google OAuth");
   assert.ok(routesSrc.includes("/?persona=visitor&startTrial=1"), "onTrialStart must route straight to Jarvis trial");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes("isRawPromptSentenceNotBrandName") &&
       brainSrc.includes("enableDropshipping: isDropshippingReq") &&
@@ -1683,7 +1705,7 @@ test("45) 17-Point Audit Remediation: Brand SSoT, Switcher & Confirmation, Booki
     "brandHubRoutes must provide canonical identity, unified live stats, media assets, and sync updates back to Vault"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes('aria-label="اختيار البراند النشط"') &&
       modalSrc.includes("pendingBrandCreation") &&
@@ -1817,7 +1839,7 @@ test("47) Wave-3 18/18 Audit Closure: strict Brand Hub matching, tool-level bran
   assert.equal(cmdHubSrc.includes("`https://t2-tenant-${slug"), false, "resolveBrandWebUrl must return canonical book.t2os.app/store.t2os.app URLs instead of non-existent t2-tenant URLs");
   assert.ok(cmdHubSrc.includes("testBookingReceipt") && cmdHubSrc.includes("t2_brand_stats_updated"), "Test booking must show receipt card and emit t2_brand_stats_updated");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes("sanitizeArabicOutputText") &&
       brainSrc.includes("buildConfirmBrandCreationOutput") &&
@@ -1838,7 +1860,7 @@ test("47) Wave-3 18/18 Audit Closure: strict Brand Hub matching, tool-level bran
   const widgetSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisDynamicWidgetHUD.tsx"), "utf8");
   assert.ok(widgetSrc.includes("منشورات جاهزة"), "JarvisDynamicWidgetHUD must use proper Arabic plural form for posts");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("mergeBrandsDeduped") &&
       modalSrc.includes("mapBusinessTypeToCategoryOption") &&
@@ -1867,7 +1889,7 @@ test("48) Wave-4 Full P0/P1/P2 Closure: non-blocking Wizard + 7d free trial + em
   assert.ok(portalRoutesSrc.includes("normalizedPlan") && portalRoutesSrc.includes("approved: !isRevision"), "clientPortalRoutes must unify Studio scheduled state and clientApproval");
   assert.ok(portalViewSrc.includes("تم الاعتماد ✓"), "ClientPortalView must reflect synced Studio schedule approvals");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(brainSrc.includes("extractCleanProposedBrandName"), "jarvisBrainEngine must extract concise brand names instead of whole prompt sentences");
   assert.equal(brainSrc.includes('|| "auto-house"'), false, "manage_store_erp must NEVER silently fall back to auto-house");
 
@@ -1942,7 +1964,7 @@ test("49) Wave 1-5 Classifier, Quarantine, Auth & MCP Business-Core Registry", a
 });
 
 test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Delegation & CLI", () => {
-  const jarvisSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const jarvisSrc = readModularJarvisModalSource();
   assert.equal(jarvisSrc.includes("window.prompt"), false, "JarvisBattleStationModal must have zero window.prompt");
   assert.equal(/\balert\(/.test(jarvisSrc), false, "JarvisBattleStationModal must have zero browser alert()");
   assert.equal(jarvisSrc.includes("z-[120]"), false, "JarvisBattleStationModal must not render z-[120] full-screen overlays over Core");
@@ -2077,7 +2099,7 @@ test("54) Strict Half-Duplex Jarvis Voice State Machine, Single Unified Core Con
     "speechService.isShadowVoicePlaying() must return true while Gemini TTS audio is synthesizing over network"
   );
 
-  const jarvisSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const jarvisSrc = readModularJarvisModalSource();
   assert.ok(
     jarvisSrc.includes("voicePhaseRef") &&
       jarvisSrc.includes("micRestartTimerRef") &&
@@ -2134,7 +2156,7 @@ test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), S
     "JarvisBrandCommandHub must expose unified brand-scoped Store Admin, more actions drawer, and 8-platform scheduler"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("openRealStudioUnderCore") &&
       modalSrc.includes("openRealAgentUnderCore") &&
@@ -2185,7 +2207,7 @@ test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persi
     "GET /api/brand-hub/:idOrSlug must return ownerCredentials, ssoStoreAdminUrl, clientPortalUrl, and portalToken"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("channels-status") &&
       modalSrc.includes("تطبيق الظل") &&
@@ -2212,7 +2234,7 @@ test("Test 57: WakeWord chime engine, concise greeting, hidden client sector fil
     "ObsidianHolographicConstellation must support showSectorFilters prop"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("WakeWordEngine") &&
       modalSrc.includes("أهلاً يا تيتو، تحب نعمل إيه؟") &&
@@ -2222,7 +2244,7 @@ test("Test 57: WakeWord chime engine, concise greeting, hidden client sector fil
   assert.equal(modalSrc.includes("22,500 ج.م"), false, "JarvisBattleStationModal must remove mock 22,500 value box");
   assert.equal(modalSrc.includes("ربط واتساب البراند"), false, "JarvisBattleStationModal must remove redundant quick banner WhatsApp button");
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes("افتح المتصفح التنفيذي") && !brainSrc.includes("احجز|افحص|ادخل|"),
     "jarvisBrainEngine must not open executive browser on conversational bot check phrases"
@@ -2278,7 +2300,7 @@ test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-c
     "Orbital Dashboard must preserve ORBIT_RADII rotating satellites and pin Jarvis launcher cleanly inside viewport"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("wakeWordOptIn") &&
       modalSrc.includes("return false;") &&
@@ -2312,7 +2334,7 @@ test("Test 58: Restore original Orbital Planet Dashboard on /planet & /command-c
 });
 
 test("Test 59: Privacy isolation, guest PIN bypass, authentic Coffee/Food/Creator catalogs, 2-pass auto-house resolution, WA QR auto-init & UX polish", async () => {
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("isMasterAdmin && !adminPreviewVisitor && allBrandsList.length > 0") &&
       modalSrc.includes("!headers['Authorization'] && !headers['x-admin-token'] && !portalTok") &&
@@ -2426,7 +2448,7 @@ test("Test 60: Unified Brand Forge Wizard, 6-Engine Classifier & Specialized Liv
 });
 
 test("Test 61: Mobile-First Jarvis Hero Core (zero overlap), portaled z-260 Fullscreen 3D, clean /planet canvas, and Car Rental white-label/Firestore silence", () => {
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("DEDICATED MOBILE-FIRST HERO CORE") &&
       modalSrc.includes("فتح الشبكة الهولوغرامية 360°") &&
@@ -2481,7 +2503,7 @@ test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHin
     "titoStudioApiClient must expose YouTube Multi-Channel CRUD, analytics & multi-channel publish helpers"
   );
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes('"get_youtube_analytics"') &&
       brainSrc.includes("titoStudioApi.getYouTubeAnalytics") &&
@@ -2502,7 +2524,7 @@ test("Test 62: YouTube Multi-Channel Hub proxies, multi-channel UI with loginHin
 });
 
 test("Test 63: Ecosystem hardening — Meta Insights in Jarvis, TTS LRU cache, lazy Constellation, and Car Rental bundle splitting", () => {
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   const routesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
   const clientSrc = fs.readFileSync(path.join(process.cwd(), "services", "titoStudioApiClient.ts"), "utf8");
   assert.ok(
@@ -2516,7 +2538,7 @@ test("Test 63: Ecosystem hardening — Meta Insights in Jarvis, TTS LRU cache, l
   const ttsSrc = fs.readFileSync(path.join(process.cwd(), "routes", "proxyAndSystemRoutes.ts"), "utf8");
   assert.ok(ttsSrc.includes("ttsResponseCache") && ttsSrc.includes("X-TTS-Cache"), "TTS route must cache synthesized audio in an LRU cache");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("React.lazy") && modalSrc.includes("ObsidianHolographicConstellation") && modalSrc.includes("React.Suspense"),
     "JarvisBattleStationModal must lazy-load 3D Constellation to reduce initial mobile JS"
@@ -2582,7 +2604,7 @@ test("Test 65: Smart TTS 20m cooldown & Arabic fallback, enriched Ecosystem Heal
     "JarvisDynamicWidgetHUD must render Disk/RAM/AI quota metrics and per-brand tokens reconnect controls"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   const chatSrc = fs.readFileSync(path.join(process.cwd(), "components", "ChatInterface.tsx"), "utf8");
   assert.ok(
     modalSrc.includes("const JarvisAutonomousAgencyDeck = React.lazy") &&
@@ -2624,7 +2646,7 @@ test("Test 66: BullMQ worker uses geminiKeyPool split keys & loadGeminiKeysFromE
 });
 
 test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, unified workspace tabs, TL /wall, SSE stream, 90s context cache & slim PWA", () => {
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("embedUrl: ''") &&
       !modalSrc.includes("ShadowEyeDock") &&
@@ -2645,7 +2667,7 @@ test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, unified workspace
     "server.ts must expose SSE streaming endpoint and techEmbedUrl"
   );
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(brainSrc.includes("brandLiveContextCache"), "jarvisBrainEngine must cache live brand context with 90s TTL");
 
   const viteSrc = fs.readFileSync(path.join(process.cwd(), "vite.config.ts"), "utf8");
@@ -2695,7 +2717,7 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
     "ObsidianHolographicConstellation must use Arabic pillar labels (مصنع التطبيقات / وكيل المبيعات / استوديو المحتوى) and support logoUrl"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("ADMIN OBSIDIAN LIVING CORE HERO") &&
       modalSrc.includes("/api/cloner/brands?includeAll=1") &&
@@ -2720,7 +2742,7 @@ test("Test 69: P0 Multi-Tenant Security — zero phone-derived/shared passwords,
   const portalUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
   const hubUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
   const onboardUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
   const erpRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "tenantErpRoutes.ts"), "utf8");
   const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
@@ -2746,7 +2768,7 @@ test("Test 70: BrandHub Auth Lock, Zero Clean-Master Cross-Tenant Bleed, Zero UI
     "All BrandHub brand-scoped and fleet routes must enforce fail-closed authentication"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.equal(
     modalSrc.includes("name: 'كلين ماستر لخدمات النظافة والتعقيم'"),
     false,
@@ -2800,7 +2822,7 @@ test("Test 71: Public portal redaction, cleanAmbient auth canvas, zero wherethei
   const matrixSrc = fs.readFileSync(path.join(process.cwd(), "components", "CommandWallMatrix.tsx"), "utf8");
   assert.ok(matrixSrc.includes("useState(false)") && matrixSrc.includes("fixed top-3"), "CommandWallMatrix HUD must start hidden and dock at top without overlapping bottom metrics");
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.equal(modalSrc.includes("customerPhone: '01013373634'"), false, "JarvisBattleStationModal must not hardcode customerPhone 01013373634");
 
   for (const rel of [
@@ -2821,7 +2843,7 @@ test("Test 72: Google-bound trials (zero recovery button), live section triggers
     "server.ts must expose Firebase-authenticated /api/client/my-brands and timeout-guard jarvis-conversation"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.equal(modalSrc.includes("استرجاع براندي"), false, "JarvisBattleStationModal must remove manual brand recovery button");
   assert.equal(modalSrc.includes("isRecoverModalOpen"), false, "JarvisBattleStationModal must remove manual recovery form");
   assert.equal(modalSrc.includes("'براندك'"), false, "JarvisBattleStationModal greeting must never address the user as 'يا براندك'");
@@ -2895,7 +2917,7 @@ test("Test 73: Removal of ShadowEyeDock (عين الظل) + Authenticated Gemini
     "jarvisVoiceSocketService must obtain live-token ticket, prefer AudioWorklet capture, and support sendToolResponse & sendVideoFrame"
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.equal(modalSrc.includes("ShadowEyeDock"), false, "JarvisBattleStationModal must remove ShadowEyeDock");
   assert.equal(modalSrc.includes("عين الظل"), false, "JarvisBattleStationModal must remove عين الظل labels");
   assert.ok(
@@ -2979,7 +3001,7 @@ test("75) Modular Server/Modal Architecture, Lazy Recharts/Firestore Bundles & A
     `server.ts must stay cleanly modularized (< 3800 lines), got ${serverRaw.split(/\r?\n/).length}`
   );
 
-  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  const modalSrc = readModularJarvisModalSource();
   assert.ok(
     modalSrc.includes("const JarvisOperationsDecks = React.lazy") &&
       modalSrc.includes("const JarvisExecutiveBrowserModal = React.lazy") &&
@@ -3052,7 +3074,7 @@ test("76) Phase 1-4 Purification, Flexible Mind-Map, Admin Trading Desk & Multi-
     "routes/tradingRoutes.ts must gate trading analysis endpoints strictly with verifyAdminRequest (403)"
   );
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes("MAX_AGENT_LOOPS") &&
       brainSrc.includes("loopSteps") &&
@@ -3101,10 +3123,7 @@ test("77) Unified Live Jarvis Voice, Sovereign Global Scope, Rich Mind-Map FS, M
     assert.ok(liveWsSrc.includes(fnName), `geminiLiveSocketServer.ts must wire ${fnName}`);
   }
 
-  const brainSrc =
-    fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8") +
-    "\n" +
-    fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "metaAnalyticsFormatter.ts"), "utf8");
+  const brainSrc = readModularJarvisBrainSource();
   assert.ok(
     brainSrc.includes("recentPosts") &&
       brainSrc.includes("recentMedia") &&
@@ -3203,6 +3222,80 @@ test("78) Modular Hooks/Brain Tools, Mind-Map Cloud Notes & Centering/Drawer/Pil
   assert.ok(
     liveSocketSrc.includes("socialChannelsNote") && liveSocketSrc.includes("viewsAvailable"),
     "geminiLiveSocketServer must route live social/YouTube queries strictly to get_brand_social_analytics"
+  );
+});
+
+test("79) Relational PostgreSQL Persistence (Subscriptions & Mind-Map Notes), Deep Modular Decomposition & Authenticated Client Sandbox E2E", () => {
+  const pgSrc = fs.readFileSync(path.join(process.cwd(), "services", "postgresService.ts"), "utf8");
+  for (const sym of [
+    "t2_subscriptions",
+    "t2_mindmap_notes",
+    "export async function pgUpsertSubscription",
+    "export async function pgListSubscriptions",
+    "export async function pgCreateMindMapNote",
+    "export async function pgListMindMapNotes",
+    "export async function pgUpdateMindMapNote",
+    "export async function pgDeleteMindMapNote",
+  ]) {
+    assert.ok(pgSrc.includes(sym), `postgresService.ts must include ${sym}`);
+  }
+
+  const paymobRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "paymobRoutes.ts"), "utf8");
+  assert.ok(
+    paymobRoutesSrc.includes("readPaymobSubscriptionsAsync") &&
+      paymobRoutesSrc.includes("savePaymobSubscriptionRecordAsync") &&
+      paymobRoutesSrc.includes("storage:"),
+    "routes/paymobRoutes.ts must wire async PostgreSQL persistence with storage flag"
+  );
+
+  const mindMapRouteSrc = fs.readFileSync(path.join(process.cwd(), "routes", "mindMapRoutes.ts"), "utf8");
+  assert.ok(
+    mindMapRouteSrc.includes("pgListMindMapNotes") &&
+      mindMapRouteSrc.includes("pgCreateMindMapNote") &&
+      mindMapRouteSrc.includes("pgUpdateMindMapNote") &&
+      mindMapRouteSrc.includes("pgDeleteMindMapNote") &&
+      mindMapRouteSrc.includes("storage:"),
+    "routes/mindMapRoutes.ts must persist notes primarily in PostgreSQL with storage flag"
+  );
+
+  const deepModules = [
+    "components/jarvis/JarvisTopStatusBar.tsx",
+    "components/jarvis/JarvisHeroConstellationSection.tsx",
+    "components/jarvis/JarvisWorkspaceNavBar.tsx",
+    "components/jarvis/JarvisEmbeddedLiveDocks.tsx",
+    "components/jarvis/JarvisModalsOverlayStack.tsx",
+    "hooks/useJarvisVoiceBridge.ts",
+    "services/jarvisTools/types.ts",
+    "services/jarvisTools/toolDeclarations.ts",
+    "services/jarvisTools/storeErpTool.ts",
+    "services/jarvisTools/studioTools.ts",
+    "services/jarvisTools/onboardingAndDeployTools.ts",
+    "services/jarvisTools/agentAndOpsTools.ts",
+  ];
+  for (const rel of deepModules) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), rel)), `${rel} must exist`);
+  }
+
+  const modalLines = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8").split(/\r?\n/).length;
+  const brainLines = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8").split(/\r?\n/).length;
+  assert.ok(modalLines < 3000, `JarvisBattleStationModal.tsx must remain < 3000 lines (got ${modalLines})`);
+  assert.ok(brainLines < 2000, `jarvisBrainEngine.ts must remain < 2000 lines (got ${brainLines})`);
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const portalRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "clientPortalRoutes.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("e2e-smoke-sandbox") && portalRoutesSrc.includes("e2e-smoke-sandbox"),
+    "server.ts and clientPortalRoutes.ts must support isolated e2e-smoke-sandbox client tenant"
+  );
+
+  const e2eSrc = fs.readFileSync(path.join(process.cwd(), "tests", "e2e-production-smoke.mjs"), "utf8");
+  assert.ok(
+    e2eSrc.includes("E2E_TEST_CLIENT_EMAIL") &&
+      e2eSrc.includes("signInWithPassword") &&
+      e2eSrc.includes("e2e-smoke-sandbox") &&
+      e2eSrc.includes('"postgres"') &&
+      e2eSrc.includes("portalAuthValid"),
+    "tests/e2e-production-smoke.mjs must run authenticated Firebase client, PostgreSQL CRUD, and cross-tenant isolation tests"
   );
 });
 

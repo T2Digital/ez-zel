@@ -1,3 +1,4 @@
+import "dotenv/config";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -350,6 +351,132 @@ async function runLayerCAuthAndActivationGates() {
   });
   assert.equal(invalidReceiptRes.status, 400, "Missing receipt proof must fail validation with 400");
   console.log("  ✓ POST /api/payments/manual-receipt rejects missing proof with 400");
+
+  // ── Authenticated Client Sandbox E2E ──
+  const clientEmail = String(process.env.E2E_TEST_CLIENT_EMAIL || "").trim();
+  const clientPass = String(process.env.E2E_TEST_CLIENT_PASSWORD || "").trim();
+  assert.ok(clientEmail && clientPass, "E2E_TEST_CLIENT_EMAIL and E2E_TEST_CLIENT_PASSWORD must be configured in .env for Authenticated Client E2E");
+
+  const fbCfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+  const fbCfg = fs.existsSync(fbCfgPath) ? JSON.parse(fs.readFileSync(fbCfgPath, "utf8")) : {};
+  const fbApiKey = String(process.env.FIREBASE_WEB_API_KEY || fbCfg.apiKey || "").trim();
+  assert.ok(fbApiKey, "Firebase Web API Key must be available for Authenticated Client E2E login");
+
+  const fbLoginRes = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(fbApiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: clientEmail, password: clientPass, returnSecureToken: true }),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  assert.equal(fbLoginRes.status, 200, `Firebase client signInWithPassword must succeed (got ${fbLoginRes.status})`);
+  const fbLoginJson = await fbLoginRes.json();
+  const idToken = String(fbLoginJson?.idToken || "");
+  assert.ok(idToken.length > 20, "Firebase login must return valid idToken");
+  console.log(`  ✓ Firebase client login succeeded for ${clientEmail}`);
+
+  const clientHeaders = {
+    Authorization: `Bearer ${idToken}`,
+    "Content-Type": "application/json",
+    Origin: BASE_URL,
+  };
+
+  // 1) Isolated /api/client/my-brands returns ONLY sandbox tenant
+  const myBrandsRes = await fetch(`${BASE_URL}/api/client/my-brands`, {
+    headers: clientHeaders,
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(myBrandsRes.status, 200, `Authenticated /api/client/my-brands must return 200 (got ${myBrandsRes.status})`);
+  const myBrandsJson = await myBrandsRes.json();
+  assert.equal(myBrandsJson?.ok, true, "/api/client/my-brands ok must be true");
+  assert.equal(myBrandsJson?.brands?.length, 1, `Sandbox client must see exactly 1 isolated brand, saw ${myBrandsJson?.brands?.length}`);
+  assert.equal(myBrandsJson?.brands?.[0]?.slug, "e2e-smoke-sandbox", "Sandbox client must receive e2e-smoke-sandbox tenant");
+  const portalToken = String(myBrandsJson?.brands?.[0]?.portalToken || "");
+  assert.ok(portalToken.length > 10, "Sandbox brand response must include signed portalToken");
+  console.log("  ✓ GET /api/client/my-brands (client token) -> 1 isolated sandbox tenant + signed portalToken");
+
+  // 2) Client token MUST be rejected with 401/403 on admin endpoints
+  const adminProbes = [
+    { name: "GET /api/payments/paymob/subscriptions", url: `${BASE_URL}/api/payments/paymob/subscriptions`, method: "GET" },
+    { name: "POST /api/payments/manual-receipt/FAKE_ORDER/decision", url: `${BASE_URL}/api/payments/manual-receipt/FAKE_ORDER/decision`, method: "POST", body: JSON.stringify({ decision: "approve" }) },
+    { name: "POST /api/trading/analyze", url: `${BASE_URL}/api/trading/analyze`, method: "POST", body: JSON.stringify({ symbol: "BTCUSDT", interval: "1h" }) },
+  ];
+  for (const probe of adminProbes) {
+    const pr = await fetch(probe.url, {
+      method: probe.method,
+      headers: clientHeaders,
+      ...(probe.body ? { body: probe.body } : {}),
+      signal: AbortSignal.timeout(8000),
+    });
+    assert.ok(pr.status === 401 || pr.status === 403, `${probe.name} with client token must reject with 401/403 (got ${pr.status})`);
+    console.log(`  ✓ ${probe.name} rejects non-admin client token (${pr.status})`);
+  }
+
+  // 3) PostgreSQL Cloud Mind-Map CRUD round-trip (POST -> GET -> PATCH -> DELETE)
+  let createdNoteId = "";
+  try {
+    const createNoteRes = await fetch(`${BASE_URL}/api/mindmap/notes`, {
+      method: "POST",
+      headers: clientHeaders,
+      body: JSON.stringify({ brandId: "e2e-smoke-sandbox", text: "E2E PG Smoke Note" }),
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(createNoteRes.status, 201, `POST /api/mindmap/notes must return 201 (got ${createNoteRes.status})`);
+    const createNoteJson = await createNoteRes.json();
+    assert.equal(createNoteJson?.storage, "postgres", `POST /api/mindmap/notes must persist to PostgreSQL (got storage=${createNoteJson?.storage})`);
+    createdNoteId = String(createNoteJson?.note?.id || "");
+    assert.ok(createdNoteId, "POST /api/mindmap/notes must return note.id");
+
+    const listNoteRes = await fetch(`${BASE_URL}/api/mindmap/notes?brandId=e2e-smoke-sandbox`, {
+      headers: clientHeaders,
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(listNoteRes.status, 200, "GET /api/mindmap/notes must return 200");
+    const listNoteJson = await listNoteRes.json();
+    assert.equal(listNoteJson?.storage, "postgres", `GET /api/mindmap/notes must read from PostgreSQL (got storage=${listNoteJson?.storage})`);
+    assert.ok((listNoteJson?.notes || []).some((n) => n.id === createdNoteId), "Created note must appear in GET list");
+
+    const patchNoteRes = await fetch(`${BASE_URL}/api/mindmap/notes/${encodeURIComponent(createdNoteId)}`, {
+      method: "PATCH",
+      headers: clientHeaders,
+      body: JSON.stringify({ done: true }),
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(patchNoteRes.status, 200, "PATCH /api/mindmap/notes/:id must return 200");
+    const patchNoteJson = await patchNoteRes.json();
+    assert.equal(patchNoteJson?.storage, "postgres", "PATCH must execute on PostgreSQL");
+    assert.equal(patchNoteJson?.note?.done, true, "PATCH must toggle note.done to true");
+  } finally {
+    if (createdNoteId) {
+      const delNoteRes = await fetch(`${BASE_URL}/api/mindmap/notes/${encodeURIComponent(createdNoteId)}`, {
+        method: "DELETE",
+        headers: clientHeaders,
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(delNoteRes.status, 200, "DELETE cleanup /api/mindmap/notes/:id must return 200");
+      const delNoteJson = await delNoteRes.json();
+      assert.equal(delNoteJson?.storage, "postgres", "DELETE cleanup must execute on PostgreSQL");
+    }
+  }
+  console.log("  ✓ Cloud Mind-Map CRUD (POST/GET/PATCH/DELETE) verified end-to-end on PostgreSQL");
+
+  // 4) Cross-tenant Portal Token isolation check
+  const ownPortalRes = await fetch(`${BASE_URL}/api/client-portal/e2e-smoke-sandbox?token=${encodeURIComponent(portalToken)}`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(ownPortalRes.status, 200, "Own sandbox portal request must return 200");
+  const ownPortalJson = await ownPortalRes.json();
+  assert.equal(ownPortalJson?.portalAuthValid, true, "Signed sandbox portalToken must grant portalAuthValid=true on e2e-smoke-sandbox");
+
+  const crossPortalRes = await fetch(`${BASE_URL}/api/client-portal/clean_master?token=${encodeURIComponent(portalToken)}`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(crossPortalRes.status, 200, "Cross-tenant portal request must return public metadata 200 without write auth");
+  const crossPortalJson = await crossPortalRes.json();
+  assert.equal(crossPortalJson?.portalAuthValid, false, "Sandbox portalToken MUST fail cross-tenant verification on clean_master (portalAuthValid=false)");
+  console.log("  ✓ Cross-tenant portalToken isolation verified (valid for e2e-smoke-sandbox, rejected for clean_master)");
 }
 
 async function main() {
