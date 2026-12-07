@@ -79,7 +79,8 @@ export default defineConfig(() => {
             manualChunks(id) {
               if (id.includes('node_modules')) {
                 if (id.includes('react/') || id.includes('react-dom') || id.includes('react-router')) return 'vendor-react';
-                if (id.includes('firebase')) return 'vendor-firebase';
+                if (id.includes('firebase/firestore') || id.includes('@firebase/firestore')) return 'vendor-firestore';
+                if (id.includes('firebase') || id.includes('@firebase')) return 'vendor-firebase-auth';
                 if (id.includes('@xenova') || id.includes('onnxruntime-web')) return 'vendor-ai';
                 if (id.includes('@mlc-ai') || id.includes('web-llm')) return 'vendor-web-llm';
                 if (id.includes('@ffmpeg')) return 'vendor-ffmpeg';

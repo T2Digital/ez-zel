@@ -12,6 +12,27 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const importTs = (relPath, query = "") =>
   tsImport(pathToFileURL(path.join(ROOT, relPath)).href + query, import.meta.url);
 
+const readModularServerSource = () =>
+  [
+    "server.ts",
+    path.join("routes", "geminiLiveSocketServer.ts"),
+    path.join("routes", "tenantStorefrontRoutes.ts"),
+    path.join("routes", "geminiMediaAndProxyRoutes.ts"),
+    path.join("routes", "factoryAndVaultRoutes.ts"),
+  ]
+    .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
+    .join("\n");
+
+const readModularJarvisModalSource = () =>
+  [
+    path.join("components", "JarvisBattleStationModal.tsx"),
+    path.join("components", "jarvis", "JarvisOperationsDecks.tsx"),
+    path.join("components", "jarvis", "JarvisExecutiveBrowserModal.tsx"),
+    path.join("components", "jarvis", "JarvisBrandSuperWindowModal.tsx"),
+  ]
+    .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
+    .join("\n");
+
 test("1) securityMiddleware rejects unverified fake Bearer tokens with 401", async () => {
   const { requireSovereignApiAccess } = await importTs(path.join("middleware", "securityMiddleware.ts"));
 
@@ -1730,7 +1751,7 @@ test("46) 10/10 Final Polish: Gemini 2.5 strict human TTS streaming (<=320 chars
     "edgeSpeechSynthesizer must validate RIFF WAV cache, enforce strict Gemini 3.8 Human TTS via Interactions API, and remove shut-down 2.5 preview TTS"
   );
 
-  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const serverSrc = readModularServerSource();
   assert.ok(
     serverSrc.includes("strictNeural: true"),
     "server.ts synthesizeGeminiVoice / synthesizeSovereignSpeech must enforce strictNeural: true"
@@ -1828,7 +1849,7 @@ test("48) Wave-4 Full P0/P1/P2 Closure: non-blocking Wizard + 7d free trial + em
   assert.equal(onboardingSrc.includes(".vercel.app"), false, "Onboarding Wizard subdomain preview must use canonical store.t2os.app/book.t2os.app");
   assert.ok(onboardingSrc.includes("0 ج.م اليوم") && onboardingSrc.includes("AbortController"), "Onboarding Wizard must show explicit 7-day free trial zero-charge notice and AbortController timeout");
 
-  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const serverSrc = readModularServerSource();
   assert.equal(serverSrc.includes('app.post("/api/vault/register-brand", requireAdminMiddleware'), false, "/api/vault/register-brand must allow trial onboarding without admin block");
   assert.ok(serverSrc.includes('app.post("/api/vault/register-brand"') && serverSrc.includes("mapCatalogItemsToErpProducts"), "/api/vault/register-brand must seed ERP products synchronously within timeout budget");
 
@@ -2611,7 +2632,7 @@ test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, unified workspace
   const wallSrc = fs.readFileSync(wallPath, "utf8");
   assert.ok(wallSrc.includes("QUADRANT TL • 01 • T2OS.APP") && wallSrc.includes("SYNC CLOCK LOCK"));
 
-  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const serverSrc = readModularServerSource();
   assert.ok(
     serverSrc.includes("/api/system/jarvis-conversation-stream") &&
       serverSrc.includes("text/event-stream") &&
@@ -2847,7 +2868,7 @@ test("Test 73: Removal of ShadowEyeDock (عين الظل) + Authenticated Gemini
     "ShadowEyeDock.tsx must be removed to eliminate redundant panels and floating controls"
   );
 
-  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const serverSrc = readModularServerSource();
   assert.ok(
     serverSrc.includes('app.post("/api/gemini/live-token"') &&
       serverSrc.includes("verifyLiveSessionTicket") &&
@@ -2920,7 +2941,7 @@ test("74) Enterprise Deduplication, Customer Journey Fixes, Clean Store Catalogs
     "tenantAppRenderer must not leak T2OS SaaS pricing tiers inside customer landing pages"
   );
 
-  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  const serverSrc = readModularServerSource();
   assert.ok(
     serverSrc.includes("mergeCanonicalEcosystemBrands") &&
       serverSrc.includes("contextWindowCompression") &&
@@ -2937,6 +2958,53 @@ test("74) Enterprise Deduplication, Customer Journey Fixes, Clean Store Catalogs
       !socketSrc.includes("rms > 0.08"),
     "jarvisVoiceSocketService must use AudioWorklet ring-buffer playback, session resumption, 22s idle timeout, and server-side VAD"
   );
+});
+
+test("75) Modular Server/Modal Architecture, Lazy Recharts/Firestore Bundles & Automated E2E Smoke Suite", () => {
+  const serverRaw = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverRaw.includes("registerGeminiLiveSocketServer") &&
+      serverRaw.includes("registerTenantStorefrontRoutes") &&
+      serverRaw.includes("registerGeminiMediaAndProxyRoutes") &&
+      serverRaw.includes("registerFactoryAndVaultRoutes"),
+    "server.ts must delegate extracted routes to modular routers"
+  );
+  assert.ok(
+    serverRaw.split(/\r?\n/).length < 3800,
+    `server.ts must stay cleanly modularized (< 3800 lines), got ${serverRaw.split(/\r?\n/).length}`
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalSrc.includes("const JarvisOperationsDecks = React.lazy") &&
+      modalSrc.includes("const JarvisExecutiveBrowserModal = React.lazy") &&
+      modalSrc.includes("const JarvisBrandSuperWindowModal = React.lazy") &&
+      modalSrc.includes("const JarvisBrandCommandHub = React.lazy"),
+    "JarvisBattleStationModal must lazy-load heavy Hub, OperationsDecks, ExecutiveBrowser, and BrandSuperWindow"
+  );
+  // Sanity reference so readModularJarvisModalSource stays covered
+  assert.ok(readModularJarvisModalSource().includes("JarvisExecutiveBrowserModal"), "Modular modal sources must assemble cleanly");
+
+  const cardsSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "ChatCardsRenderer.tsx"), "utf8");
+  assert.equal(/from ['"]recharts['"]/.test(cardsSrc), false, "ChatCardsRenderer must NOT statically import recharts");
+  assert.ok(cardsSrc.includes("LazyChatChartCard"), "ChatCardsRenderer must lazy-load LazyChatChartCard");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "components", "chat", "LazyChatChartCard.tsx")), "LazyChatChartCard.tsx must exist");
+
+  const fbCfgSrc = fs.readFileSync(path.join(process.cwd(), "services", "firebaseConfig.ts"), "utf8");
+  const dbSvcSrc = fs.readFileSync(path.join(process.cwd(), "services", "dbService.ts"), "utf8");
+  assert.equal(/from ["']firebase\/firestore["']/.test(fbCfgSrc), false, "firebaseConfig.ts must NOT statically import firebase/firestore");
+  assert.equal(/from ["']firebase\/firestore["']/.test(dbSvcSrc), false, "dbService.ts must NOT statically import firebase/firestore");
+  assert.ok(fbCfgSrc.includes("export async function getFirestoreRuntime"), "firebaseConfig.ts must export getFirestoreRuntime");
+
+  const viteSrc = fs.readFileSync(path.join(process.cwd(), "vite.config.ts"), "utf8");
+  assert.ok(
+    viteSrc.includes("'vendor-firestore'") && viteSrc.includes("'vendor-firebase-auth'"),
+    "vite.config.ts must split vendor-firestore separately from vendor-firebase-auth"
+  );
+
+  const pkgSrc = fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8");
+  assert.ok(pkgSrc.includes('"test:e2e"'), "package.json must expose test:e2e script");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "tests", "e2e-production-smoke.mjs")), "tests/e2e-production-smoke.mjs must exist");
 });
 
 

@@ -5,7 +5,7 @@ import { NotificationManager } from "./components/NotificationManager";
 import { AudioUnlocker } from "./components/AudioUnlocker";
 import LiveTickers from "./components/LiveTickers";
 import InstallPrompt from "./components/InstallPrompt";
-import { FloatingShadowAvatar } from "./components/FloatingShadowAvatar";
+const FloatingShadowAvatar = React.lazy(() => import("./components/FloatingShadowAvatar").then(m => ({ default: m.FloatingShadowAvatar })));
 import SpaceCanvas from "./components/SpaceCanvas";
 import { ZeroMistakeGuardrailModal } from "./components/ZeroMistakeGuardrailModal";
 import { useAppStore, clearAllClientSessionStorage } from "./services/store";
@@ -114,19 +114,23 @@ const App: React.FC = () => {
       </div>
       
       {/* Floating Maestro Avatar */}
-      <FloatingShadowAvatar 
-        user={user} 
-        onNavigateChat={() => useAppStore.setState({ view: "chat" })} 
-        hide={
-          view === 'chat' ||
-          location.pathname === '/' ||
-          location.pathname === '/jarvis' ||
-          isWallRoute ||
-          location.pathname === '/chat' ||
-          location.pathname.startsWith('/chat/') ||
-          location.pathname.startsWith('/admin')
-        } 
-      />
+      {!(
+        view === 'chat' ||
+        location.pathname === '/' ||
+        location.pathname === '/jarvis' ||
+        isWallRoute ||
+        location.pathname === '/chat' ||
+        location.pathname.startsWith('/chat/') ||
+        location.pathname.startsWith('/admin')
+      ) && (
+        <React.Suspense fallback={null}>
+          <FloatingShadowAvatar
+            user={user}
+            onNavigateChat={() => useAppStore.setState({ view: "chat" })}
+            hide={false}
+          />
+        </React.Suspense>
+      )}
       <ZeroMistakeGuardrailModal />
     </>
   );

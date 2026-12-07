@@ -1,5 +1,4 @@
-import { db, auth } from './firebaseConfig';
-import { doc, setDoc, getDoc, onSnapshot, collection, query, where, getDocs, getDocsFromServer, updateDoc, addDoc, orderBy, deleteDoc, writeBatch, limit } from "firebase/firestore";
+import { auth, getFirestoreRuntime } from './firebaseConfig';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, User } from "firebase/auth";
 import { encryptData, decryptData } from './cryptoService';
 import { isMasterAdminEmail } from './adminIdentity';
@@ -320,15 +319,17 @@ const sanitizeForFirestore = (data: any): any => {
 
 class ShadowDB {
   async deleteFSItem(id: number | string, userId?: string) {
-      if (!db) throw new Error('DB not initialized');
       const dbLocal = await this.init();
       return new Promise<void>((resolve) => {
           const tx = dbLocal.transaction('fs', 'readwrite');
           tx.objectStore('fs').delete(id);
           tx.oncomplete = async () => {
               if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('shadow_fs_update'));
-              if (userId && db) {
-                  deleteDoc(doc(db, `users/${userId}/filesystem`, id.toString())).catch(e => console.error(e));
+              if (userId && auth?.currentUser) {
+                  const fsRt = await getFirestoreRuntime();
+                  if (fsRt) {
+                      fsRt.deleteDoc(fsRt.doc(fsRt.db, `users/${userId}/filesystem`, id.toString())).catch((e: any) => console.error(e));
+                  }
               }
               resolve();
           };
@@ -357,9 +358,9 @@ class ShadowDB {
   }
 
   async deleteTask(id: number) {
-      if (!db) throw new Error('DB not initialized');
+      const dbLocal = await this.init();
       return new Promise<void>((resolve) => {
-          const tx = db.transaction('tasks', 'readwrite');
+          const tx = dbLocal.transaction('tasks', 'readwrite');
           tx.objectStore('tasks').delete(id);
           tx.oncomplete = () => resolve();
       });
@@ -370,6 +371,9 @@ class ShadowDB {
   public unsubscribeListeners: Function[] = [];
   public systemUnsubscribe: Function[] = [];
   public adminUnsubscribe: Function | null = null;
+  private realtimeEpoch = 0;
+  private systemEpoch = 0;
+  private adminEpoch = 0;
   
   private syncQueue: { collectionName: string, data: any, subCollection?: string, userId?: string }[] = [];
   private syncTimer: any = null;
@@ -512,7 +516,10 @@ class ShadowDB {
   }
 
   async syncHistoryFast(email: string) {
-      if (!db || !email || email === 'GUEST') return;
+      if (!auth?.currentUser || !email || email === 'GUEST') return;
+      const fsRt = await getFirestoreRuntime();
+      if (!fsRt) return;
+      const { db, query, collection, orderBy, limit, getDocs, getDocsFromServer } = fsRt;
       const cleanEmail = email.toLowerCase();
       try {
           const q = query(collection(db, `users/${cleanEmail}/history`), orderBy('timestamp', 'desc'), limit(100));
@@ -537,7 +544,7 @@ class ShadowDB {
   private _isDownloadingCloudData = false;
 
   async downloadUserCloudData(email: string, force = false) {
-      if (!db || !email) return;
+      if (!auth?.currentUser || !email) return;
       if (this._isDownloadingCloudData) return;
       
       const cleanEmail = email.toLowerCase();
@@ -563,6 +570,10 @@ class ShadowDB {
               console.log('[Shadow Core] Local data exists (fsCount:', fsCount, ', histCount:', histCount, '), skipping deep cloud download.');
               return;
           }
+
+          const fsRt = await getFirestoreRuntime();
+          if (!fsRt) return;
+          const { db, query, collection, orderBy, limit, getDocs, getDocsFromServer } = fsRt;
 
           console.log('[Shadow Core] Downloading cloud data for', cleanEmail);
           
@@ -616,9 +627,10 @@ class ShadowDB {
 
       // AUTO-HEAL
       if (!profile) {
-          if (db) {
+          const fsRt = await getFirestoreRuntime();
+          if (fsRt) {
               try {
-                  const docSnap = await getDoc(doc(db, "users", cleanEmail));
+                  const docSnap = await fsRt.getDoc(fsRt.doc(fsRt.db, "users", cleanEmail));
                   if (docSnap.exists()) {
                       profile = docSnap.data() as UserProfile;
                       if (!profile.shadowId) profile.shadowId = 'SHADOW-' + Math.floor(100000 + Math.random() * 900000).toString();
@@ -664,7 +676,7 @@ class ShadowDB {
           };
           
           try {
-              if (db) await setDoc(doc(db, "users", cleanEmail), profile, { merge: true });
+              if (fsRt) await fsRt.setDoc(fsRt.doc(fsRt.db, "users", cleanEmail), profile, { merge: true });
               await this.saveProfile(profile);
           } catch(e) {
               await this.saveProfile(profile, true);
@@ -714,10 +726,11 @@ class ShadowDB {
       }
 
       let profile = await this.getProfile(cleanEmail);
+      const fsRt = await getFirestoreRuntime();
 
-      if (!profile && db) {
+      if (!profile && fsRt) {
           try {
-              const docSnap = await getDoc(doc(db, "users", cleanEmail));
+              const docSnap = await fsRt.getDoc(fsRt.doc(fsRt.db, "users", cleanEmail));
               if (docSnap.exists()) {
                   profile = docSnap.data() as UserProfile;
               }
@@ -756,7 +769,7 @@ class ShadowDB {
       }
 
       try {
-          if (db) await setDoc(doc(db, "users", cleanEmail), profile, { merge: true });
+          if (fsRt) await fsRt.setDoc(fsRt.doc(fsRt.db, "users", cleanEmail), profile, { merge: true });
           await this.saveProfile(profile);
       } catch {
           await this.saveProfile(profile, true);
@@ -783,134 +796,166 @@ class ShadowDB {
 
   // --- FIREBASE SYNC (USER SPECIFIC) ---
   unsubscribeRealtime() {
+      this.realtimeEpoch++;
       this.unsubscribeListeners.forEach(unsub => unsub());
       this.unsubscribeListeners = [];
   }
 
   subscribeToRealtime(email: string, onUpdate: (table: string, payload: any) => void) {
-      if (!db || email === 'GUEST' || !auth?.currentUser) return;
+      if (email === 'GUEST' || !auth?.currentUser) return;
       const cleanEmail = email.toLowerCase();
-      try {
-          this.unsubscribeListeners.forEach(unsub => unsub());
-          this.unsubscribeListeners = [];
-          
-          const handleFsError = (err: any) => {
-              if (err?.message?.includes("not found") || err?.code === 'not-found') {
-                  this.unsubscribeRealtime();
-                  this.unsubscribeSystem();
-                  console.info("[Shadow Core] Firestore database '(default)' not found on Firebase. Switched exclusively to local IndexedDB.");
-              } else {
-                  console.warn("[Firebase] Sync error:", err?.message || err);
-              }
-          };
+      this.unsubscribeListeners.forEach(unsub => unsub());
+      this.unsubscribeListeners = [];
+      const myEpoch = ++this.realtimeEpoch;
 
-          const profileUnsub = onSnapshot(doc(db, "users", cleanEmail), (doc) => {
-              if (doc.exists()) {
-                  const data = doc.data();
-                  const profile: UserProfile = { ...data, email: cleanEmail } as any; 
-                  
-                  if (profile.personalKeys) {
-                      profile.personalKeys = {
-                          githubToken: decryptData(profile.personalKeys.githubToken || '', cleanEmail),
-                          vercelToken: decryptData(profile.personalKeys.vercelToken || '', cleanEmail),
-                          binanceApiKey: decryptData(profile.personalKeys.binanceApiKey || '', cleanEmail),
-                          binanceSecretKey: decryptData(profile.personalKeys.binanceSecretKey || '', cleanEmail),
-                          metaAccessToken: decryptData(profile.personalKeys.metaAccessToken || '', cleanEmail),
-                          openaiApiKey: decryptData(profile.personalKeys.openaiApiKey || '', cleanEmail),
-                          anthropicApiKey: decryptData(profile.personalKeys.anthropicApiKey || '', cleanEmail),
-                      };
-                  }
-                  
-                  onUpdate('profiles', profile);
-                  this.saveProfile(profile, true);
-              }
-          }, handleFsError);
-          this.unsubscribeListeners.push(profileUnsub);
+      (async () => {
+          try {
+              const fsRt = await getFirestoreRuntime();
+              if (!fsRt || this.realtimeEpoch !== myEpoch || !auth?.currentUser) return;
+              const { db, doc, onSnapshot, query, collection, where } = fsRt;
 
-          const historyQuery = query(collection(db, `users/${cleanEmail}/history`), where('timestamp', '>', Date.now() - 10000));
-          const historyUnsub = onSnapshot(historyQuery, (snapshot) => {
-              snapshot.docChanges().forEach((change) => {
-                  if (change.type === "added") {
-                      const data = change.doc.data();
-                      this.saveMessage(data as any, true).then((id) => {
-                          data.text = decryptData(data.text, cleanEmail);
-                          onUpdate('history', { ...data, id });
-                      });
+              const handleFsError = (err: any) => {
+                  if (err?.message?.includes("not found") || err?.code === 'not-found') {
+                      this.unsubscribeRealtime();
+                      this.unsubscribeSystem();
+                      console.info("[Shadow Core] Firestore database '(default)' not found on Firebase. Switched exclusively to local IndexedDB.");
+                  } else {
+                      console.warn("[Firebase] Sync error:", err?.message || err);
                   }
-              });
-          }, handleFsError);
-          this.unsubscribeListeners.push(historyUnsub);
-      } catch (e) { console.warn("[Firebase] Realtime sync init failed.", e); }
+              };
+
+              const profileUnsub = onSnapshot(doc(db, "users", cleanEmail), (docSnap: any) => {
+                  if (docSnap.exists()) {
+                      const data = docSnap.data();
+                      const profile: UserProfile = { ...data, email: cleanEmail } as any;
+                      if (profile.personalKeys) {
+                          profile.personalKeys = {
+                              githubToken: decryptData(profile.personalKeys.githubToken || '', cleanEmail),
+                              vercelToken: decryptData(profile.personalKeys.vercelToken || '', cleanEmail),
+                              binanceApiKey: decryptData(profile.personalKeys.binanceApiKey || '', cleanEmail),
+                              binanceSecretKey: decryptData(profile.personalKeys.binanceSecretKey || '', cleanEmail),
+                              metaAccessToken: decryptData(profile.personalKeys.metaAccessToken || '', cleanEmail),
+                              openaiApiKey: decryptData(profile.personalKeys.openaiApiKey || '', cleanEmail),
+                              anthropicApiKey: decryptData(profile.personalKeys.anthropicApiKey || '', cleanEmail),
+                          };
+                      }
+                      onUpdate('profiles', profile);
+                      this.saveProfile(profile, true);
+                  }
+              }, handleFsError);
+              if (this.realtimeEpoch !== myEpoch) { profileUnsub(); return; }
+              this.unsubscribeListeners.push(profileUnsub);
+
+              const historyQuery = query(collection(db, `users/${cleanEmail}/history`), where('timestamp', '>', Date.now() - 10000));
+              const historyUnsub = onSnapshot(historyQuery, (snapshot: any) => {
+                  snapshot.docChanges().forEach((change: any) => {
+                      if (change.type === "added") {
+                          const data = change.doc.data();
+                          this.saveMessage(data as any, true).then((id) => {
+                              data.text = decryptData(data.text, cleanEmail);
+                              onUpdate('history', { ...data, id });
+                          });
+                      }
+                  });
+              }, handleFsError);
+              if (this.realtimeEpoch !== myEpoch) { historyUnsub(); return; }
+              this.unsubscribeListeners.push(historyUnsub);
+          } catch (e) { console.warn("[Firebase] Realtime sync init failed.", e); }
+      })();
   }
 
   // --- GLOBAL SYSTEM SYNC (ALL USERS) ---
   unsubscribeSystem() {
+      this.systemEpoch++;
       this.systemUnsubscribe.forEach(unsub => unsub());
       this.systemUnsubscribe = [];
   }
 
   subscribeToSystem(onPulse: (pulse: any) => void, onRules: (rules: string) => void) {
-      if (!db || !auth?.currentUser) return; // Wait for auth
+      if (!auth?.currentUser) return;
       this.systemUnsubscribe.forEach(unsub => unsub());
       this.systemUnsubscribe = [];
+      const myEpoch = ++this.systemEpoch;
 
-      try {
-          const pulseUnsub = onSnapshot(doc(db, "system", "pulse"), (doc) => {
-              if (doc.exists()) {
-                  const data = doc.data();
-                  this.setConfig('latest_pulse', data); 
-                  onPulse(data);
-              }
-          }, (error) => { console.warn("[Firebase] Pulse sync error:", error); });
-          this.systemUnsubscribe.push(pulseUnsub);
+      (async () => {
+          try {
+              const fsRt = await getFirestoreRuntime();
+              if (!fsRt || this.systemEpoch !== myEpoch || !auth?.currentUser) return;
+              const { db, doc, onSnapshot, collection } = fsRt;
 
-          const rulesUnsub = onSnapshot(doc(db, "system", "rules"), (doc) => {
-              if (doc.exists()) {
-                  const data = doc.data();
-                  if (data.text) {
-                      this.updateGlobalRules(data.text, true); 
-                      onRules(data.text);
+              const pulseUnsub = onSnapshot(doc(db, "system", "pulse"), (docSnap: any) => {
+                  if (docSnap.exists()) {
+                      const data = docSnap.data();
+                      this.setConfig('latest_pulse', data);
+                      onPulse(data);
                   }
-              }
-          }, (error) => { console.warn("[Firebase] Rules sync error:", error); });
-          this.systemUnsubscribe.push(rulesUnsub);
+              }, (error: any) => { console.warn("[Firebase] Pulse sync error:", error); });
+              if (this.systemEpoch !== myEpoch) { pulseUnsub(); return; }
+              this.systemUnsubscribe.push(pulseUnsub);
 
-          const agentsUnsub = onSnapshot(collection(db, "system_agents"), (snapshot) => {
-              snapshot.docChanges().forEach((change) => {
-                  const agent = change.doc.data() as AgentProfile;
-                  this.saveAgentProfile(agent, true);
-              });
-          }, (error) => { console.warn("[Firebase] Agents sync error:", error); });
-          this.systemUnsubscribe.push(agentsUnsub);
+              const rulesUnsub = onSnapshot(doc(db, "system", "rules"), (docSnap: any) => {
+                  if (docSnap.exists()) {
+                      const data = docSnap.data();
+                      if (data.text) {
+                          this.updateGlobalRules(data.text, true);
+                          onRules(data.text);
+                      }
+                  }
+              }, (error: any) => { console.warn("[Firebase] Rules sync error:", error); });
+              if (this.systemEpoch !== myEpoch) { rulesUnsub(); return; }
+              this.systemUnsubscribe.push(rulesUnsub);
 
-      } catch (e) { console.warn("[Firebase] System sync failed", e); }
+              const agentsUnsub = onSnapshot(collection(db, "system_agents"), (snapshot: any) => {
+                  snapshot.docChanges().forEach((change: any) => {
+                      const agent = change.doc.data() as AgentProfile;
+                      this.saveAgentProfile(agent, true);
+                  });
+              }, (error: any) => { console.warn("[Firebase] Agents sync error:", error); });
+              if (this.systemEpoch !== myEpoch) { agentsUnsub(); return; }
+              this.systemUnsubscribe.push(agentsUnsub);
+          } catch (e) { console.warn("[Firebase] System sync failed", e); }
+      })();
   }
 
   subscribeToAdminFeed(onProfilesUpdate: (profiles: UserProfile[]) => void, onFeedbackUpdate: (feedbacks: DBFeedback[]) => void) {
-      if (!db || !auth?.currentUser) return;
+      if (!auth?.currentUser) return;
       if (this.adminUnsubscribe) this.adminUnsubscribe();
-      
-      try {
-          const q = query(collection(db, "users"));
-          const unsubProfiles = onSnapshot(q, (snapshot) => {
-              const profiles: UserProfile[] = [];
-              snapshot.forEach((doc) => profiles.push({ ...doc.data(), email: doc.id } as UserProfile));
-              onProfilesUpdate(profiles);
-          }, (error) => { console.warn("[Firebase] Admin profiles sync error:", error); });
+      const myEpoch = ++this.adminEpoch;
+      let cancelled = false;
+      this.adminUnsubscribe = () => { cancelled = true; this.adminEpoch++; };
 
-          const qFeed = query(collection(db, "feedback"), orderBy("timestamp", "desc"));
-          const unsubFeedback = onSnapshot(qFeed, (snapshot) => {
-             const items: DBFeedback[] = [];
-             snapshot.forEach(doc => items.push(doc.data() as DBFeedback));
-             onFeedbackUpdate(items);
-          }, (error) => { console.warn("[Firebase] Admin feedback sync error:", error); });
+      (async () => {
+          try {
+              const fsRt = await getFirestoreRuntime();
+              if (!fsRt || cancelled || this.adminEpoch !== myEpoch || !auth?.currentUser) return;
+              const { db, query, collection, onSnapshot, orderBy } = fsRt;
 
-          this.adminUnsubscribe = () => { unsubProfiles(); unsubFeedback(); };
-      } catch (e) { console.error("[Admin] Sync Error:", e); }
+              const q = query(collection(db, "users"));
+              const unsubProfiles = onSnapshot(q, (snapshot: any) => {
+                  const profiles: UserProfile[] = [];
+                  snapshot.forEach((docSnap: any) => profiles.push({ ...docSnap.data(), email: docSnap.id } as UserProfile));
+                  onProfilesUpdate(profiles);
+              }, (error: any) => { console.warn("[Firebase] Admin profiles sync error:", error); });
+
+              const qFeed = query(collection(db, "feedback"), orderBy("timestamp", "desc"));
+              const unsubFeedback = onSnapshot(qFeed, (snapshot: any) => {
+                 const items: DBFeedback[] = [];
+                 snapshot.forEach((docSnap: any) => items.push(docSnap.data() as DBFeedback));
+                 onFeedbackUpdate(items);
+              }, (error: any) => { console.warn("[Firebase] Admin feedback sync error:", error); });
+
+              if (cancelled || this.adminEpoch !== myEpoch) {
+                  unsubProfiles();
+                  unsubFeedback();
+                  return;
+              }
+              this.adminUnsubscribe = () => { cancelled = true; this.adminEpoch++; unsubProfiles(); unsubFeedback(); };
+          } catch (e) { console.error("[Admin] Sync Error:", e); }
+      })();
   }
 
   async pushToCloud(collectionName: string, rawData: any, subCollection?: string, userId?: string) {
-      if (!db) throw new Error('DB not initialized'); 
+      if (!auth) throw new Error('DB not initialized'); 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
           this.updateSyncStatus('offline');
       }
@@ -939,6 +984,13 @@ class ShadowDB {
       this.updateSyncStatus('syncing');
       const batch = this.syncQueue.splice(0, 50); // Process up to 50 items with writeBatch
       try {
+          const fsRt = await getFirestoreRuntime();
+          if (!fsRt) {
+              this.updateSyncStatus('synced');
+              this.syncTimer = null;
+              return;
+          }
+          const { db, writeBatch, doc, collection } = fsRt;
           const firestoreBatch = writeBatch(db);
           let hasWrites = false;
 
@@ -1055,16 +1107,16 @@ class ShadowDB {
               if (this.syncQueue.length > 0) {
                   await this.flushSyncQueue();
               }
-              if (db) {
+              const fsRt = auth?.currentUser ? await getFirestoreRuntime() : null;
+              if (fsRt) {
                   // Fetch memories from cloud to local
-                  const { collection, getDocs } = await import('firebase/firestore');
-                  const memQuery = collection(db, `users/${userId}/memory`);
-                  const snap = await getDocs(memQuery);
+                  const memQuery = fsRt.collection(fsRt.db, `users/${userId}/memory`);
+                  const snap = await fsRt.getDocs(memQuery);
                   const dbLocal = await this.init();
                   const tx = dbLocal.transaction('memory', 'readwrite');
                   const store = tx.objectStore('memory');
-                  snap.forEach(doc => {
-                     const data = doc.data();
+                  snap.forEach((dSnap: any) => {
+                     const data = dSnap.data();
                      // only sync facts we don't have
                      store.put({ ...data, synced: true });
                   });
@@ -1149,9 +1201,10 @@ class ShadowDB {
         const req = tx.objectStore('shadow_messages').put(msg);
         req.onsuccess = async () => {
             if (auth) {
-                // write directly to firestore so the other user can see it
-                const { doc, setDoc, getFirestore } = await import('firebase/firestore');
-                setDoc(doc(getFirestore(), 'users', msg.toUserId, 'shadow_messages', Date.now().toString()), { ...msg, id: req.result });
+                const fsRt = await getFirestoreRuntime();
+                if (fsRt) {
+                    fsRt.setDoc(fsRt.doc(fsRt.db, 'users', msg.toUserId, 'shadow_messages', Date.now().toString()), { ...msg, id: req.result });
+                }
             }
             resolve(req.result as number);
         };
@@ -1260,12 +1313,15 @@ class ShadowDB {
           }
       }
 
-      if (!localProfile && db && cleanEmail !== 'guest') {
+      if (!localProfile && auth && cleanEmail !== 'guest') {
          try {
-             const docSnap = await Promise.race([
-                 getDoc(doc(db, "users", cleanEmail)),
-                 new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
-             ]);
+             const fsRt = await getFirestoreRuntime();
+             const docSnap = fsRt
+               ? await Promise.race([
+                     fsRt.getDoc(fsRt.doc(fsRt.db, "users", cleanEmail)),
+                     new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+                 ])
+               : null;
              if (docSnap && docSnap.exists()) {
                  const cloudData = docSnap.data() as UserProfile;
                  localProfile = { ...cloudData, email: cleanEmail };
@@ -1350,12 +1406,14 @@ class ShadowDB {
 
       // Only fetch all from Firestore if forced, or if local cache is completely empty and we are online.
       // This prevents massive Quota issues from components repeatedly doing full table scans.
-      if (db && (forceSync || localProfiles.length === 0)) {
+      if (auth?.currentUser && (forceSync || localProfiles.length === 0)) {
           try {
-              const snap = await getDocs(collection(db, "users"));
+              const fsRt = await getFirestoreRuntime();
+              if (!fsRt) return localProfiles;
+              const snap = await fsRt.getDocs(fsRt.collection(fsRt.db, "users"));
               const cloudProfiles: UserProfile[] = [];
-              snap.forEach((doc) => {
-                  const p = { ...doc.data(), email: doc.id } as UserProfile;
+              snap.forEach((docSnap: any) => {
+                  const p = { ...docSnap.data(), email: docSnap.id } as UserProfile;
                   cloudProfiles.push(p);
                   if (typeof indexedDB !== 'undefined') {
                       this.saveProfile(p, false).catch(() => {}); // cache it
@@ -1474,7 +1532,11 @@ class ShadowDB {
       return new Promise<void>((resolve, reject) => {
           const tx = dbLocal.transaction('config', 'readwrite');
           const pulseData = { text, timestamp: Date.now() };
-          if (db) setDoc(doc(db, "system", "pulse"), pulseData).catch(console.error);
+          if (auth?.currentUser) {
+              getFirestoreRuntime()
+                .then((fsRt) => { if (fsRt) fsRt.setDoc(fsRt.doc(fsRt.db, "system", "pulse"), pulseData).catch(console.error); })
+                .catch(() => {});
+          }
           const req = tx.objectStore('config').put({ key: 'latest_pulse', value: pulseData, lastUpdated: Date.now() });
           req.onsuccess = () => resolve();
           req.onerror = () => reject(req.error);
@@ -1492,7 +1554,7 @@ class ShadowDB {
       if (profile) await this.saveProfile({ ...profile, lastPulseReceived: timestamp }, true); 
   }
 
-  async getSyncStats(): Promise<number> { return db ? 100 : 0; }
+  async getSyncStats(): Promise<number> { return auth ? 100 : 0; }
   async migrateGuestMessages(messages: DBMessage[]) { return; }
 
   async getFSItemsByParent(userId: string, parentId: number | string | null): Promise<DBFSItem[]> {
@@ -1509,22 +1571,25 @@ class ShadowDB {
                   return uidMatch && parentMatch;
               });
               
-              if (filtered.length === 0 && db) {
+              if (filtered.length === 0 && auth?.currentUser) {
                  try {
-                     const snap = await getDocs(query(collection(db, `users/${userId.toLowerCase()}/filesystem`)));
-                     const onlineData: DBFSItem[] = [];
-                     snap.forEach(d_doc => {
-                         const d = d_doc.data() as DBFSItem;
-                         const parsedId = Number(d_doc.id);
-                         d.id = d.id || (!isNaN(parsedId) ? parsedId : d_doc.id as any);
-                         onlineData.push(d);
-                         this.saveFSItem(d, true, true); // save locally
-                     });
-                     filtered = onlineData.filter(i => {
-                         const normalizedItemParent = (i.parentId === 'null' || i.parentId === 'undefined' || i.parentId === undefined) ? null : i.parentId;
-                         const normalizedArgParent = (parentId === 'null' || parentId === 'undefined' || parentId === undefined) ? null : parentId;
-                         return normalizedItemParent == normalizedArgParent;
-                     });
+                     const fsRt = await getFirestoreRuntime();
+                     if (fsRt) {
+                         const snap = await fsRt.getDocs(fsRt.query(fsRt.collection(fsRt.db, `users/${userId.toLowerCase()}/filesystem`)));
+                         const onlineData: DBFSItem[] = [];
+                         snap.forEach((d_doc: any) => {
+                             const d = d_doc.data() as DBFSItem;
+                             const parsedId = Number(d_doc.id);
+                             d.id = d.id || (!isNaN(parsedId) ? parsedId : d_doc.id as any);
+                             onlineData.push(d);
+                             this.saveFSItem(d, true, true); // save locally
+                         });
+                         filtered = onlineData.filter(i => {
+                             const normalizedItemParent = (i.parentId === 'null' || i.parentId === 'undefined' || i.parentId === undefined) ? null : i.parentId;
+                             const normalizedArgParent = (parentId === 'null' || parentId === 'undefined' || parentId === undefined) ? null : parentId;
+                             return normalizedItemParent == normalizedArgParent;
+                         });
+                     }
                  } catch(e) { console.error("FS Fallback error:", e); }
               }
               resolve(filtered); 
@@ -1540,18 +1605,21 @@ class ShadowDB {
               const all = request.result as DBFSItem[];
               let filtered = all.filter(i => !i.userId || (i.userId || '').toLowerCase() === userId.toLowerCase() || (i.userId || '').toLowerCase() === 'guest');
               
-              if (filtered.length === 0 && db) {
+              if (filtered.length === 0 && auth?.currentUser) {
                  try {
-                     const snap = await getDocs(query(collection(db, `users/${userId.toLowerCase()}/filesystem`)));
-                     const onlineData: DBFSItem[] = [];
-                     snap.forEach(d_doc => {
-                         const d = d_doc.data() as DBFSItem;
-                         const parsedId = Number(d_doc.id);
-                         d.id = d.id || (!isNaN(parsedId) ? parsedId : d_doc.id as any);
-                         onlineData.push(d);
-                         this.saveFSItem(d, true, true); // save locally
-                     });
-                     filtered = onlineData;
+                     const fsRt = await getFirestoreRuntime();
+                     if (fsRt) {
+                         const snap = await fsRt.getDocs(fsRt.query(fsRt.collection(fsRt.db, `users/${userId.toLowerCase()}/filesystem`)));
+                         const onlineData: DBFSItem[] = [];
+                         snap.forEach((d_doc: any) => {
+                             const d = d_doc.data() as DBFSItem;
+                             const parsedId = Number(d_doc.id);
+                             d.id = d.id || (!isNaN(parsedId) ? parsedId : d_doc.id as any);
+                             onlineData.push(d);
+                             this.saveFSItem(d, true, true); // save locally
+                         });
+                         filtered = onlineData;
+                     }
                  } catch(e) { console.error("FS Fallback error:", e); }
               }
               resolve(filtered);
@@ -1618,8 +1686,10 @@ class ShadowDB {
 
   async getSystemKeys(): Promise<SystemKeys | null> {
       try {
-          if (!db || !navigator.onLine) return null;
-          const snap = await getDoc(doc(db, 'system', 'keys'));
+          if (!auth?.currentUser || !navigator.onLine) return null;
+          const fsRt = await getFirestoreRuntime();
+          if (!fsRt) return null;
+          const snap = await fsRt.getDoc(fsRt.doc(fsRt.db, 'system', 'keys'));
           return snap.exists() ? snap.data() as SystemKeys : null;
       } catch (e: any) {
           // Silently handle offline and permission errors without cluttering console
@@ -1631,8 +1701,9 @@ class ShadowDB {
   }
 
   async saveSystemKeys(keys: SystemKeys) {
-      if (!db) throw new Error('DB not initialized');
-      await setDoc(doc(db, 'system', 'keys'), keys, { merge: true });
+      const fsRt = await getFirestoreRuntime();
+      if (!fsRt) throw new Error('DB not initialized');
+      await fsRt.setDoc(fsRt.doc(fsRt.db, 'system', 'keys'), keys, { merge: true });
   }
 
   async saveContact(contact: DBContact) {
@@ -1669,7 +1740,11 @@ class ShadowDB {
   }
 
   async updateGlobalRules(rules: string, skipCloud = false) {
-      if (!skipCloud && db) setDoc(doc(db, "system", "rules"), { text: rules, updated: Date.now() }).catch(console.error);
+      if (!skipCloud && auth?.currentUser) {
+          getFirestoreRuntime()
+            .then((fsRt) => { if (fsRt) fsRt.setDoc(fsRt.doc(fsRt.db, "system", "rules"), { text: rules, updated: Date.now() }).catch(console.error); })
+            .catch(() => {});
+      }
       const dbLocal = await this.init();
       return dbLocal.transaction('config', 'readwrite').objectStore('config').put({ key: 'global_rules', value: rules, lastUpdated: Date.now() });
   }
@@ -1685,14 +1760,17 @@ class ShadowDB {
       });
 
       // Try Cloud fetch to ensure freshness
-      if (db) {
+      if (auth?.currentUser) {
           try {
-              const snap = await getDoc(doc(db, "system_agents", agentId));
-              if (snap.exists()) {
-                  const cloudAgent = snap.data() as AgentProfile;
-                  if (!localAgent || cloudAgent.lastUpdated > localAgent.lastUpdated) {
-                       await this.saveAgentProfile(cloudAgent, true); // Update local cache
-                       return cloudAgent;
+              const fsRt = await getFirestoreRuntime();
+              if (fsRt) {
+                  const snap = await fsRt.getDoc(fsRt.doc(fsRt.db, "system_agents", agentId));
+                  if (snap.exists()) {
+                      const cloudAgent = snap.data() as AgentProfile;
+                      if (!localAgent || cloudAgent.lastUpdated > localAgent.lastUpdated) {
+                           await this.saveAgentProfile(cloudAgent, true); // Update local cache
+                           return cloudAgent;
+                      }
                   }
               }
           } catch(e) {}
@@ -1728,10 +1806,13 @@ class ShadowDB {
   async getCoupon(code: string): Promise<DBCoupon | null> {
       if (!code) return null;
       const cleanCode = code.toUpperCase().trim();
-      if (db) {
+      if (auth) {
           try {
-              const snap = await getDoc(doc(db, "system_coupons", cleanCode));
-              if (snap.exists()) return snap.data() as DBCoupon;
+              const fsRt = await getFirestoreRuntime();
+              if (fsRt) {
+                  const snap = await fsRt.getDoc(fsRt.doc(fsRt.db, "system_coupons", cleanCode));
+                  if (snap.exists()) return snap.data() as DBCoupon;
+              }
           } catch(e) {}
       }
       const dbLocal = await this.init();
@@ -1751,12 +1832,15 @@ class ShadowDB {
           request.onerror = () => resolve([]);
       });
 
-      if (db) {
+      if (auth?.currentUser) {
           try {
-              const snap = await getDocs(collection(db, "system_coupons"));
-              const cloudCoupons: DBCoupon[] = [];
-              snap.forEach((doc) => cloudCoupons.push(doc.data() as DBCoupon));
-              if (cloudCoupons.length > localCoupons.length) return cloudCoupons;
+              const fsRt = await getFirestoreRuntime();
+              if (fsRt) {
+                  const snap = await fsRt.getDocs(fsRt.collection(fsRt.db, "system_coupons"));
+                  const cloudCoupons: DBCoupon[] = [];
+                  snap.forEach((docSnap: any) => cloudCoupons.push(docSnap.data() as DBCoupon));
+                  if (cloudCoupons.length > localCoupons.length) return cloudCoupons;
+              }
           } catch(e) {}
       }
       return localCoupons;
@@ -1766,7 +1850,10 @@ class ShadowDB {
       const dbLocal = await this.init();
       const tx = dbLocal.transaction('coupons', 'readwrite');
       tx.objectStore('coupons').delete(code);
-      if (db) await deleteDoc(doc(db, "system_coupons", code));
+      if (auth?.currentUser) {
+          const fsRt = await getFirestoreRuntime();
+          if (fsRt) await fsRt.deleteDoc(fsRt.doc(fsRt.db, "system_coupons", code));
+      }
   }
 
   async getConfig(key: string): Promise<any> {

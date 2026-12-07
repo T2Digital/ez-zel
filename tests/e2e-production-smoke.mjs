@@ -1,0 +1,315 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+import assert from "node:assert/strict";
+import { spawn } from "child_process";
+
+const BASE_URL = (process.env.E2E_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+
+function findChromeBinary() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return "";
+}
+
+async function runLayerAApiAndLiveWs() {
+  console.log(`\n[Layer A] Probing API, Security & Gemini 3.8 Live WebSocket on ${BASE_URL}...`);
+  const urls = [
+    `${BASE_URL}/`,
+    `${BASE_URL}/api/health`,
+    "https://studio.t2os.app/",
+    "https://sales.t2os.app/",
+    "https://store.t2os.app/",
+    "https://book.t2os.app/",
+  ];
+  for (const u of urls) {
+    const r = await fetch(u, { redirect: "follow", signal: AbortSignal.timeout(10000) });
+    assert.equal(r.status, 200, `Expected HTTP 200 on ${u}, got ${r.status}`);
+    assert.ok(r.headers.get("strict-transport-security"), `Expected HSTS header on ${u}`);
+    if (u.endsWith("/api/health")) {
+      const h = await r.json();
+      assert.equal(h?.ok, true, "/api/health must return ok: true");
+    }
+    console.log(`  ✓ GET ${u} -> 200 (HSTS)`);
+  }
+
+  const statusRes = await fetch(`${BASE_URL}/api/status`, { signal: AbortSignal.timeout(8000) });
+  assert.equal(statusRes.status, 401, "Unauthenticated /api/status must return 401");
+  console.log("  ✓ GET /api/status (unauth) -> 401");
+
+  const wsBase = BASE_URL.replace(/^http/i, "ws");
+  const unauthOutcome = await new Promise((resolve) => {
+    const ws0 = new WebSocket(`${wsBase}/api/gemini/live`);
+    const timer = setTimeout(() => resolve("timeout"), 6000);
+    ws0.addEventListener("error", () => { clearTimeout(timer); resolve("rejected"); });
+    ws0.addEventListener("close", (ev) => { clearTimeout(timer); resolve(`closed_${ev.code}`); });
+    ws0.addEventListener("open", () => { clearTimeout(timer); try { ws0.close(); } catch {} resolve("unexpected_open"); });
+  });
+  assert.notEqual(unauthOutcome, "unexpected_open", "Unauthenticated /api/gemini/live WebSocket must be rejected");
+  console.log(`  ✓ WS ${wsBase}/api/gemini/live (unauth) -> ${unauthOutcome}`);
+
+  const tokRes = await fetch(`${BASE_URL}/api/gemini/live-token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: BASE_URL,
+      Referer: `${BASE_URL}/chat`,
+    },
+    body: JSON.stringify({ brandName: "Clean Master" }),
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(tokRes.status, 200, `POST /api/gemini/live-token failed with ${tokRes.status}`);
+  const tokJson = await tokRes.json();
+  assert.ok(tokJson?.ok && tokJson?.ticket, "live-token must issue a signed ticket");
+
+  const wsMetrics = await new Promise((resolve) => {
+    const metrics = { connected: false, audioChunks: 0, transcripts: [], resumptionHandle: "", turnComplete: false, errors: [] };
+    const ws = new WebSocket(
+      `${wsBase}/api/gemini/live?ticket=${encodeURIComponent(tokJson.ticket)}&voice=male&brandName=Clean+Master`
+    );
+    const t = setTimeout(() => { try { ws.close(); } catch {} resolve(metrics); }, 20000);
+    ws.addEventListener("message", (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data));
+        if (msg.status === "connected") {
+          metrics.connected = true;
+          ws.send(JSON.stringify({ text: "قول مرحبا بس" }));
+        }
+        if (msg.sessionResumptionHandle) metrics.resumptionHandle = msg.sessionResumptionHandle;
+        if (msg.audio) metrics.audioChunks++;
+        if (msg.outputTranscript) metrics.transcripts.push(msg.outputTranscript);
+        if (msg.error) metrics.errors.push(msg.error);
+        if (msg.turnComplete) {
+          metrics.turnComplete = true;
+          clearTimeout(t);
+          setTimeout(() => { try { ws.close(); } catch {} resolve(metrics); }, 250);
+        }
+      } catch {}
+    });
+    ws.addEventListener("error", () => metrics.errors.push("ws_error"));
+    ws.addEventListener("close", () => { clearTimeout(t); resolve(metrics); });
+  });
+
+  assert.equal(wsMetrics.connected, true, "Gemini Live WS must connect cleanly");
+  assert.ok(wsMetrics.audioChunks > 0, `Expected audioChunks > 0, got ${wsMetrics.audioChunks}`);
+  assert.equal(wsMetrics.turnComplete, true, "Gemini Live turn must complete cleanly");
+  assert.equal(wsMetrics.errors.length, 0, `Unexpected WS errors: ${wsMetrics.errors.join("; ")}`);
+  console.log(
+    `  ✓ WS Gemini 3.8 Live -> connected=${wsMetrics.connected}, audioChunks=${wsMetrics.audioChunks}, resumptionHandle=${Boolean(wsMetrics.resumptionHandle)}, turnComplete=${wsMetrics.turnComplete}`
+  );
+}
+
+async function launchCdpSession() {
+  const bin = findChromeBinary();
+  assert.ok(bin, "No Chromium/Edge binary found for headless E2E");
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "t2os-e2e-"));
+  const proc = spawn(
+    bin,
+    ["--headless=new", "--remote-debugging-port=0", "--disable-gpu", "--no-sandbox", `--user-data-dir=${userDataDir}`, "about:blank"],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+
+  const wsEndpoint = await new Promise((resolve, reject) => {
+    let stderr = "";
+    const timer = setTimeout(() => reject(new Error(`Timeout waiting for DevTools WebSocket: ${stderr}`)), 12000);
+    proc.stderr.on("data", (d) => {
+      stderr += d.toString();
+      const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m[1]);
+      }
+    });
+    proc.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Browser exited early with code ${code}: ${stderr}`));
+    });
+  });
+
+  const browserWs = new WebSocket(wsEndpoint);
+  await new Promise((res, rej) => {
+    browserWs.addEventListener("open", res, { once: true });
+    browserWs.addEventListener("error", rej, { once: true });
+  });
+
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Map();
+  browserWs.addEventListener("message", (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else resolve(msg.result);
+    } else if (msg.method && listeners.has(msg.method)) {
+      for (const fn of listeners.get(msg.method)) fn(msg.params, msg.sessionId);
+    }
+  });
+
+  const cdp = (method, params = {}, sessionId = undefined) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      const payload = sessionId ? { id, method, params, sessionId } : { id, method, params };
+      browserWs.send(JSON.stringify(payload));
+    });
+
+  const onEvent = (method, fn) => {
+    if (!listeners.has(method)) listeners.set(method, []);
+    listeners.get(method).push(fn);
+  };
+
+  const { targetInfos } = await cdp("Target.getTargets");
+  const pageTarget = targetInfos.find((t) => t.type === "page") || targetInfos[0];
+  const { sessionId } = await cdp("Target.attachToTarget", { targetId: pageTarget.targetId, flatten: true });
+  await cdp("Page.enable", {}, sessionId);
+  await cdp("Runtime.enable", {}, sessionId);
+  await cdp("Network.enable", {}, sessionId);
+
+  const evalJs = async (expression) => {
+    const res = await cdp("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+    if (res?.exceptionDetails) {
+      throw new Error(`Eval exception: ${res.exceptionDetails.text || JSON.stringify(res.exceptionDetails)}`);
+    }
+    return res?.result?.value;
+  };
+
+  const waitFor = async (predicateExpr, timeoutMs = 15000) => {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const val = await evalJs(predicateExpr);
+      if (val) return val;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error(`Timeout after ${timeoutMs}ms waiting for: ${predicateExpr}`);
+  };
+
+  const cleanup = async () => {
+    try { browserWs.close(); } catch {}
+    try { proc.kill("SIGKILL"); } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+  };
+
+  return { cdp, sessionId, onEvent, evalJs, waitFor, cleanup };
+}
+
+async function runLayerBHeadlessBrowserE2E() {
+  console.log(`\n[Layer B] Running headless Chromium CDP checks (Desktop 1280x800 + Mobile 390x844)...`);
+  const session = await launchCdpSession();
+  const { cdp, sessionId, onEvent, evalJs, waitFor, cleanup } = session;
+
+  const exceptions = [];
+  const httpErrors = [];
+
+  onEvent("Runtime.exceptionThrown", (params) => {
+    exceptions.push(params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || "Runtime exception");
+  });
+  onEvent("Network.responseReceived", (params) => {
+    const url = String(params?.response?.url || "");
+    const status = Number(params?.response?.status || 0);
+    if (url.startsWith(BASE_URL) && status >= 400 && !url.includes("/api/status")) {
+      httpErrors.push(`${status} ${url}`);
+    }
+  });
+
+  try {
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
+    await cdp("Page.navigate", { url: `${BASE_URL}/` }, sessionId);
+
+    // 1. Desktop main Jarvis load + clean CTA + zero (SSO)/(550)
+    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('تجهيز براندك الآن'))`, 25000);
+    const badButtons = await evalJs(`Array.from(document.querySelectorAll('button')).map(b => b.innerText).filter(t => t.includes('(SSO)') || t.includes('(550)'))`);
+    assert.deepEqual(badButtons, [], `Found forbidden (SSO)/(550) button labels: ${JSON.stringify(badButtons)}`);
+    console.log("  ✓ Desktop 1280x800 main Jarvis loaded cleanly, zero (SSO)/(550) labels");
+
+    // 2. Open "تجهيز براندك الآن" + Email Auth toggle
+    await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('تجهيز براندك الآن'))?.click()`);
+    await waitFor(`document.body.innerText.includes('مصنع بناء وتوليد التطبيقات الذكي')`, 12000);
+    const hasStuckLogin = await evalJs(`document.body.innerText.includes('جاري تسجيل الدخول')`);
+    assert.equal(hasStuckLogin, false, "Onboarding modal must NOT be stuck on 'جاري تسجيل الدخول'");
+
+    const hasAuthOptions = await evalJs(
+      `document.body.innerText.includes('تسجيل بـ Google') && document.body.innerText.includes('أو التسجيل بالإيميل')`
+    );
+    assert.equal(hasAuthOptions, true, "Onboarding modal must display both Google and inline Email options");
+
+    await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('أو التسجيل بالإيميل'))?.click()`);
+    await waitFor(`Boolean(document.querySelector('input[type="password"]')) && Boolean(document.querySelector('input[placeholder*="@"]'))`, 5000);
+    console.log("  ✓ Onboarding opens immediately with Google + inline Email/Password inputs");
+
+    // 3. Invalid phone form preservation & inline validation error check
+    const fillRes = await evalJs(`(() => {
+      const inputs = Array.from(document.querySelectorAll('input'));
+      const brandInput = inputs.find(i => (i.placeholder || '').includes('الكلين') || (i.placeholder || '').includes('مثال') || i.closest('div')?.innerText?.includes('اسم البراند'));
+      const phoneInput = inputs.find(i => (i.placeholder || '').includes('010') || i.closest('div')?.innerText?.includes('الموبايل') || i.type === 'tel');
+      if (!brandInput || !phoneInput) return { ok: false, count: inputs.length };
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(brandInput, 'متجر الاختبار');
+      brandInput.dispatchEvent(new Event('input', { bubbles: true }));
+      setter.call(phoneInput, '1234');
+      phoneInput.dispatchEvent(new Event('input', { bubbles: true }));
+      return { ok: true };
+    })()`);
+    assert.equal(fillRes?.ok, true, "Failed to locate brand and phone inputs in onboarding modal");
+
+    await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('بناء وتشغيل'))?.click()`);
+    await waitFor(`document.body.innerText.includes('10 أرقام على الأقل')`, 5000);
+
+    const preserved = await evalJs(`(() => {
+      const vals = Array.from(document.querySelectorAll('input')).map(i => i.value);
+      return vals.includes('متجر الاختبار') && vals.includes('1234') && document.body.innerText.includes('2. القطاع');
+    })()`);
+    assert.equal(preserved, true, "Onboarding form must preserve inputs and stay on Step 2 after validation error");
+    console.log("  ✓ Form validation rejects invalid phone without clearing inputs or resetting step");
+
+    // 4. Wake-Word toggle test on clean reload
+    await cdp("Page.navigate", { url: `${BASE_URL}/` }, sessionId);
+    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('محادثة متواصلة'))`, 20000);
+    await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('محادثة متواصلة'))?.click()`);
+    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('نداء يا جارفس'))`, 5000);
+    console.log("  ✓ Wake-Word toggle switches cleanly from 'محادثة متواصلة' to 'نداء يا جارفس'");
+
+    // 5. /pricing route check (zero legacy 2,500 tier)
+    await cdp("Page.navigate", { url: `${BASE_URL}/pricing` }, sessionId);
+    await waitFor(`document.body.innerText.includes('5,000') || document.body.innerText.includes('5000')`, 15000);
+    const hasLegacy2500 = await evalJs(`document.body.innerText.includes('2,500')`);
+    assert.equal(hasLegacy2500, false, "/pricing must not show deprecated 2,500 pricing tier");
+    console.log("  ✓ /pricing loads cleanly with unified 5,000+ pricing (zero legacy 2,500)");
+
+    // 6. Mobile 390x844 overflow check
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
+    await cdp("Page.navigate", { url: `${BASE_URL}/` }, sessionId);
+    await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('تجهيز براندك الآن'))`, 20000);
+    const overflow = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
+    assert.ok(overflow <= 6, `Mobile 390x844 horizontal overflow too large: ${overflow}px`);
+    console.log(`  ✓ Mobile 390x844 zero horizontal overflow (delta=${overflow}px)`);
+
+    assert.deepEqual(exceptions, [], `Runtime JS exceptions observed: ${exceptions.join("; ")}`);
+    assert.deepEqual(httpErrors, [], `HTTP >= 400 asset/API failures observed: ${httpErrors.join("; ")}`);
+  } finally {
+    await cleanup();
+  }
+}
+
+async function main() {
+  const start = Date.now();
+  await runLayerAApiAndLiveWs();
+  await runLayerBHeadlessBrowserE2E();
+  console.log(`\n✅ ALL PRODUCTION E2E SMOKE CHECKS PASSED in ${((Date.now() - start) / 1000).toFixed(1)}s`);
+}
+
+main().catch((err) => {
+  console.error("\n❌ E2E SMOKE FAILED:", err?.stack || err);
+  process.exit(1);
+});
