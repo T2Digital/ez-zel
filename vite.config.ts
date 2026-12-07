@@ -16,11 +16,9 @@ export default defineConfig(() => {
       plugins: [
         react(),
         VitePWA({
-          registerType: 'autoUpdate',
+          registerType: 'prompt',
           includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
           workbox: {
-            skipWaiting: true,
-            clientsClaim: true,
             navigateFallbackDenylist: [/^\/al-genedy/, /^\/shop/, /^\/app\//, /^\/store\//, /^\/drop/, /^\/api\//],
             maximumFileSizeToCacheInBytes: 5000000,
             globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],

@@ -147,23 +147,6 @@
 </head>
 <body>
     <div id="root"></div>
-    <script>
-      // Auto-purge stale service workers and caches on load to enforce latest Google TTS code
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(registrations => {
-          for (const reg of registrations) {
-            reg.unregister();
-          }
-        });
-      }
-      if ('caches' in window) {
-        caches.keys().then(names => {
-          for (const name of names) {
-            caches.delete(name);
-          }
-        });
-      }
-    </script>
     <script type="module" src="/index.tsx"></script>
 </body>
 </html>

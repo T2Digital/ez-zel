@@ -2842,6 +2842,14 @@ test("Test 72: Google-bound trials (zero recovery button), live section triggers
   const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
   assert.equal(rendererSrc.includes("01013373634"), false, "tenantAppRenderer must not contain personal phone fallback");
   assert.ok(rendererSrc.includes("onerror="), "tenantAppRenderer logo image must gracefully fall back to monogram on error");
+
+  const indexHtmlSrc = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+  const viteConfigSrc = fs.readFileSync(path.join(process.cwd(), "vite.config.ts"), "utf8");
+  assert.equal(indexHtmlSrc.includes("reg.unregister()"), false, "index.html must not unregister service workers on every load");
+  assert.ok(
+    viteConfigSrc.includes("registerType: 'prompt'") && !viteConfigSrc.includes("registerType: 'autoUpdate'"),
+    "vite.config.ts must use registerType: 'prompt' to prevent automatic mid-session double reloads"
+  );
 });
 
 

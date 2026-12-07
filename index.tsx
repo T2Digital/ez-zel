@@ -6,9 +6,9 @@ import "./styles/t2os-design-tokens.css";
 // @ts-ignore
 import { registerSW } from 'virtual:pwa-register';
 
-// Register Service Worker for PWA
+// Register Service Worker for PWA cleanly in background without mid-session forced reload
 if ('serviceWorker' in navigator) {
-  registerSW({ immediate: true });
+  registerSW({ immediate: true, onNeedRefresh() {} });
 }
 
 const rootElement = document.getElementById("root");
