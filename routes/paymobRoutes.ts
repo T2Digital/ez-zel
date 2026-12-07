@@ -115,10 +115,115 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
     if (!auth.ok) {
       return res.status(403).json({ ok: false, error: auth.error || "Forbidden: Admin access required" });
     }
+    const sorted = [...readPaymobSubscriptions()].sort((a: any, b: any) => {
+      const ta = new Date(a?.createdAt || a?.paidAt || 0).getTime() || 0;
+      const tb = new Date(b?.createdAt || b?.paidAt || 0).getTime() || 0;
+      return tb - ta;
+    });
     res.json({
       ok: true,
-      subscriptions: readPaymobSubscriptions(),
+      subscriptions: sorted,
     });
+  });
+
+  app.post("/api/payments/manual-receipt/:orderId/decision", async (req: Request, res: Response) => {
+    try {
+      const auth = await verifyAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(403).json({ ok: false, error: auth.error || "Forbidden: Admin access required" });
+      }
+      const orderId = String(req.params.orderId || "").trim();
+      const decision = String(req.body?.decision || "").trim().toLowerCase();
+      const adminNote = String(req.body?.note || "").trim();
+      if (!orderId || (decision !== "approve" && decision !== "reject")) {
+        return res.status(400).json({ ok: false, error: "decision must be 'approve' or 'reject'" });
+      }
+
+      const existing = readPaymobSubscriptions().find((r: any) => String(r?.orderId || "") === orderId);
+      if (!existing) {
+        return res.status(404).json({ ok: false, error: "طلب التفعيل غير موجود" });
+      }
+
+      const nowIso = new Date().toISOString();
+      if (decision === "reject") {
+        savePaymobSubscriptionRecord({
+          ...existing,
+          status: "rejected",
+          rejectedAt: nowIso,
+          adminNote: adminNote || "تم رفض الإيصال من الأدمن",
+        });
+        return res.json({ ok: true, orderId, status: "rejected" });
+      }
+
+      const days = existing.billingCycle === "yearly" ? 365 : 30;
+      const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      const { resolveBrandPlanSpec, resolveBrandAppAccessMode } = await import("../services/saasPlansService");
+      const planSpec = resolveBrandPlanSpec({ planId: existing.planId, planAmount: existing.amountEgp });
+      const appAccessMode = resolveBrandAppAccessMode({ planId: planSpec.id, planAmount: existing.amountEgp || planSpec.priceEgp });
+      const amountEgp = Number(existing.amountEgp || planSpec.priceEgp || 0);
+
+      savePaymobSubscriptionRecord({
+        ...existing,
+        status: "paid",
+        activationSource: "admin_manual_verified",
+        approvedAt: nowIso,
+        paidAt: nowIso,
+        expiresAt,
+        adminNote: adminNote || "تم اعتماد إيصال التحويل وتفعيل البراند",
+      });
+
+      const targetBrandId = String(existing.brandId || "").trim();
+      if (targetBrandId) {
+        try {
+          const { upsertBrandRegistryEntry } = await import("../services/brandRegistryService");
+          upsertBrandRegistryEntry(targetBrandId, {
+            slug: targetBrandId,
+            lifecycleStage: "active_client",
+            accountOrigin: "public_signup",
+            subscriptionStatus: "active",
+            paidExpiresAt: expiresAt,
+          });
+        } catch {}
+
+        try {
+          const { persistBrandUpdateAcrossEcosystem } = await import("../services/obsidianVaultService");
+          const { buildFlagshipTenantUrl } = await import("../services/tenantAppRenderer");
+          const { classifyBrandArchetype } = await import("../services/appArchetypeClassifier");
+          const existingBrand = getUnifiedGrowthBrands().find((b: any) => b.id === targetBrandId || b.slug === targetBrandId);
+          const fallbackLiveUrl = buildFlagshipTenantUrl(existingBrand?.slug || targetBrandId, classifyBrandArchetype(existingBrand));
+          persistBrandUpdateAcrossEcosystem(targetBrandId, {
+            planId: planSpec.id,
+            planAmount: amountEgp,
+            appAccessMode,
+            subscriptionStatus: "active",
+            paymobOrderId: orderId,
+            activationSource: "admin_manual_verified",
+            expiresAt,
+            paidExpiresAt: expiresAt,
+            botPaused: false,
+            ...(existingBrand?.vercelUrl ? {} : { vercelUrl: fallbackLiveUrl }),
+          } as any);
+        } catch {}
+
+        try {
+          await executeRealJarvisEcosystemAction({
+            actionType: "ACTIVATE_SUBSCRIPTION",
+            brandId: targetBrandId,
+            planId: planSpec.id,
+          });
+        } catch {}
+      }
+
+      return res.json({
+        ok: true,
+        orderId,
+        brandId: targetBrandId,
+        status: "paid",
+        expiresAt,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Manual receipt decision error" });
+    }
   });
 
   app.get("/api/admin/verify", async (req: Request, res: Response) => {

@@ -16,6 +16,9 @@ import { readPersistentJson, savePersistentJson } from "./persistentStorage";
 import { getDynamicSaasPlans } from "./saasPlansService";
 import { readPaymobSubscriptions } from "./paymobService";
 import { ACTIVE_GEMINI_TEXT_MODELS } from "./geminiKeyPool";
+import { formatLiveSocialAndYouTubeContext } from "./jarvisTools/metaAnalyticsFormatter";
+import { executeTradingOrWallTool } from "./jarvisTools/tradingAndWallTools";
+import { executeNavigateJarvisUiTool, resolveFallbackUiAction } from "./jarvisTools/navigationTools";
 
 export interface JarvisLoopStep {
   step: number;
@@ -1356,88 +1359,15 @@ export async function runJarvisBrainConversation(
             : Promise.resolve(null),
         ]);
 
-      if (connStatus || ytAnalytics || metaInsights) {
-        const accts: Record<string, any> = (connStatus?.accounts as Record<string, any>) || {};
-        const ytList: any[] =
-          Array.isArray(ytAnalytics?.channels) && ytAnalytics.channels.length > 0
-            ? ytAnalytics.channels
-            : Array.isArray(connStatus?.youtubeChannels)
-              ? connStatus.youtubeChannels
-              : [];
-        const quota = ytAnalytics?.quota;
-        const lines: string[] = [
-          `[بيانات القنوات والحسابات الحية الموثقة للبراند النشط الآن (${mentionedOrSelectedBrand?.name || activeBrandKeyForLive}, studioId=${studioClinicId})]:`,
-          `- فيسبوك: ${connStatus?.facebook ? `متصل (${accts.metaPageName || "صفحة مربوطة"})` : "غير متصل"} | إنستجرام: ${connStatus?.instagram ? `متصل (${accts.instagramUsername || accts.metaPageName || "حساب مربوط"})` : "غير متصل"}`,
-          `- سناب شات: ${connStatus?.snapchat ? `متصل (${accts.snapchatDisplayName || "مربوط"})` : "غير متصل"} | تيك توك: ${connStatus?.tiktok ? `متصل (${accts.tiktokAccountName || "مربوط"})` : "غير متصل"} | X: ${connStatus?.x ? `متصل (${accts.xAccountName || "مربوط"})` : "غير متصل"} | جوجل بزنس: ${connStatus?.google_business ? `متصل (${accts.googleBusinessTitle || "مربوط"})` : "غير متصل"}`,
-          `- إجمالي قنوات يوتيوب المربوطة: ${ytList.length}`,
-        ];
-
-        for (const ch of ytList) {
-          const subs = ch.subscribers ?? ch.subscriberCount ?? 0;
-          const views = ch.views ?? ch.viewCount ?? 0;
-          const vids = ch.videos ?? ch.videoCount ?? 0;
-          const topVidStr = ch.topVideo
-            ? ` | أعلى فيديو: "${ch.topVideo.title}" (${ch.topVideo.viewCount} مشاهدة)`
-            : "";
-          const reconnectStr = ch.needsReconnect
-            ? " | ⚠️ التوكن يحتاج إعادة ربط لمرة واحدة لتحديث المشاهدات اللحظية"
-            : "";
-          lines.push(
-            `  • قناة "${ch.channelTitle}" (ID: ${ch.channelId}${ch.customUrl ? `, ${ch.customUrl}` : ""}${ch.googleAccountEmail ? `, Gmail: ${ch.googleAccountEmail}` : ""}) | افتراضية: ${ch.isDefault ? "نعم" : "لا"} | المشتركين: ${subs} | المشاهدات الإجمالية: ${views} | الفيديوهات: ${vids}${ch.avgViewsPerVideo !== undefined ? ` | متوسط/فيديو: ${ch.avgViewsPerVideo}` : ""}${topVidStr}${reconnectStr}`
-          );
-          if (Array.isArray(ch.recentVideos) && ch.recentVideos.length > 0) {
-            const top5 = ch.recentVideos
-              .slice(0, 5)
-              .map((v: any) => `"${v.title}" (${v.viewCount} مشاهدة، ${v.likeCount} إعجاب)`)
-              .join(" ؛ ");
-            lines.push(`    أحدث فيديوهات القناة: ${top5}`);
-          }
-        }
-
-        if (quota) {
-          lines.push(
-            `- حصة YouTube اليومية: مستخدم ${quota.usedUnits} / ${quota.dailyLimit} وحدة (متبقي ${quota.remainingUploadsToday} رفعة اليوم من حد ${quota.maxUploadsPerDay}/يوم).`
-          );
-        }
-
-        if (metaInsights?.facebook?.connected) {
-          const fb = metaInsights.facebook;
-          const fbPosts = Array.isArray(fb.recentPosts) ? fb.recentPosts : [];
-          const fbLikesSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.likes) || 0), 0);
-          const fbCommentsSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.comments) || 0), 0);
-          const fbSharesSum = fbPosts.reduce((sum: number, p: any) => sum + (Number(p?.shares) || 0), 0);
-          const fbPostsSummary = fbPosts
-            .slice(0, 5)
-            .map(
-              (p: any, idx: number) =>
-                `  [${idx + 1}] "${String(p?.message || p?.id || "منشور").slice(0, 55)}" -> إعجاب: ${p?.likes || 0} | تعليق: ${p?.comments || 0} | مشاركة: ${p?.shares || 0}`
-            )
-            .join("\n");
-          lines.push(
-            `- تحليلات صفحة فيسبوك الحية ("${fb.pageName || accts.metaPageName}"): المعجبين (Fans): ${fb.fans || 0} | المتابعين: ${fb.followers || 0} | إجمالي آخر ${fbPosts.length} منشورات: (${fbLikesSum} إعجاب، ${fbCommentsSum} تعليق، ${fbSharesSum} مشاركة)${fb.topPost ? ` | أعلى تفاعل: "${fb.topPost.message || fb.topPost.id}" (${fb.topPost.likes} إعجاب، ${fb.topPost.comments} تعليق، ${fb.topPost.shares} مشاركة)` : ""}${fb.note ? ` | ملاحظة: ${fb.note}` : ""}\n  (ملاحظة صارمة: واجهة Graph API لمنشورات فيسبوك تعيد الإعجابات والتعليقات والمشاركات فقط ولا تعيد عدد مشاهدات views — ممنوع اختراع أو تخمين أرقام مشاهدات للبوستات!)${fbPostsSummary ? `\n${fbPostsSummary}` : ""}`
-          );
-        }
-        if (metaInsights?.instagram?.connected) {
-          const ig = metaInsights.instagram;
-          const igMedia = Array.isArray(ig.recentMedia) ? ig.recentMedia : [];
-          const igLikesSum = igMedia.reduce((sum: number, m: any) => sum + (Number(m?.likes) || 0), 0);
-          const igCommentsSum = igMedia.reduce((sum: number, m: any) => sum + (Number(m?.comments) || 0), 0);
-          const igSummary = igMedia
-            .slice(0, 5)
-            .map(
-              (m: any, idx: number) =>
-                `  [${idx + 1}] "${String(m?.caption || m?.id || "منشور").slice(0, 55)}" -> إعجاب: ${m?.likes || 0} | تعليق: ${m?.comments || 0}`
-            )
-            .join("\n");
-          lines.push(
-            `- تحليلات إنستجرام الحية (@${ig.username || accts.instagramUsername || ig.accountId}): المتابعين: ${ig.followers || 0} | المنشورات: ${ig.mediaCount || 0} | تفاعل آخر ${igMedia.length} منشورات: (${igLikesSum} إعجاب، ${igCommentsSum} تعليق)${ig.topMedia ? ` | أعلى منشور: "${ig.topMedia.caption || ig.topMedia.id}" (تفاعل ${ig.topMedia.engagement})` : ""}${ig.note ? ` | ملاحظة: ${ig.note}` : ""}${igSummary ? `\n${igSummary}` : ""}`
-          );
-        }
-
-        lines.push(
-          `قاعدة صارمة: ممنوع منعاً باتاً تخمين أو اختراع أسماء قنوات وهمية مثل "Tito Media Official" أو أي أرقام تقديرية! التزم حرفياً بالأسماء والأرقام الحية أعلاه فقط.`
-        );
-        liveSocialAndYouTubeContext = lines.join("\n");
+      const formattedSocial = formatLiveSocialAndYouTubeContext({
+        brandName: mentionedOrSelectedBrand?.name || activeBrandKeyForLive,
+        studioClinicId,
+        connStatus,
+        ytAnalytics,
+        metaInsights,
+      });
+      if (formattedSocial) {
+        liveSocialAndYouTubeContext = formattedSocial;
         if (brandLiveContextCache.size >= 60) {
           const oldestKey = brandLiveContextCache.keys().next().value;
           if (oldestKey) brandLiveContextCache.delete(oldestKey);
@@ -2155,41 +2085,15 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
       }
 
       case "navigate_jarvis_ui": {
-        if (persona !== "visitor") {
-          if (args.actionType === "SWITCH_BRAND") {
-            const targetSwitch =
-              persona === "tito" && args.brandNameOrId
-                ? resolveBrandDynamically(String(args.brandNameOrId), message, unifiedBrands) || targetBrand
-                : targetBrand;
-            const switchId = targetSwitch?.slug || targetSwitch?.id || brandId;
-            executedAction = {
-              type: "SWITCH_BRAND",
-              brandId: switchId,
-              brandName: targetSwitch?.name || switchId,
-              openHub: true,
-            };
-          } else if (args.actionType === "OPEN_BRAND_SUPER_WINDOW") {
-            executedAction = { type: "OPEN_BRAND_SUPER_WINDOW", brandId };
-          } else if (args.actionType === "OPEN_MODAL") {
-            executedAction = {
-              type: "OPEN_MODAL",
-              modal: args.modal || "whatsapp_connect",
-              brandId,
-            };
-          } else if (args.actionType === "TOGGLE_BOT") {
-            executedAction = {
-              type: "TOGGLE_BOT",
-              brandId,
-              status: args.botStatus || "paused",
-            };
-          } else {
-            executedAction = {
-              type: "SWITCH_TAB",
-              tab: args.tab || "obsidian_graph",
-              brandId,
-            };
-          }
-        }
+        executedAction = executeNavigateJarvisUiTool({
+          persona,
+          args,
+          brandId,
+          targetBrand,
+          message,
+          unifiedBrands,
+          resolveBrandDynamically,
+        });
         break;
       }
 
@@ -3672,75 +3576,22 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         break;
       }
 
-      case "toggle_matrix_wall": {
-        if (persona !== "tito") {
-          backendExecutionResult = { success: false, error: "شاشة Matrix Wall متاحة للماستر تيتو فقط." };
-          break;
-        }
-        const act = String(args.action || "open").toLowerCase() === "close" ? "close" : "open";
-        backendExecutionResult = {
-          success: true,
-          message: act === "open" ? "أمرك يا ماستر تيتو، تم فتح شاشة Matrix Wall بملء الشاشة." : "تم إغلاق شاشة Matrix Wall والعودة لنواة جارفس.",
-        };
-        executedAction = {
-          type: act === "open" ? "OPEN_MATRIX_WALL" : "CLOSE_MATRIX_WALL",
-        };
-        break;
-      }
-
-      case "switch_workspace_scope": {
-        if (persona !== "tito") {
-          backendExecutionResult = { success: false, error: "التبديل للقيادة الشاملة متاح للماستر تيتو فقط." };
-          break;
-        }
-        const scope = String(args.scope || "global").toLowerCase() === "brand" ? "brand" : "global";
-        const resolvedScopeBrand =
-          scope === "brand" && args.brandNameOrId
-            ? resolveBrandDynamically(String(args.brandNameOrId), message, unifiedBrands) || targetBrand
-            : null;
-        backendExecutionResult = {
-          success: true,
-          scope,
-          brandId: scope === "global" ? "__ALL__" : (resolvedScopeBrand?.slug || resolvedScopeBrand?.id || brandId),
-          message:
-            scope === "global"
-              ? "أمرك يا ماستر، تم التبديل إلى وضع القيادة الشاملة لكل المنظومة."
-              : `أمرك يا ماستر، تم فتح مساحة براند ${resolvedScopeBrand?.name || targetBrand.name}.`,
-        };
-        executedAction = {
-          type: "SWITCH_WORKSPACE_SCOPE",
-          scope,
-          brandId: scope === "global" ? "__ALL__" : (resolvedScopeBrand?.slug || resolvedScopeBrand?.id || brandId),
-        };
-        break;
-      }
-
+      case "toggle_matrix_wall":
+      case "switch_workspace_scope":
       case "analyze_market_technicals":
       case "open_live_trading_chart": {
-        if (persona !== "tito") {
-          backendExecutionResult = { success: false, error: "أداة التداول والتحليل الفني مخصصة للماستر تيتو فقط." };
-          break;
-        }
-        try {
-          const { analyzeMarketSymbol } = await import("./tradingAnalysisService");
-          const sym = String(args.symbol || "BTCUSDT").trim();
-          const tf = String(args.interval || "1h").trim();
-          const tech = await analyzeMarketSymbol(sym, tf);
-          backendExecutionResult = {
-            success: Boolean(tech.ok),
-            ...tech,
-            message: tech.signalSummaryAr || tech.error || "تم تجهيز بيانات الشارت",
-          };
-          executedAction = {
-            type: "OPEN_TRADING_CHART",
-            tab: "trading_desk",
-            symbol: tech.symbol,
-            interval: tech.interval,
-            analysis: tech,
-          };
-        } catch (err: any) {
-          backendExecutionResult = { success: false, error: err?.message || "Trading analysis failed" };
-        }
+        const res = await executeTradingOrWallTool({
+          callName: call.name,
+          args,
+          persona,
+          brandId,
+          targetBrandName: targetBrand.name,
+          message,
+          unifiedBrands,
+          resolveBrandDynamically,
+        });
+        backendExecutionResult = res.backendExecutionResult;
+        executedAction = res.executedAction;
         break;
       }
     }
@@ -3895,60 +3746,14 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
     }
   }
 
-  // Deterministic UI action fallback if Admin asked to open a view or switch brand and Gemini replied in text only
-  if (persona === "tito" && !executedAction) {
-    if (/صالة العرض|الاعتماد|showroom/i.test(message)) {
-      const cid = String(resolvedBrand?.id || selectedBrandId || "1");
-      executedAction = {
-        type: "STUDIO_EMBED_VIEW",
-        view: "showroom",
-        clinicId: cid,
-        embedUrl: titoStudioApi.buildStudioEmbedUrl("showroom", cid),
-        actionExecuted: "ui.navigate",
-      };
-    } else if (/استوديو المحتوى|افتح الاستوديو|generator/i.test(message)) {
-      const cid = String(resolvedBrand?.id || selectedBrandId || "1");
-      executedAction = {
-        type: "STUDIO_EMBED_VIEW",
-        view: "generator",
-        clinicId: cid,
-        embedUrl: titoStudioApi.buildStudioEmbedUrl("generator", cid),
-        actionExecuted: "ui.navigate",
-      };
-    } else if (/اقفل\s*(?:ال)?ماتركس|غلق\s*(?:ال)?ماتركس|اغلاق\s*(?:ال)?ماتركس|ارجع\s*(?:ل|إلى)?جارفس|matrix\s*close/i.test(message)) {
-      executedAction = { type: "CLOSE_MATRIX_WALL" };
-    } else if (/ماتركس|matrix\s*wall|وول\s*ماتركس|شاشة\s*العمليات\s*الكاملة/i.test(message)) {
-      executedAction = { type: "OPEN_MATRIX_WALL" };
-    } else if (/القيادة\s*الشاملة|الوضع\s*العام|كل\s*المنظومة|اطلع\s*من\s*البراند/i.test(message)) {
-      executedAction = { type: "SWITCH_WORKSPACE_SCOPE", scope: "global", brandId: "__ALL__" };
-    } else if (/خريطة ذهنية|الخريطة الذهنية|mind\s*map/i.test(message)) {
-      executedAction = {
-        type: "SWITCH_TAB",
-        tab: "mind_map",
-        brandId: resolvedBrand?.id || selectedBrandId || "",
-      };
-    } else if (/غرفة التداول|شارت|تداول|بيتكوين|BTCUSDT|XAUUSD|ذهب/i.test(message)) {
-      executedAction = {
-        type: "OPEN_TRADING_CHART",
-        tab: "trading_desk",
-        symbol: /XAU|ذهب/i.test(message) ? "XAUUSD" : /ETH/i.test(message) ? "ETHUSDT" : "BTCUSDT",
-        interval: "1h",
-      };
-    } else if (/افتح|افتحلي|افتح لى|اعرض|وريني|شغل|انقل/i.test(message) && resolvedBrand?.id) {
-      executedAction = {
-        type: "SWITCH_BRAND",
-        brandId: resolvedBrand.slug || resolvedBrand.id,
-        brandName: resolvedBrand.name,
-        openHub: true,
-      };
-    }
-  } else if (persona === "client" && !executedAction && /افتح|اعرض|وريني|لوحة|براندي/i.test(message) && resolvedBrand?.id) {
-    executedAction = {
-      type: "SWITCH_BRAND",
-      brandId: resolvedBrand.slug || resolvedBrand.id,
-      brandName: resolvedBrand.name,
-      openHub: true,
-    };
+  // Deterministic UI action fallback if Admin/Client asked to open a view or switch brand and Gemini replied in text only
+  if (!executedAction) {
+    executedAction = resolveFallbackUiAction({
+      persona,
+      message,
+      resolvedBrand,
+      selectedBrandId,
+    });
   }
 
   // Detect existing business name mentioned by visitor to auto-sync onboarding card

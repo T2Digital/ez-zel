@@ -309,10 +309,54 @@ async function runLayerBHeadlessBrowserE2E() {
   }
 }
 
+async function runLayerCAuthAndActivationGates() {
+  console.log(`\n[Layer C] Probing Cloud Mind-Map, Client Isolation & Manual Receipt Activation Gates on ${BASE_URL}...`);
+
+  const mmUnauth = await fetch(`${BASE_URL}/api/mindmap/notes`, { signal: AbortSignal.timeout(8000) });
+  assert.equal(mmUnauth.status, 401, "Unauthenticated GET /api/mindmap/notes must return 401");
+  console.log("  ✓ GET /api/mindmap/notes (unauth) -> 401");
+
+  const clientBrandsUnauth = await fetch(`${BASE_URL}/api/client/my-brands`, { signal: AbortSignal.timeout(8000) });
+  assert.ok(
+    clientBrandsUnauth.status === 401 || clientBrandsUnauth.status === 403,
+    `Unauthenticated GET /api/client/my-brands must return 401 or 403, got ${clientBrandsUnauth.status}`
+  );
+  console.log(`  ✓ GET /api/client/my-brands (unauth) -> ${clientBrandsUnauth.status}`);
+
+  const subsUnauth = await fetch(`${BASE_URL}/api/payments/paymob/subscriptions`, { signal: AbortSignal.timeout(8000) });
+  assert.ok(
+    subsUnauth.status === 401 || subsUnauth.status === 403,
+    `Unauthenticated GET /api/payments/paymob/subscriptions must return 401 or 403, got ${subsUnauth.status}`
+  );
+  console.log(`  ✓ GET /api/payments/paymob/subscriptions (unauth) -> ${subsUnauth.status}`);
+
+  const decisionUnauth = await fetch(`${BASE_URL}/api/payments/manual-receipt/FAKE_ORDER/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE_URL },
+    body: JSON.stringify({ decision: "approve" }),
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.ok(
+    decisionUnauth.status === 401 || decisionUnauth.status === 403,
+    `Unauthenticated manual-receipt decision must return 401 or 403, got ${decisionUnauth.status}`
+  );
+  console.log(`  ✓ POST /api/payments/manual-receipt/:id/decision (unauth) -> ${decisionUnauth.status}`);
+
+  const invalidReceiptRes = await fetch(`${BASE_URL}/api/payments/manual-receipt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE_URL },
+    body: JSON.stringify({ brandId: "smoke_test", amountEgp: 5000, proofImageUrl: "" }),
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(invalidReceiptRes.status, 400, "Missing receipt proof must fail validation with 400");
+  console.log("  ✓ POST /api/payments/manual-receipt rejects missing proof with 400");
+}
+
 async function main() {
   const start = Date.now();
   await runLayerAApiAndLiveWs();
   await runLayerBHeadlessBrowserE2E();
+  await runLayerCAuthAndActivationGates();
   console.log(`\n✅ ALL PRODUCTION E2E SMOKE CHECKS PASSED in ${((Date.now() - start) / 1000).toFixed(1)}s`);
 }
 

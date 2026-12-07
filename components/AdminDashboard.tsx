@@ -73,6 +73,8 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
       adminManagedBrandsCount: number;
       clientJoinDates: string[];
   }>({ totalAccounts: 0, activePaidAccounts: 0, confirmedRevenueEgp: 0, adminManagedBrandsCount: 0, clientJoinDates: [] });
+  const [manualReceiptRequests, setManualReceiptRequests] = useState<any[]>([]);
+  const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [globalRules, setGlobalRules] = useState('');
@@ -171,11 +173,18 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
           try {
               const headers = await getAdminAuthHeaders();
               if (!headers['Authorization']) return;
-              const [revResp, finResp, regResp] = await Promise.all([
+              const [revResp, finResp, regResp, subsResp] = await Promise.all([
                   fetch('/api/admin/revenue/summary', { credentials: 'include', headers }).catch(() => null),
                   fetch('/api/system/real-financials', { credentials: 'include', headers }).catch(() => null),
                   fetch('/api/admin/brands/registry', { credentials: 'include', headers }).catch(() => null),
+                  fetch('/api/payments/paymob/subscriptions', { credentials: 'include', headers }).catch(() => null),
               ]);
+              const subsJson = subsResp ? await subsResp.json().catch(() => null) : null;
+              if (subsJson?.ok && Array.isArray(subsJson.subscriptions)) {
+                  setManualReceiptRequests(
+                      subsJson.subscriptions.filter((s: any) => s?.status === 'pending_manual_review')
+                  );
+              }
               const revJson = revResp ? await revResp.json().catch(() => null) : null;
               if (revJson?.ok) {
                   setPaymobRevenueSummary({
@@ -366,7 +375,32 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
   ];
 
   const filteredProfiles = realProfiles.filter(p => (p.name || '').toLowerCase().includes((searchQuery || '').toLowerCase()) || (p.email || '').toLowerCase().includes((searchQuery || '').toLowerCase()));
+  const handleManualReceiptDecision = async (orderId: string, decision: 'approve' | 'reject') => {
+      setProcessingOrderId(orderId);
+      try {
+          const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+          const res = await fetch(`/api/payments/manual-receipt/${encodeURIComponent(orderId)}/decision`, {
+              method: 'POST',
+              credentials: 'include',
+              headers,
+              body: JSON.stringify({ decision }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.ok) {
+              alert(data?.error || 'تعذر تنفيذ القرار، حاول مرة أخرى');
+              return;
+          }
+          setManualReceiptRequests((prev) => prev.filter((r) => String(r?.orderId) !== orderId));
+          alert(decision === 'approve' ? 'تم اعتماد الإيصال وتفعيل اشتراك البراند فوراً ✅' : 'تم رفض الطلب');
+      } catch (e: any) {
+          alert(e?.message || 'خطأ في الشبكة');
+      } finally {
+          setProcessingOrderId(null);
+      }
+  };
+
   const pendingRequests = realProfiles.filter(p => p.status === 'pending' && p.paymentProof);
+  const totalPendingActivations = pendingRequests.length + manualReceiptRequests.length;
   const activeMembers = filteredProfiles.filter(p => p.status === 'active');
   const trialAndFreeMembers = filteredProfiles.filter(p => p.status !== 'active' && p.status !== 'pending');
   const [memberFilter, setMemberFilter] = useState<AdminMemberFilter>('all');
@@ -402,7 +436,7 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
         {activeView !== 'core' && activeView !== 'broadcast' && activeView !== 'architecture' && (
             <AdminGovernanceRibbon
               realProfiles={realProfiles}
-              pendingRequestsCount={pendingRequests.length}
+              pendingRequestsCount={totalPendingActivations}
               activeMembersCount={activeMembers.length}
               marketersList={marketersList}
               activeFilter={memberFilter}
@@ -453,11 +487,63 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
             </>
         )}
 
-        {/* PENDING REQUESTS */}
-        {activeView === 'requests' && (
+        {/* PENDING REQUESTS (Cloud/Manual InstaPay & Wallet Receipts + Legacy Profiles) */}
+        {(activeView === 'requests' || (activeView === 'members' && memberFilter === 'pending')) && (
             <>
-                <h3 className="text-sm font-black text-amber-500 mb-4 flex items-center gap-2"><CreditCard className="w-4 h-4" /> طلبات الاشتراك ({pendingRequests.length})</h3>
-                {pendingRequests.length === 0 ? <p className="text-white/30 text-xs text-center py-10">مفيش طلبات جديدة يا ريس.</p> : pendingRequests.map(u => (
+                {manualReceiptRequests.length > 0 && (
+                    <div className="mb-6 space-y-3">
+                        <h3 className="text-sm font-black text-emerald-400 flex items-center gap-2">
+                            <CreditCard className="w-4 h-4" /> طلبات تفعيل الاشتراكات المعلّقة — InstaPay والمحافظ ({manualReceiptRequests.length})
+                        </h3>
+                        {manualReceiptRequests.map((reqItem) => (
+                            <div key={reqItem.orderId} className="p-5 rounded-[24px] border border-emerald-500/35 bg-emerald-500/5 flex flex-col gap-3">
+                                <div className="flex justify-between items-start gap-3">
+                                    <div className="space-y-1">
+                                        <h4 className="font-black text-base text-white">{reqItem.brandName || reqItem.customerName || reqItem.brandId}</h4>
+                                        <p className="text-xs text-slate-300">
+                                            الهاتف: <span dir="ltr" className="font-mono">{reqItem.customerPhone || 'غير مسجل'}</span> • الطريقة: <span className="font-bold text-amber-300">{reqItem.method || 'instapay'}</span>
+                                        </p>
+                                        <span className="text-[11px] text-emerald-300 font-bold bg-emerald-950/50 border border-emerald-400/30 px-2.5 py-0.5 rounded-full inline-block">
+                                            {reqItem.planName || reqItem.planId} — {reqItem.amountEgp} ج.م ({reqItem.billingCycle === 'yearly' ? 'سنوي' : 'شهري'})
+                                        </span>
+                                    </div>
+                                    {reqItem.proofImageUrl && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedProof(reqItem.proofImageUrl)}
+                                            className="p-3 bg-white/10 rounded-xl hover:bg-white/20 transition-all cursor-pointer"
+                                            title="عرض صورة الإيصال"
+                                        >
+                                            <ImageIcon className="w-5 h-5 text-white" />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={processingOrderId === reqItem.orderId}
+                                        onClick={() => handleManualReceiptDecision(reqItem.orderId, 'approve')}
+                                        className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-xl text-xs font-black text-white cursor-pointer transition-all"
+                                    >
+                                        ✅ اعتماد وتفعيل فوري للبراند
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={processingOrderId === reqItem.orderId}
+                                        onClick={() => handleManualReceiptDecision(reqItem.orderId, 'reject')}
+                                        className="px-4 py-2.5 bg-red-600/20 rounded-xl text-red-400 hover:bg-red-600 hover:text-white transition-all cursor-pointer"
+                                        title="رفض الطلب"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                <h3 className="text-sm font-black text-amber-500 mb-4 flex items-center gap-2"><CreditCard className="w-4 h-4" /> طلبات اشتراك الحسابات ({pendingRequests.length})</h3>
+                {pendingRequests.length === 0 && manualReceiptRequests.length === 0 ? <p className="text-white/30 text-xs text-center py-10">مفيش طلبات جديدة يا ريس.</p> : pendingRequests.map(u => (
                     <div key={u.email} className="p-6 rounded-[24px] border border-amber-500/30 bg-amber-500/5 flex flex-col gap-4 mb-4">
                         <div className="flex justify-between items-start">
                             <div><h3 className="font-black text-lg">{u.name}</h3><p className="text-xs opacity-50">{u.email}</p><span className="text-[10px] text-amber-300 font-bold bg-amber-900/20 px-2 py-1 rounded mt-1 inline-block">{u.subscriptionCycle === 'yearly' ? 'سنوي (10,000)' : 'شهري (1,000)'}</span></div>

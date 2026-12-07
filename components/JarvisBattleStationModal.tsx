@@ -41,9 +41,10 @@ const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArc
 const JarvisMindMapWorkspace = React.lazy(() => import('./jarvis/JarvisMindMapWorkspace').then(m => ({ default: m.JarvisMindMapWorkspace })));
 const JarvisTradingDesk = React.lazy(() => import('./jarvis/JarvisTradingDesk').then(m => ({ default: m.JarvisTradingDesk })));
 const CommandWallMatrix = React.lazy(() => import('./CommandWallMatrix').then(m => ({ default: m.CommandWallMatrix })));
-import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
-
-const SOVEREIGN_GLOBAL_SCOPE = '__ALL__';
+import { jarvisVoiceSocket, type VoiceSocketState } from '../services/jarvisVoiceSocketService';
+import { useJarvisBrandScope, SOVEREIGN_GLOBAL_SCOPE } from '../hooks/useJarvisBrandScope';
+import { useJarvisVoiceSession } from '../hooks/useJarvisVoiceSession';
+import { useJarvisActions } from '../hooks/useJarvisActions';
 import { normalizeArabicBrandText, normalizeIdKey, normalizePhoneKey } from '../services/brandCanonicalizer';
 import { BRAND_VAULT } from '../services/brandVault';
 import { shadowDB } from '../services/dbService';
@@ -143,8 +144,42 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     return 'visitor';
   });
   const [textCommandInput, setTextCommandInput] = useState('');
-  const [isPlayingVoice, setIsPlayingVoice] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
+  const {
+    wakeWordEnabled,
+    wakeArmed,
+    setWakeArmed,
+    wakeWordEnabledRef,
+    wakeArmedUntilRef,
+    manualDirectListenRef,
+    isListening,
+    setIsListening,
+    voiceSocketState,
+    setVoiceSocketState,
+    isPlayingVoice,
+    setIsPlayingVoice,
+    isThinking,
+    setIsThinking,
+    liveVoiceMode,
+    isLiveApiConnected,
+    setIsLiveApiConnected,
+    voicePhase,
+    voicePhaseRef,
+    setVoicePhaseSync,
+    isPlayingVoiceRef,
+    isThinkingRef,
+    autoLoopEnabledRef,
+    isOpenRef,
+    liveVoiceModeRef,
+    micRestartTimerRef,
+    startListeningLoopRef,
+    startGeminiLiveVoiceRef,
+    jarvisWakeEngineRef,
+    handleSendLiveCommandRef,
+    clearMicRestartTimer,
+    startWakeStandbySafely,
+    scheduleMicRestart,
+  } = useJarvisVoiceSession({ isOpen });
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isAdkVentureOpen, setIsAdkVentureOpen] = useState(false);
   const [adkPresetName, setAdkPresetName] = useState('');
@@ -152,12 +187,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [isConstellationFullscreen, setIsConstellationFullscreen] = useState(false);
   const [isMatrixWallOpen, setIsMatrixWallOpen] = useState(false);
   const [isEzZelNavOpen, setIsEzZelNavOpen] = useState(false);
-  const [wakeWordEnabled] = useState<boolean>(true);
-  const [wakeArmed, setWakeArmed] = useState(false);
-  const wakeWordEnabledRef = useRef(true);
-  const wakeArmedUntilRef = useRef<number>(0);
-  const manualDirectListenRef = useRef<boolean>(false);
-  useEffect(() => { wakeWordEnabledRef.current = wakeWordEnabled; }, [wakeWordEnabled]);
   const [isBrandSuperWindowOpen, setIsBrandSuperWindowOpen] = useState(false);
   const [graphFilter, setGraphFilter] = useState<'all' | 'studio' | 'agent' | 'ezzel'>('all');
   const [graphZoom, setGraphZoom] = useState<number>(1);
@@ -202,9 +231,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     '[T2OS]: جاري مزامنة الأنظمة الحية (الظل + الاستوديو + الأيجنت)...'
   ]);
 
-  // Two-Way Live Conversation State
-  const [isListening, setIsListening] = useState(false);
-  const [voiceSocketState, setVoiceSocketState] = useState<VoiceSocketState>('disconnected');
   const [lastJarvisReply, setLastJarvisReply] = useState<string>('');
   const [transcript, setTranscript] = useState(() => {
     try {
@@ -234,72 +260,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       try { localStorage.setItem('ezzel_last_jarvis_transcript', transcript); } catch {}
     }
   }, [transcript]);
-  const [voicePhase, setVoicePhase] = useState<JarvisVoicePhase>('idle');
-  const voicePhaseRef = useRef<JarvisVoicePhase>('idle');
-  const setVoicePhaseSync = useCallback((phase: JarvisVoicePhase) => {
-    voicePhaseRef.current = phase;
-    if (typeof window !== 'undefined') {
-      (window as any).__T2_JARVIS_SPEAKING__ = phase === 'speaking' || phase === 'thinking';
-    }
-    setVoicePhase(phase);
-  }, []);
-  const micRestartTimerRef = useRef<any>(null);
-  const startListeningLoopRef = useRef<(isManualTap?: boolean) => void>(() => {});
-  const startGeminiLiveVoiceRef = useRef<() => Promise<boolean>>(async () => false);
-  const liveVoiceModeRef = useRef<boolean>(true);
-  const jarvisWakeEngineRef = useRef<WakeWordEngine | null>(null);
-  const handleSendLiveCommandRef = useRef<(cmd: string, opts?: { silent?: boolean }) => Promise<{ ok: boolean; replyText?: string; action?: any; executionResult?: any }>>(
-    async () => ({ ok: false })
-  );
-  const clearMicRestartTimer = useCallback(() => {
-    if (micRestartTimerRef.current) {
-      clearTimeout(micRestartTimerRef.current);
-      micRestartTimerRef.current = null;
-    }
-  }, []);
-  const startWakeStandbySafely = useCallback(() => {
-    if (
-      !isOpenRef.current ||
-      !wakeWordEnabledRef.current ||
-      voicePhaseRef.current === 'thinking' ||
-      voicePhaseRef.current === 'speaking' ||
-      voicePhaseRef.current === 'listening' ||
-      isPlayingVoiceRef.current ||
-      isThinkingRef.current ||
-      isShadowVoicePlaying()
-    ) {
-      return;
-    }
-    try {
-      jarvisWakeEngineRef.current?.start();
-      setVoicePhaseSync('standby_wake');
-    } catch {}
-  }, [setVoicePhaseSync]);
-
-  const scheduleMicRestart = useCallback((delayMs: number, manualTap: boolean = false) => {
-    clearMicRestartTimer();
-    micRestartTimerRef.current = setTimeout(() => {
-      micRestartTimerRef.current = null;
-      if (
-        !isOpenRef.current ||
-        !autoLoopEnabledRef.current ||
-        voicePhaseRef.current === 'thinking' ||
-        voicePhaseRef.current === 'speaking' ||
-        isPlayingVoiceRef.current ||
-        isThinkingRef.current ||
-        isShadowVoicePlaying()
-      ) {
-        return;
-      }
-      if (manualTap) {
-        startListeningLoopRef.current(true);
-      } else if (wakeWordEnabledRef.current) {
-        startWakeStandbySafely();
-      } else {
-        startListeningLoopRef.current(true);
-      }
-    }, delayMs);
-  }, [clearMicRestartTimer, startWakeStandbySafely]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -513,12 +473,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       }
     }, 55);
   }, []);
-  const [isThinking, setIsThinking] = useState(false);
-  const [liveVoiceMode] = useState<boolean>(true);
-  useEffect(() => {
-    liveVoiceModeRef.current = liveVoiceMode;
-  }, [liveVoiceMode]);
-  const [isLiveApiConnected, setIsLiveApiConnected] = useState<boolean>(false);
   const liveOutputBufferRef = useRef<string>('');
   const [isConstellationCollapsed, setIsConstellationCollapsed] = useState<boolean>(false);
   const [isMoreAdminMenuOpen, setIsMoreAdminMenuOpen] = useState<boolean>(false);
@@ -549,10 +503,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [pendingGreetingPlay, setPendingGreetingPlay] = useState(false);
   const autoGreetedKeyRef = useRef<string>('');
   const recognitionRef = useRef<any>(null);
-  const autoLoopEnabledRef = useRef<boolean>(false);
-  const isOpenRef = useRef<boolean>(isOpen);
   useEffect(() => {
-    isOpenRef.current = isOpen;
     if (!isOpen) {
       autoLoopEnabledRef.current = false;
       autoGreetedKeyRef.current = '';
@@ -689,22 +640,33 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isMatrixWallOpen, isConstellationFullscreen, isWaConnectModalOpen, isMetaConnectModalOpen, isBrandingModalOpen, isCrmModalOpen, isMetaReadinessOpen, isBrandSuperWindowOpen, studioEmbed?.open, agentEmbed?.open, activeDeckTab, isMasterAdmin, adminPreviewVisitor, onClose]);
 
-  // Selected Brand for Active Deep Interaction across all 3 Apps
-  const [selectedBrandId, setSelectedBrandId] = useState<string>(() => {
+  const [allBrandsList, setAllBrandsList] = useState<any[]>(() => {
     try {
-      const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
+      const raw = localStorage.getItem('t2_session_brands_v1');
       if (raw) {
-        const p = JSON.parse(raw);
-        if (
-          p?.selectedBrandId &&
-          (p?.ownerEmail || 'visitor') === ownerScopeKey &&
-          Date.now() - (p.updatedAt || 0) < 24 * 60 * 60 * 1000
-        ) {
-          return String(p.selectedBrandId);
-        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {}
-    return isMasterAdmin ? SOVEREIGN_GLOBAL_SCOPE : '';
+    return [];
+  });
+  const [selectedPost, setSelectedPost] = useState<any>(null);
+
+  // Scoped Brand Selection (fresh Master Admin opens in Sovereign Global Scope __ALL__)
+  const {
+    selectedBrandId,
+    setSelectedBrandId,
+    isGlobalMasterScope,
+    currentSelectedBrand,
+    handleSelectBrand,
+  } = useJarvisBrandScope({
+    isMasterAdmin,
+    adminPreviewVisitor,
+    ownerScopeKey,
+    allBrandsList,
+    setStudioEmbed,
+    setAgentEmbed,
+    setSelectedPost,
   });
 
   useEffect(() => {
@@ -749,6 +711,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       localStorage.setItem(
         't2_jarvis_ui_state_v1',
         JSON.stringify({
+          scopeVersion: 2,
           ownerEmail: ownerScopeKey,
           activeDeckTab,
           selectedBrandId,
@@ -834,16 +797,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [newServicePrice, setNewServicePrice] = useState<string>('');
   const [botPromptInput, setBotPromptInput] = useState<string>('');
   const [isSavingCatalog, setIsSavingCatalog] = useState<boolean>(false);
-  const [allBrandsList, setAllBrandsList] = useState<any[]>(() => {
-    try {
-      const raw = localStorage.getItem('t2_session_brands_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return [];
-  });
   const [activeBrandLiveBookings, setActiveBrandLiveBookings] = useState<number>(0);
   const [isGeneratingBriefing, setIsGeneratingBriefing] = useState<boolean>(false);
 
@@ -938,7 +891,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
     return merged;
   }, []);
-  const [selectedPost, setSelectedPost] = useState<any>(null);
   const [isPublishingPost, setIsPublishingPost] = useState<boolean>(false);
   const [isLaunchingCampaign, setIsLaunchingCampaign] = useState<boolean>(false);
   const [isCloningBrand, setIsCloningBrand] = useState<boolean>(false);
@@ -1595,37 +1547,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   if (!isOpen) return null;
 
-  const isGlobalMasterScope =
-    isMasterAdmin && !adminPreviewVisitor && (!selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE);
-  const selectedBrand =
-    selectedBrandId && selectedBrandId !== SOVEREIGN_GLOBAL_SCOPE
-      ? (allBrandsList.find(b => b.id === selectedBrandId || b.slug === selectedBrandId) || null)
-      : null;
-  const currentSelectedBrand = isGlobalMasterScope ? null : (selectedBrand || allBrandsList[0] || null);
-
-  const handleSelectBrand = (brandId: string) => {
-    if (brandId === SOVEREIGN_GLOBAL_SCOPE) {
-      setSelectedBrandId(SOVEREIGN_GLOBAL_SCOPE);
-      setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-      setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-      return;
-    }
-    setSelectedBrandId(brandId);
-    const b = allBrandsList.find(x => x.id === brandId || x.slug === brandId);
-    if (b) {
-      if (b.weekContentPlan?.[0]) {
-        setSelectedPost({
-          ...b.weekContentPlan[0],
-          brandId: b.id,
-          brandName: b.name,
-          platform: 'Instagram & Facebook (Meta Graph)',
-          status: 'PUBLISHED'
-        });
-      }
-      // Silent button activation
-    }
-  };
-
   const openRealStudioUnderCore = async (view: string = 'calendar', explicitBrandId?: string) => {
     const cleanExplicit = explicitBrandId && explicitBrandId !== SOVEREIGN_GLOBAL_SCOPE ? explicitBrandId : '';
     const targetObj =
@@ -2082,8 +2003,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   const isMobile = typeof window !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
   const isContinuousLiveRef = useRef<boolean>(false);
-  const isPlayingVoiceRef = useRef<boolean>(false);
-  const isThinkingRef = useRef<boolean>(false);
 
   const dedupeAndroidSpeechResults = (results: any): { finals: string; interim: string } => {
     const finalSegments: string[] = [];
@@ -2827,6 +2746,38 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     toast.info('تم إيقاف التحليل — يمكنك كتابة أو قول أمرك الآن.');
   }, []);
 
+  const applyJarvisAction = useJarvisActions({
+    persona,
+    isMasterAdmin,
+    adminPreviewVisitor,
+    currentSelectedBrand,
+    selectedBrandId,
+    selectedPost,
+    allBrandsList,
+    appendLiveLog,
+    setIsMatrixWallOpen,
+    setTradingDeskState,
+    setStudioEmbed,
+    setAgentEmbed,
+    setActiveDeckTab,
+    setIsBrandSuperWindowOpen,
+    setSelectedPost,
+    setBrandingForm,
+    setDetectedVisitorBrand,
+    setActiveDynamicWidget,
+    setAllBrandsList,
+    setBotStates,
+    mergeBrandsDeduped,
+    handleSelectBrand,
+    handleInspectObsidianNode,
+    handleOpenWhatsAppConnectModal,
+    handleOpenMetaConnectModal,
+    handlePublishPost,
+    handleLaunchAdForPost,
+    fetchObsidianVault,
+    scrollToWorkspace,
+  });
+
   // Process Live Voice Command through Jarvis Brain & Gemini Human TTS
   const handleSendLiveCommand = async (
     commandText: string,
@@ -3116,187 +3067,13 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           isThinkingRef.current = false;
         }
 
-        // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER (Multi-step actions + single fallback)
+        // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER (Delegated to modular useJarvisActions hook)
         const actionsToRun =
           Array.isArray(data.actions) && data.actions.length > 0
             ? data.actions
             : data.action
               ? [data.action]
               : [];
-
-        const applyJarvisAction = (act: any) => {
-          if (!act) return;
-          appendLiveLog(`[EXEC_ACTION]: ${act.type} -> ${act.tab || act.symbol || act.scope || act.modal || act.action || act.brandId || 'OK'}`);
-          if (act.type === 'OPEN_INVOICE_PRINT' && act.url) {
-            window.open(act.url, '_blank', 'noopener,noreferrer');
-          }
-          if (act.type === 'OPEN_MATRIX_WALL' && isMasterAdmin && !adminPreviewVisitor) {
-            setIsMatrixWallOpen(true);
-          }
-          if (act.type === 'CLOSE_MATRIX_WALL') {
-            setIsMatrixWallOpen(false);
-          }
-          if (act.type === 'SWITCH_WORKSPACE_SCOPE' && isMasterAdmin && !adminPreviewVisitor) {
-            if (act.scope === 'global' || act.brandId === SOVEREIGN_GLOBAL_SCOPE) {
-              handleSelectBrand(SOVEREIGN_GLOBAL_SCOPE);
-              setActiveDeckTab('mind_map');
-              scrollToWorkspace();
-            } else if (act.brandId) {
-              handleSelectBrand(act.brandId);
-              handleInspectObsidianNode(act.brandId);
-              setActiveDeckTab('brand_hub');
-              scrollToWorkspace();
-            }
-          }
-          if (act.type === 'OPEN_TRADING_CHART' && isMasterAdmin && !adminPreviewVisitor) {
-            setTradingDeskState({
-              symbol: String(act.symbol || 'BTCUSDT').toUpperCase(),
-              interval: String(act.interval || '1h'),
-              analysis: act.analysis || null,
-            });
-            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setActiveDeckTab('trading_desk');
-            scrollToWorkspace();
-          }
-          if ((act.type === 'SWITCH_BRAND' || act.type === 'OPEN_BRAND_HUB') && persona !== 'visitor') {
-            if (act.brandId) {
-              handleSelectBrand(act.brandId);
-              handleInspectObsidianNode(act.brandId);
-            }
-            setIsBrandSuperWindowOpen(false);
-            setActiveDeckTab('brand_hub');
-            scrollToWorkspace();
-          }
-          if (act.type === 'STUDIO_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
-            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setStudioEmbed({
-              open: true,
-              view: act.view || 'calendar',
-              clinicId: act.clinicId || '1',
-              embedUrl: act.embedUrl
-            });
-            scrollToWorkspace();
-          }
-          if (act.type === 'AGENT_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
-            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
-            setAgentEmbed({
-              open: true,
-              windowName: act.windowName || 'crm',
-              brandId: act.brandId || currentSelectedBrand?.id || '',
-              embedUrl: act.embedUrl
-            });
-            scrollToWorkspace();
-          }
-          if (act.type === 'SWITCH_TAB' && act.tab) {
-            if (persona !== 'visitor' || act.tab === 'mind_map') {
-              const targetId = act.brandId || act.result?.brandId || act.result?.brand?.id;
-              const targetBrandName = act.brandName || act.result?.brandName || act.result?.brand?.name;
-              if (targetId) {
-                handleSelectBrand(targetId);
-                handleInspectObsidianNode(targetId);
-              }
-              if (act.result?.post) {
-                setSelectedPost({
-                  ...act.result.post,
-                  brandId: targetId || act.result.post.brandId,
-                  brandName: targetBrandName || act.result.post.brandName,
-                  visualUrl: act.result.post.visualUrl || act.result?.visualUrl,
-                });
-              }
-              const mappedTab = act.tab === 'obsidian_graph' ? 'brand_hub' : act.tab;
-              if (mappedTab === 'trading_desk' && (!isMasterAdmin || adminPreviewVisitor)) {
-                setActiveDeckTab('brand_hub');
-              } else {
-                setActiveDeckTab(mappedTab);
-              }
-              scrollToWorkspace();
-            }
-          } else if (act.type === 'VISITOR_DIAGNOSTIC_UPDATE' && act.visitorUpdate) {
-            const upd = act.visitorUpdate;
-            setBrandingForm(prev => ({
-              ...prev,
-              ...(upd.hasExistingBusiness !== undefined ? { isNewBusiness: !upd.hasExistingBusiness } : {}),
-              ...(upd.industry ? { category: upd.industry } : {}),
-              ...(upd.hasWebsite !== undefined ? { hasWebsite: upd.hasWebsite } : {}),
-              ...(upd.hasSocialPages !== undefined ? { hasSocialPages: upd.hasSocialPages } : {}),
-              ...(upd.phone ? { phone: upd.phone } : {})
-            }));
-            setDetectedVisitorBrand(prev => ({
-              ...prev,
-              ...(upd.hasExistingBusiness !== undefined ? { hasExistingBusiness: upd.hasExistingBusiness } : {}),
-              ...(upd.industry ? { industry: upd.industry } : {}),
-              ...(upd.businessName ? { businessName: upd.businessName } : {}),
-              ...(upd.phone ? { phone: upd.phone } : {}),
-            }));
-          } else if (act.type === 'OPEN_BRAND_SUPER_WINDOW' && persona !== 'visitor') {
-            if (act.brandId) {
-              handleSelectBrand(act.brandId);
-              handleInspectObsidianNode(act.brandId);
-            }
-            setIsBrandSuperWindowOpen(true);
-          } else if (act.type === 'OPEN_MODAL') {
-            if (act.brandId) handleSelectBrand(act.brandId);
-            if (act.modal === 'whatsapp_connect') {
-              handleOpenWhatsAppConnectModal(act.brandId);
-            } else if (act.modal === 'meta_connect') {
-              handleOpenMetaConnectModal(act.brandId);
-            } else if (act.modal === 'brand_super_window' && persona !== 'visitor') {
-              setIsBrandSuperWindowOpen(true);
-            }
-          } else if (act.type === 'DYNAMIC_WIDGET') {
-            if (act.data?.brand?.id) {
-              setAllBrandsList(prev => mergeBrandsDeduped(prev, [act.data.brand], !isMasterAdmin));
-            }
-            if (act.brandId) handleSelectBrand(act.brandId);
-            setActiveDynamicWidget({ widgetType: act.widgetType || 'analytics_kpis', data: act.data || {} });
-          } else if (act.type === 'TRIGGER_ACTION') {
-            if (act.brandId) {
-              handleSelectBrand(act.brandId);
-            }
-            if (act.result?.post) {
-              setSelectedPost(act.result.post);
-            }
-            if (act.action === 'PUBLISH_POST') {
-              handlePublishPost(act.brandId || selectedBrandId, 0);
-            } else if (act.action === 'LAUNCH_CAMPAIGN') {
-              handleLaunchAdForPost(act.result?.post || selectedPost);
-            }
-          } else if (act.type === 'RUN_SANDBOX') {
-            setActiveDeckTab('studio_calendar');
-            if (act.companyName) {
-              const matched = allBrandsList.find(b => (b.name || '').includes(act.companyName));
-              if (matched) handleSelectBrand(matched.id || matched.slug);
-            }
-          } else if (act.type === 'TOGGLE_BOT') {
-            setBotStates(prev => ({ ...prev, [act.brandId]: act.status !== 'paused' }));
-          } else if (act.type === 'CATALOG_MUTATED') {
-            const mutatedBrandId = act.brandId || currentSelectedBrand?.slug || currentSelectedBrand?.id;
-            fetchObsidianVault();
-            if (mutatedBrandId) {
-              handleInspectObsidianNode(mutatedBrandId);
-              fetch(`/api/brand-hub/${encodeURIComponent(String(mutatedBrandId))}`, { credentials: 'include' })
-                .then((r) => (r.ok ? r.json() : null))
-                .then((hubRes) => {
-                  if (hubRes?.ok && Array.isArray(hubRes?.brand?.productsCatalog)) {
-                    setAllBrandsList((prev) =>
-                      mergeBrandsDeduped(
-                        prev,
-                        [{ ...(hubRes.brand || {}), id: hubRes.brand?.id || mutatedBrandId, productsCatalog: hubRes.brand.productsCatalog }],
-                        !isMasterAdmin
-                      )
-                    );
-                  }
-                })
-                .catch(() => {});
-              window.dispatchEvent(new CustomEvent('t2_brand_catalog_updated', { detail: { brandId: mutatedBrandId } }));
-            }
-          } else if (act.type === 'BOT_PROMPT_MUTATED') {
-            setActiveDeckTab('brand_hub');
-            fetchObsidianVault();
-            if (act.brandId) handleInspectObsidianNode(act.brandId);
-          }
-        };
 
         for (const act of actionsToRun) {
           applyJarvisAction(act);
@@ -3922,7 +3699,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         businessType: b.businessType,
                         sourceApp: b.sourceApp,
                         phone: b.phone,
-                        logoUrl: b.logo || b.logoUrl || '',
+                        logoUrl: b.logo || b.logoUrl || b.brandKit?.logoUrl || '',
                         primaryColor: b.primaryColor,
                         postsCount: Number((b as any).studioPostsCount ?? (Array.isArray(b.weekContentPlan) ? b.weekContentPlan.length : 0)),
                         conversationsCount: Number((b as any).liveWhatsappMessagesCount ?? 0),
@@ -4016,7 +3793,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                             name: b.name,
                             businessType: b.businessType,
                             postsCount: Number((b as any).studioPostsCount ?? 1),
-                            logoUrl: b.logo || b.logoUrl || '',
+                            logoUrl: b.logo || b.logoUrl || b.brandKit?.logoUrl || '',
                             hasWhatsApp: Boolean((b as any).whatsappConnected),
                             hasMeta: Boolean((b as any).metaConnected),
                           }));

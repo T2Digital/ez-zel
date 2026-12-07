@@ -75,6 +75,7 @@ import { registerTenantStorefrontRoutes } from "./routes/tenantStorefrontRoutes"
 import { registerGeminiMediaAndProxyRoutes } from "./routes/geminiMediaAndProxyRoutes";
 import { registerFactoryAndVaultRoutes, getPersistedTenants, savePersistedTenants, getRealEcosystemStats, synthesizeSovereignSpeech } from "./routes/factoryAndVaultRoutes";
 import { registerTradingRoutes } from "./routes/tradingRoutes";
+import { registerMindMapRoutes } from "./routes/mindMapRoutes";
 import { registerGeminiLiveSocketServer } from "./routes/geminiLiveSocketServer";
 import { ACTIVE_GEMINI_TEXT_MODELS, sanitizeGeminiTextModel, loadGeminiKeysFromEnv, getNextHealthyGeminiKey, createRotatingServerAI, getGeminiKeyPoolStatus } from "./services/geminiKeyPool";
 import { isMasterAdminEmail } from "./services/adminIdentity";
@@ -2727,6 +2728,8 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
   registerFactoryAndVaultRoutes(app, { getServerAI });
   // --- MASTER TITO EXCLUSIVE LIVE TRADING & TECHNICAL ANALYSIS ROUTES --- //
   registerTradingRoutes(app);
+  // --- CLOUD-SYNCED FLEXIBLE MIND-MAP NOTES ROUTES --- //
+  registerMindMapRoutes(app, { verifyClientFirebaseToken });
   // --- WEBHOOKS LISTENER (META/SOCIAL) ---
   app.post("/api/webhooks/meta", async (req, res) => {
       // Challenge verification for Meta Webhooks

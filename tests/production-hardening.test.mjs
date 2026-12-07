@@ -19,6 +19,8 @@ const readModularServerSource = () =>
     path.join("routes", "tenantStorefrontRoutes.ts"),
     path.join("routes", "geminiMediaAndProxyRoutes.ts"),
     path.join("routes", "factoryAndVaultRoutes.ts"),
+    path.join("routes", "mindMapRoutes.ts"),
+    path.join("routes", "paymobRoutes.ts"),
   ]
     .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
     .join("\n");
@@ -29,6 +31,9 @@ const readModularJarvisModalSource = () =>
     path.join("components", "jarvis", "JarvisOperationsDecks.tsx"),
     path.join("components", "jarvis", "JarvisExecutiveBrowserModal.tsx"),
     path.join("components", "jarvis", "JarvisBrandSuperWindowModal.tsx"),
+    path.join("hooks", "useJarvisBrandScope.ts"),
+    path.join("hooks", "useJarvisVoiceSession.ts"),
+    path.join("hooks", "useJarvisActions.ts"),
   ]
     .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"))
     .join("\n");
@@ -3096,12 +3101,15 @@ test("77) Unified Live Jarvis Voice, Sovereign Global Scope, Rich Mind-Map FS, M
     assert.ok(liveWsSrc.includes(fnName), `geminiLiveSocketServer.ts must wire ${fnName}`);
   }
 
-  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  const brainSrc =
+    fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8") +
+    "\n" +
+    fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "metaAnalyticsFormatter.ts"), "utf8");
   assert.ok(
     brainSrc.includes("recentPosts") &&
       brainSrc.includes("recentMedia") &&
       brainSrc.includes("ممنوع اختراع أو تخمين أرقام مشاهدات"),
-    "jarvisBrainEngine.ts must format accurate Facebook/Instagram recent posts metrics and forbid fabricated views"
+    "jarvisBrainEngine + metaAnalyticsFormatter must format accurate Facebook/Instagram recent posts metrics and forbid fabricated views"
   );
 
   const mindMapSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMindMapWorkspace.tsx"), "utf8");
@@ -3114,6 +3122,87 @@ test("77) Unified Live Jarvis Voice, Sovereign Global Scope, Rich Mind-Map FS, M
   assert.ok(
     speechSrc.includes("femaleRe") && speechSrc.includes("maleRe") && speechSrc.includes("utter.pitch = 0.85"),
     "speechService.ts must prevent female voice fallback during male Jarvis replies"
+  );
+});
+
+test("78) Modular Hooks/Brain Tools, Mind-Map Cloud Notes & Centering/Drawer/Pillars, Constellation Logos & Manual Receipt Admin Flow", () => {
+  const modularFiles = [
+    "hooks/useJarvisBrandScope.ts",
+    "hooks/useJarvisVoiceSession.ts",
+    "hooks/useJarvisActions.ts",
+    "services/jarvisTools/metaAnalyticsFormatter.ts",
+    "services/jarvisTools/tradingAndWallTools.ts",
+    "services/jarvisTools/navigationTools.ts",
+    "routes/mindMapRoutes.ts",
+  ];
+  for (const rel of modularFiles) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), rel)), `${rel} must exist`);
+  }
+
+  const modalRaw = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.ok(
+    modalRaw.includes("useJarvisBrandScope") &&
+      modalRaw.includes("useJarvisVoiceSession") &&
+      modalRaw.includes("useJarvisActions"),
+    "JarvisBattleStationModal must consume extracted custom hooks"
+  );
+
+  const scopeSrc = fs.readFileSync(path.join(process.cwd(), "hooks", "useJarvisBrandScope.ts"), "utf8");
+  assert.ok(
+    scopeSrc.includes("scopeVersion === 2") && scopeSrc.includes("SOVEREIGN_GLOBAL_SCOPE"),
+    "useJarvisBrandScope must default Master Admin fresh opens to Sovereign Global Scope"
+  );
+
+  const brainRaw = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainRaw.includes("formatLiveSocialAndYouTubeContext") &&
+      brainRaw.includes("executeTradingOrWallTool") &&
+      brainRaw.includes("executeNavigateJarvisUiTool") &&
+      brainRaw.includes("resolveFallbackUiAction"),
+    "jarvisBrainEngine.ts must delegate to modular jarvisTools helpers"
+  );
+
+  const mindMapRouteSrc = fs.readFileSync(path.join(process.cwd(), "routes", "mindMapRoutes.ts"), "utf8");
+  assert.ok(
+    mindMapRouteSrc.includes("/api/mindmap/notes") && mindMapRouteSrc.includes("401"),
+    "routes/mindMapRoutes.ts must expose auth-protected cloud notes CRUD"
+  );
+
+  const mindMapSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisMindMapWorkspace.tsx"), "utf8");
+  assert.ok(
+    mindMapSrc.includes("centerView") &&
+      mindMapSrc.includes("showInspector") &&
+      mindMapSrc.includes("expandedPillar") &&
+      mindMapSrc.includes("/api/mindmap/notes"),
+    "JarvisMindMapWorkspace must support centerView auto-centering, collapsible showInspector drawer, inline expandedPillar details, and cloud notes sync"
+  );
+
+  const paymobRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "paymobRoutes.ts"), "utf8");
+  assert.ok(
+    paymobRoutesSrc.includes("/api/payments/manual-receipt/:orderId/decision") &&
+      paymobRoutesSrc.includes("admin_manual_verified"),
+    "routes/paymobRoutes.ts must expose admin-gated manual receipt approval/rejection endpoint"
+  );
+
+  const adminDashSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminDashboard.tsx"), "utf8");
+  assert.ok(
+    adminDashSrc.includes("/api/payments/paymob/subscriptions") &&
+      adminDashSrc.includes("manualReceiptRequests") &&
+      adminDashSrc.includes("handleManualReceiptDecision"),
+    "AdminDashboard.tsx must load and approve/reject pending_manual_review payment receipts"
+  );
+
+  const constellationSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
+  assert.equal(
+    constellationSrc.includes("img.crossOrigin = 'anonymous'"),
+    false,
+    "ObsidianHolographicConstellation must not force CORS anonymous on third-party brand logos"
+  );
+
+  const liveSocketSrc = fs.readFileSync(path.join(process.cwd(), "routes", "geminiLiveSocketServer.ts"), "utf8");
+  assert.ok(
+    liveSocketSrc.includes("socialChannelsNote") && liveSocketSrc.includes("viewsAvailable"),
+    "geminiLiveSocketServer must route live social/YouTube queries strictly to get_brand_social_analytics"
   );
 });
 

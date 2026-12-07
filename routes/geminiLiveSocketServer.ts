@@ -234,10 +234,10 @@ export function registerGeminiLiveSocketServer(
           catalogCount: catalog.length,
           topItems,
           whatsappConnected: Boolean((found as any).whatsappConnected),
-          metaConnected: Boolean((found as any).metaConnected),
-          youtubeConnected: Boolean((found as any).youtubeConnected),
           studioPostsCount: Array.isArray(found.weekContentPlan) ? found.weekContentPlan.length : 0,
           liveUrl: (found as any).appUrl || (found as any).liveUrl || "",
+          socialChannelsNote:
+            "حالة وقنوات يوتيوب وفيسبوك وإنستجرام الفعلية تُقرأ حصراً عبر أداة get_brand_social_analytics — استدعِها دائماً قبل الإجابة عن السوشيال أو اليوتيوب.",
         };
       } catch {
         return null;
@@ -251,7 +251,7 @@ export function registerGeminiLiveSocketServer(
       const ai = getServerAI();
       const totalBrandsCount = isAdminLiveSession ? getUnifiedGrowthBrands().length : 0;
       const brandLine = activeBrandSnap
-        ? `البراند النشط حالياً هو "${activeBrandSnap.name}" (${activeBrandSnap.businessType}) — الكتالوج: ${activeBrandSnap.catalogCount} عناصر${activeBrandSnap.topItems ? ` (أبرزها: ${activeBrandSnap.topItems})` : ""}، منشورات الاستوديو: ${activeBrandSnap.studioPostsCount}، واتساب: ${activeBrandSnap.whatsappConnected ? "متصل" : "غير مربوط بعد"}، ميتا: ${activeBrandSnap.metaConnected ? "متصل" : "غير مربوط بعد"}. `
+        ? `البراند النشط حالياً هو "${activeBrandSnap.name}" (${activeBrandSnap.businessType}) — الكتالوج: ${activeBrandSnap.catalogCount} عناصر${activeBrandSnap.topItems ? ` (أبرزها: ${activeBrandSnap.topItems})` : ""}، منشورات الاستوديو: ${activeBrandSnap.studioPostsCount}، واتساب: ${activeBrandSnap.whatsappConnected ? "متصل" : "غير مربوط بعد"}. `
         : isAdminLiveSession
         ? `أنت حالياً في وضع "القيادة الشاملة" على مستوى منظومة T2OS بالكامل (${totalBrandsCount} براند مسجل في المنظومة). `
         : brandName
@@ -450,8 +450,9 @@ export function registerGeminiLiveSocketServer(
           parts: [
             {
               text: `أنت "جارفس" (العقل التنفيذي الموحد لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والواضحة بإيجاز عملي. لديك أدوات حية متكاملة:
+- قاعدة صارمة: أي سؤال عن يوتيوب أو فيسبوك أو إنستجرام أو القنوات أو المتابعين أو المنشورات أو التفاعل أو المشاهدات لأي براند، يجب استدعاء get_brand_social_analytics فوراً (مع تمرير brandNameOrId إذا ذكر المتحدث اسم البراند) وممنوع تماماً الادعاء بأن قناة غير مربوطة بناءً على الذاكرة الأولية دون فحص get_brand_social_analytics!
 - لإحصائيات البراند أو الكتالوج: استخدم get_brand_live_stats.
-- لإحصائيات فيسبوك وإنستجرام ويوتيوب الحية وتفاعل البوستات: استخدم get_brand_social_analytics، والتزم حرفياً بالأرقام المعادة (وإذا كانت viewsAvailable = false فلا تخترع عدد مشاهدات للمنشورات ووضّح ذلك بأمانة).
+- التزم حرفياً بأرقام get_brand_social_analytics (وإذا كانت viewsAvailable = false فوضّح أن Graph API لم يُعد مشاهدات للبوستات بدون أي تخمين).
 ${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظومة وحالتها: استخدم get_ecosystem_overview.\n- للتبديل بين القيادة الشاملة أو الدخول لبراند معين: استخدم switch_workspace_scope.\n- لفتح أو إغلاق شاشة Matrix Wall بملء الشاشة: استخدم toggle_matrix_wall.\n- للتحليل الفني الحقيقي للأسواق وفتح شارت التداول: استخدم analyze_market_technicals و open_live_trading_chart." : ""}
 - لفتح أي تبويب (brand_hub, mind_map, catalog, studio, sales, meta_ads, trading_desk): استخدم open_t2os_workspace.
 - لإغلاق المايك والعودة لوضع الاستعداد عند قول «اقفل المايك / كفاية / استريح»: استخدم close_voice_session فوراً.
@@ -581,6 +582,9 @@ ${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظو
 
                     const fbPosts = Array.isArray(metaInsights?.facebook?.recentPosts) ? metaInsights.facebook.recentPosts : [];
                     const igMedia = Array.isArray(metaInsights?.instagram?.recentMedia) ? metaInsights.instagram.recentMedia : [];
+                    const totalRecentImpressions = fbPosts.reduce((s: number, p: any) => s + (Number(p?.impressions) || Number(p?.views) || 0), 0);
+                    const totalRecentReach = fbPosts.reduce((s: number, p: any) => s + (Number(p?.reach) || 0), 0);
+                    const viewsAvailable = fbPosts.some((p: any) => Number(p?.impressions || p?.views || p?.reach || 0) > 0);
                     serverResponses.push({
                       id: call.id,
                       name: call.name,
@@ -598,10 +602,13 @@ ${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظو
                               totalRecentLikes: fbPosts.reduce((s: number, p: any) => s + (Number(p?.likes) || 0), 0),
                               totalRecentComments: fbPosts.reduce((s: number, p: any) => s + (Number(p?.comments) || 0), 0),
                               totalRecentShares: fbPosts.reduce((s: number, p: any) => s + (Number(p?.shares) || 0), 0),
+                              totalRecentImpressions,
+                              totalRecentReach,
                               topPost: metaInsights.facebook.topPost || null,
                               recentPosts: fbPosts.slice(0, 5),
-                              viewsAvailable: false,
-                              note: "Facebook posts endpoint provides likes, comments, and shares; post reach/views require page_insights permissions.",
+                              viewsAvailable,
+                              postsNote: metaInsights.facebook.postsNote || null,
+                              note: metaInsights.facebook.note || (viewsAvailable ? undefined : "إحصائيات المشاهدات (read_insights) غير متوفرة لهذه الصفحة — يُرجى إعادة ربط صفحة ميتا لتفعيل صلاحية read_insights."),
                             }
                           : { connected: Boolean(connStatus?.facebook), viewsAvailable: false },
                         instagram: metaInsights?.instagram

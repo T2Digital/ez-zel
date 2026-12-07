@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { TransformWrapper, TransformComponent, ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import {
   ZoomIn,
   ZoomOut,
@@ -19,8 +19,13 @@ import {
   BrainCircuit,
   Maximize2,
   Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
+  Focus,
+  Cloud,
 } from 'lucide-react';
 import { resolveBrandWebUrl } from '../../services/brandUrlResolver';
+import { getAdminAuthHeaders } from '../../services/adminIdentity';
 
 export interface MindMapNote {
   id: string;
@@ -79,8 +84,24 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
 }) => {
   const isAdminScope = isMasterAdmin && !adminPreviewVisitor;
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showInspector, setShowInspector] = useState(true);
+  const [expandedPillar, setExpandedPillar] = useState<string | null>(null);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const transformRef = useRef<ReactZoomPanPinchRef | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sectorFilter, setSectorFilter] = useState('all');
+  const [inspectedBrandId, setInspectedBrandId] = useState<string>(
+    String(selectedBrand?.id || selectedBrand?.slug || brands?.[0]?.id || '')
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        transformRef.current?.centerView(0.88, 120);
+      } catch {}
+    }, 90);
+    return () => clearTimeout(t);
+  }, [isFullscreen, showInspector, inspectedBrandId]);
 
   useEffect(() => {
     if (!isFullscreen) return;
@@ -93,9 +114,6 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
   }, [isFullscreen]);
-  const [inspectedBrandId, setInspectedBrandId] = useState<string>(
-    String(selectedBrand?.id || selectedBrand?.slug || brands?.[0]?.id || '')
-  );
   const [notes, setNotes] = useState<MindMapNote[]>(() => {
     try {
       const raw = localStorage.getItem(NOTES_STORAGE_KEY);
@@ -148,23 +166,92 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
     return notes.filter((n) => n.brandId === targetId || (isAdminScope && n.brandId === 'global'));
   }, [notes, inspectedBrand?.id, isAdminScope]);
 
-  const addNote = () => {
+  const buildNotesAuthHeaders = async (bId?: string) => {
+    const hdrs = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+    if (bId && bId !== 'global' && bId !== '__ALL__') {
+      try {
+        const pTok = sessionStorage.getItem(`t2_portal_token_${bId}`) || '';
+        if (pTok) hdrs['x-portal-token'] = pTok;
+      } catch {}
+    }
+    return hdrs;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const bId = String(inspectedBrand?.id || (isAdminScope ? 'global' : ''));
+        const headers = await buildNotesAuthHeaders(bId);
+        if (!headers['Authorization'] && !headers['x-admin-token'] && !headers['x-portal-token']) return;
+        const res = await fetch(`/api/mindmap/notes?brandId=${encodeURIComponent(bId || 'global')}`, {
+          credentials: 'include',
+          headers,
+        });
+        const d = await res.json().catch(() => null);
+        if (!cancelled && res.ok && d?.ok && Array.isArray(d.notes)) {
+          setCloudSynced(true);
+          setNotes(d.notes);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [inspectedBrand?.id, isAdminScope]);
+
+  const addNote = async () => {
     const text = noteDraft.trim();
     if (!text) return;
     const brandId = String(inspectedBrand?.id || 'global');
-    setNotes((prev) => [
-      { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, brandId, text, done: false, createdAt: Date.now() },
-      ...prev,
-    ]);
+    const tempId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const localNote: MindMapNote = { id: tempId, brandId, text, done: false, createdAt: Date.now() };
+    setNotes((prev) => [localNote, ...prev]);
     setNoteDraft('');
+    try {
+      const headers = await buildNotesAuthHeaders(brandId);
+      const res = await fetch('/api/mindmap/notes', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ brandId, text }),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok && d?.note?.id) {
+        setCloudSynced(true);
+        setNotes((prev) => prev.map((n) => (n.id === tempId ? d.note : n)));
+      }
+    } catch {}
   };
 
-  const toggleNote = (id: string) => {
-    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, done: !n.done } : n)));
+  const toggleNote = async (id: string) => {
+    const current = notes.find((n) => n.id === id);
+    const nextDone = !current?.done;
+    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, done: nextDone } : n)));
+    if (String(id).startsWith('local_')) return;
+    try {
+      const headers = await buildNotesAuthHeaders(current?.brandId);
+      await fetch(`/api/mindmap/notes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ done: nextDone }),
+      });
+    } catch {}
   };
 
-  const deleteNote = (id: string) => {
+  const deleteNote = async (id: string) => {
+    const current = notes.find((n) => n.id === id);
     setNotes((prev) => prev.filter((n) => n.id !== id));
+    if (String(id).startsWith('local_')) return;
+    try {
+      const headers = await buildNotesAuthHeaders(current?.brandId);
+      await fetch(`/api/mindmap/notes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers,
+      });
+    } catch {}
   };
 
   const handleNodeFocus = (b: any) => {
@@ -266,6 +353,14 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setShowInspector((v) => !v)}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
+          >
+            {showInspector ? <PanelRightClose className="w-3.5 h-3.5 text-amber-300" /> : <PanelRightOpen className="w-3.5 h-3.5 text-cyan-300" />}
+            <span>{showInspector ? 'إخفاء القائمة الجانبية' : 'إظهار القائمة الجانبية'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setIsFullscreen((v) => !v)}
             className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-100 text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
           >
@@ -305,16 +400,17 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Main Layout: Interactive Zoom-Pan Canvas + Strategic Inspector Drawer */}
+      {/* Main Layout: Interactive Zoom-Pan Canvas + Collapsible Strategic Inspector Drawer */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Interactive Zoom/Pan Mind-Map Canvas */}
         <div
-          className={`xl:col-span-8 relative ${
-            isFullscreen ? 'h-[calc(100vh-170px)] min-h-[520px]' : 'h-[480px] md:h-[540px]'
+          dir="ltr"
+          className={`${showInspector ? 'xl:col-span-8' : 'xl:col-span-12'} relative ${
+            isFullscreen ? 'h-[calc(100vh-170px)] min-h-[520px]' : 'h-[500px] md:h-[560px]'
           } rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.12)_0%,rgba(2,6,23,0.98)_70%)] overflow-hidden`}
         >
           {scopedBrands.length === 0 && !isAdminScope ? (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-4">
+            <div dir="rtl" className="h-full flex flex-col items-center justify-center p-6 text-center space-y-4">
               <div className="w-16 h-16 rounded-3xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300">
                 <Layers className="w-8 h-8" />
               </div>
@@ -335,8 +431,15 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
               )}
             </div>
           ) : (
-            <TransformWrapper initialScale={0.95} minScale={0.45} maxScale={2.2} centerOnInit limitToBounds={false}>
-              {({ zoomIn, zoomOut, resetTransform }) => (
+            <TransformWrapper
+              ref={transformRef}
+              initialScale={0.88}
+              minScale={0.4}
+              maxScale={2.2}
+              centerOnInit={true}
+              limitToBounds={false}
+            >
+              {({ zoomIn, zoomOut, centerView }) => (
                 <>
                   <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-slate-950/85 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
                     <button
@@ -357,7 +460,16 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => resetTransform()}
+                      onClick={() => centerView(0.88, 180)}
+                      title="توسيط الخريطة"
+                      className="px-2 py-1 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Focus className="w-3.5 h-3.5" />
+                      <span>توسيط</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => centerView(0.95, 180)}
                       title="إعادة الضبط"
                       className="p-1.5 rounded-xl bg-white/5 hover:bg-cyan-500/20 text-slate-200 cursor-pointer"
                     >
@@ -366,7 +478,7 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                   </div>
 
                   <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }}>
-                    <div className="min-w-[780px] p-8 flex flex-col items-center gap-6 select-none">
+                    <div dir="rtl" className="min-w-[820px] p-8 flex flex-col items-center gap-6 select-none">
                       {/* Root Node */}
                       <div className="px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-indigo-500/25 border-2 border-cyan-400/60 shadow-[0_0_30px_rgba(34,211,238,0.25)] text-center">
                         <div className="text-[10px] font-bold text-cyan-300 uppercase tracking-wider">
@@ -443,16 +555,17 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                               <span className="text-xs font-black text-cyan-300">
                                 تفرعات التشغيل الحي لـ: {inspectedBrand?.name || inspectedBrand?.id}
                               </span>
-                              <span className="text-[10px] text-slate-400">اضغط على أي ذراع للفتح المباشر</span>
+                              <span className="text-[10px] text-slate-400">اضغط على أي ذراع لعرض تفاصيله الحية تحت منه</span>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               {getPillarsForBrand(inspectedBrand).map((pillar) => {
                                 const Icon = pillar.icon;
+                                const isExpanded = expandedPillar === pillar.key;
                                 return (
                                   <div
                                     key={pillar.key}
-                                    onClick={pillar.onClick}
-                                    className={`p-3.5 rounded-2xl border transition cursor-pointer hover:scale-[1.01] ${pillar.color}`}
+                                    onClick={() => setExpandedPillar((prev) => (prev === pillar.key ? null : pillar.key))}
+                                    className={`p-3.5 rounded-2xl border transition cursor-pointer hover:scale-[1.01] ${pillar.color} ${isExpanded ? 'ring-2 ring-cyan-400/70' : ''}`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-2">
@@ -464,14 +577,133 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
                                       </span>
                                     </div>
                                     <div className="text-[10px] text-slate-200/80 mt-1.5 truncate">{pillar.subtitle}</div>
-                                    <div className="mt-2 flex items-center justify-end text-[10px] font-black text-white/90 gap-1">
-                                      <span>{pillar.actionLabel}</span>
-                                      <ExternalLink className="w-3 h-3" />
+                                    <div className="mt-2 flex items-center justify-between text-[10px] font-black text-white/90 gap-1">
+                                      <span className="text-cyan-300">{isExpanded ? 'إخفاء التفاصيل ▲' : 'عرض التفاصيل ▼'}</span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          pillar.onClick();
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/35 hover:bg-black/60 border border-white/15 cursor-pointer"
+                                      >
+                                        <span>{pillar.actionLabel}</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                      </button>
                                     </div>
                                   </div>
                                 );
                               })}
                             </div>
+
+                            {/* Inline Expandable Details Panel for Selected Pillar */}
+                            {expandedPillar && (() => {
+                              const liveUrl = resolveBrandWebUrl(inspectedBrand);
+                              const catalogItems: any[] = Array.isArray(inspectedBrand.productsCatalog) ? inspectedBrand.productsCatalog : [];
+                              const weekPlan: any[] = Array.isArray(inspectedBrand.weekContentPlan) ? inspectedBrand.weekContentPlan : [];
+                              const waConnected = Boolean((inspectedBrand?.id === selectedBrand?.id && channelsStatus?.whatsapp) || inspectedBrand?.whatsappConnected);
+                              const metaConnected = Boolean((inspectedBrand?.id === selectedBrand?.id && (channelsStatus?.facebook || channelsStatus?.instagram)) || inspectedBrand?.metaConnected || inspectedBrand?.facebookConnected);
+                              const activePillarObj = getPillarsForBrand(inspectedBrand).find((p) => p.key === expandedPillar);
+
+                              return (
+                                <div className="mt-3 p-4 rounded-2xl bg-black/50 border border-cyan-400/35 space-y-3 text-right">
+                                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                                    <span className="text-xs font-black text-white">
+                                      تفاصيل {activePillarObj?.title || expandedPillar}
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                      {activePillarObj && (
+                                        <button
+                                          type="button"
+                                          onClick={activePillarObj.onClick}
+                                          className="px-3 py-1 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-[10.5px] font-black flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <span>{activePillarObj.actionLabel}</span>
+                                          <ExternalLink className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => setExpandedPillar(null)}
+                                        className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                                      >
+                                        إغلاق ✕
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {expandedPillar === 'storefront' && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">الرابط الحي</div>
+                                        <div className="font-bold text-emerald-300 truncate">{liveUrl || 'قيد النشر'}</div>
+                                      </div>
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">حالة الاشتراك</div>
+                                        <div className="font-bold text-white">{inspectedBrand.subscriptionStatus || 'active'} • {inspectedBrand.planId || '5000'}</div>
+                                      </div>
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">عناصر الكتالوج</div>
+                                        <div className="font-bold text-amber-300">{catalogItems.length} عنصر</div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {expandedPillar === 'studio' && (
+                                    <div className="space-y-2 text-[11px]">
+                                      <div className="flex flex-wrap gap-2">
+                                        <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-400/30 text-purple-200">
+                                          ميتا (FB/IG): {metaConnected ? 'متصل ✓' : 'غير مربوط'}
+                                        </span>
+                                        <span className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-400/30 text-rose-200">
+                                          يوتيوب: {inspectedBrand.youtubeConnected ? 'متصل ✓' : 'افحص من جارفس'}
+                                        </span>
+                                        <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-200">
+                                          خطة الأسبوع: {weekPlan.length} منشور
+                                        </span>
+                                      </div>
+                                      {weekPlan.length > 0 && (
+                                        <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-200 truncate">
+                                          آخر منشور مجدول: {weekPlan[0]?.title || weekPlan[0]?.caption || weekPlan[0]?.day || 'جاهز للنشر'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {expandedPillar === 'agent' && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">ربط واتساب</div>
+                                        <div className="font-bold text-emerald-300">{waConnected ? 'متصل ويعمل ✓' : 'جاهز للربط بـ QR'}</div>
+                                      </div>
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">الطلبات والحجوزات</div>
+                                        <div className="font-bold text-cyan-300">{Number(inspectedBrand.ordersCount || inspectedBrand.bookingsCount || 0)}</div>
+                                      </div>
+                                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                        <div className="text-slate-400 text-[10px]">رقم التواصل</div>
+                                        <div className="font-bold text-white" dir="ltr">{inspectedBrand.phone || inspectedBrand.whatsapp || '--'}</div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {expandedPillar === 'catalog' && (
+                                    <div className="space-y-1.5 text-[11px]">
+                                      {catalogItems.length === 0 ? (
+                                        <div className="text-slate-400">لا توجد منتجات مضافة بعد — اضغط إدارة الكتالوج لإضافة منتجاتك.</div>
+                                      ) : (
+                                        catalogItems.slice(0, 5).map((item: any, idx: number) => (
+                                          <div key={idx} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
+                                            <span className="text-white font-bold truncate">{item?.name || item?.title || `منتج ${idx + 1}`}</span>
+                                            <span className="text-amber-300 font-mono shrink-0">{item?.price || item?.numericPrice || '--'}</span>
+                                          </div>
+                                        ))
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </>
                       )}
@@ -483,7 +715,8 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Right Inspector & Strategic Sticky Notes */}
+        {/* Collapsible Right Inspector & Strategic Sticky Notes */}
+        {showInspector && (
         <div className="xl:col-span-4 flex flex-col gap-3">
           {/* Selected Node Executive Card */}
           <div className="rounded-2xl border border-white/10 bg-slate-900/75 p-4 space-y-3">
@@ -585,6 +818,11 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
               <div className="flex items-center gap-1.5 text-amber-200 text-xs font-black">
                 <StickyNote className="w-4 h-4 text-amber-300" />
                 <span>ملاحظات الخريطة الاستراتيجية</span>
+                {cloudSynced && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[9px] font-bold flex items-center gap-0.5">
+                    <Cloud className="w-2.5 h-2.5" /> سحابي
+                  </span>
+                )}
               </div>
               <span className="text-[10px] text-amber-200/70">{inspectedNotes.length} ملاحظة</span>
             </div>
@@ -645,6 +883,7 @@ export const JarvisMindMapWorkspace: React.FC<JarvisMindMapWorkspaceProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

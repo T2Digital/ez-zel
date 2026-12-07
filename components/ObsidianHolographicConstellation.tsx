@@ -374,13 +374,14 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
     let animId: number;
     let t = 0;
 
-    // Preload circular brand logos for orbiting nodes (zero-allocation cached)
+    // Preload circular brand logos for orbiting nodes (zero-allocation cached, referrer-safe for non-CORS hosts)
     brands.forEach((b) => {
       const url = String(b?.logoUrl || '').trim();
       if (!url || brandLogoCacheRef.current.has(url)) return;
       try {
         const img = new Image();
-        img.crossOrigin = 'anonymous';
+        img.referrerPolicy = 'no-referrer';
+        img.decoding = 'async';
         img.src = url;
         brandLogoCacheRef.current.set(url, img);
       } catch {}
