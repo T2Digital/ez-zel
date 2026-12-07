@@ -289,8 +289,8 @@ async function runLayerBHeadlessBrowserE2E() {
 
     // 5. /pricing route check (zero legacy standalone 2,500 tier)
     await cdp("Page.navigate", { url: `${BASE_URL}/pricing` }, sessionId);
-    await waitFor(`document.body.innerText.includes('5,000') || document.body.innerText.includes('5000')`, 15000);
-    const hasLegacy2500Tier = await evalJs(`/باقة[^\\n]{0,30}2,500\\s*ج\\.م/.test(document.body.innerText)`);
+    await waitFor(`((document.body && document.body.innerText) || '').includes('5,000') || ((document.body && document.body.innerText) || '').includes('5000')`, 15000);
+    const hasLegacy2500Tier = await evalJs(`/باقة[^\\n]{0,30}2,500\\s*ج\\.م/.test((document.body && document.body.innerText) || '')`);
     assert.equal(hasLegacy2500Tier, false, "/pricing must not show deprecated standalone 2,500 pricing tier");
     console.log("  ✓ /pricing loads cleanly with unified 5,000+ pricing (zero legacy 2,500 tier)");
 
