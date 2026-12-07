@@ -282,7 +282,7 @@ async function runLayerBHeadlessBrowserE2E() {
 
     // 4. Unified Always-On Live Voice Dock check on clean reload (zero legacy dual-mode toggles)
     await cdp("Page.navigate", { url: `${BASE_URL}/` }, sessionId);
-    await waitFor(`document.body.innerText.includes('قل «يا جارفس»') || document.body.innerText.includes('اضغط النواة فوق للتحدث') || Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('مستعد للنداء') || (b.innerText || '').includes('تحدث'))`, 20000);
+    await waitFor(`((document.body && document.body.innerText) || '').includes('قل «يا جارفس»') || ((document.body && document.body.innerText) || '').includes('اضغط النواة فوق للتحدث') || Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('مستعد للنداء') || (b.innerText || '').includes('تحدث'))`, 20000);
     const hasLegacyDualToggles = await evalJs(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('صوت تقليدي') || (b.innerText || '').includes('نداء يا جارفس'))`);
     assert.equal(hasLegacyDualToggles, false, "Unified voice dock must not show legacy 'صوت تقليدي' or 'نداء يا جارفس' toggles");
     console.log("  ✓ Unified always-on live voice HUD active with zero legacy dual-mode toggles");
