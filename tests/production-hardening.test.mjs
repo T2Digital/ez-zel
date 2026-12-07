@@ -1920,7 +1920,7 @@ test("50) Wave 1-5 Source Guardrails: Under-Core Dock, Starter 1750, Studio Dele
   assert.equal(jarvisSrc.includes("window.prompt"), false, "JarvisBattleStationModal must have zero window.prompt");
   assert.equal(/\balert\(/.test(jarvisSrc), false, "JarvisBattleStationModal must have zero browser alert()");
   assert.equal(jarvisSrc.includes("z-[120]"), false, "JarvisBattleStationModal must not render z-[120] full-screen overlays over Core");
-  assert.ok(jarvisSrc.includes("UNDER-CORE WORKSPACE BAR"), "JarvisBattleStationModal must render Under-Core Workspace Bar");
+  assert.ok(jarvisSrc.includes("UNIFIED 5-TAB WORKSPACE BAR"), "JarvisBattleStationModal must render Under-Core Workspace Bar");
   assert.ok(jarvisSrc.includes("flex-col-reverse sm:flex-row"), "Mobile BattleStation header must separate utility & action bars cleanly");
   assert.ok(jarvisSrc.includes("/api/obsidian/graph?includeAll=1"), "Master Admin Obsidian view must load all unified brands");
 
@@ -2112,7 +2112,7 @@ test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), S
   assert.ok(
     modalSrc.includes("openRealStudioUnderCore") &&
       modalSrc.includes("openRealAgentUnderCore") &&
-      modalSrc.includes("EXECUTIVE_KPI_STRIP") &&
+      modalSrc.includes("SLIM 1-ROW ACTIVE BRAND SUMMARY STRIP") &&
       modalSrc.includes("تيتو ستوديو الحقيقي") &&
       modalSrc.includes("🤖 تيتو أجنت"),
     "JarvisBattleStationModal must render live 4-KPI strip and real Studio/Agent Under-Core embeds"
@@ -2595,24 +2595,13 @@ test("Test 66: BullMQ worker uses geminiKeyPool split keys & loadGeminiKeysFromE
   }
 });
 
-test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, ShadowEyeDock, TL /wall, SSE stream, 90s context cache & slim PWA", () => {
+test("Test 67: T2OS Ecosystem v2 — SSO race-free Agent dock, unified workspace tabs, TL /wall, SSE stream, 90s context cache & slim PWA", () => {
   const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
   assert.ok(
     modalSrc.includes("embedUrl: ''") &&
-      modalSrc.includes("ShadowEyeDock") &&
+      !modalSrc.includes("ShadowEyeDock") &&
       modalSrc.includes("key={agentEmbed.embedUrl}"),
-    "JarvisBattleStationModal must wait for signed ssoToken before mounting Sales iframe and mount ShadowEyeDock"
-  );
-
-  const eyeSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "ShadowEyeDock.tsx"), "utf8");
-  assert.ok(
-    eyeSrc.includes("togglePin") &&
-      eyeSrc.includes("addShadowEye") &&
-      eyeSrc.includes("tech_form") &&
-      eyeSrc.includes("studio_form") &&
-      eyeSrc.includes("sales_form") &&
-      eyeSrc.includes("onToggleMic"),
-    "ShadowEyeDock must support Pin, multiple eyes, 3 ecosystem forms, and floating mic"
+    "JarvisBattleStationModal must wait for signed ssoToken before mounting Sales iframe and avoid redundant ShadowEyeDock"
   );
 
   const wallPath = path.join(process.cwd(), "components", "CommandWallTL.tsx");
@@ -2664,7 +2653,6 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
   const ttsSrc = fs.readFileSync(path.join(process.cwd(), "services", "edgeSpeechSynthesizer.ts"), "utf8");
   const proxySrc = fs.readFileSync(path.join(process.cwd(), "routes", "proxyAndSystemRoutes.ts"), "utf8");
   const hudSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisDynamicWidgetHUD.tsx"), "utf8");
-  const eyeSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "ShadowEyeDock.tsx"), "utf8");
   assert.ok(
     ttsSrc.includes("edge_egyptian") &&
       ttsSrc.includes("setVoiceEngineMode") &&
@@ -2684,13 +2672,11 @@ test("Test 68: Master Overhaul — disabled proactive spam, /wall isolation & su
     modalSrc.includes("ADMIN OBSIDIAN LIVING CORE HERO") &&
       modalSrc.includes("/api/cloner/brands?includeAll=1") &&
       modalSrc.includes("/api/client/my-brands") &&
-      eyeSrc.includes("brand_overview") &&
       !hudSrc.includes("Gemini:") &&
       !hudSrc.includes("مفتاح Gemini") &&
       !modalSrc.includes("صوت: Gemini") &&
-      !modalSrc.includes("Gemini 24kHz") &&
-      !eyeSrc.includes("Gemini"),
-    "JarvisBattleStationModal & ShadowEyeDock must house Brand Overview in Shadow Eye, fetch all brands without Bearer gate, and scrub visible Gemini strings"
+      !modalSrc.includes("Gemini 24kHz"),
+    "JarvisBattleStationModal must fetch all brands without Bearer gate and scrub visible Gemini strings"
   );
   assert.equal(modalSrc.includes("merged.slice(0, 12)"), false, "Local brand cache cap of 12 must be lifted");
   assert.equal(modalSrc.includes("if (!headers['Authorization']) return;"), false, "Cookie admin must load all brands without Bearer short-circuit");
@@ -2849,6 +2835,54 @@ test("Test 72: Google-bound trials (zero recovery button), live section triggers
   assert.ok(
     viteConfigSrc.includes("registerType: 'prompt'") && !viteConfigSrc.includes("registerType: 'autoUpdate'"),
     "vite.config.ts must use registerType: 'prompt' to prevent automatic mid-session double reloads"
+  );
+});
+
+test("Test 73: Removal of ShadowEyeDock (عين الظل) + Authenticated Gemini 3.8 Live API WebSocket with NON_BLOCKING tools across Jarvis & LiveAPIMode", () => {
+  assert.equal(
+    fs.existsSync(path.join(process.cwd(), "components", "jarvis", "ShadowEyeDock.tsx")),
+    false,
+    "ShadowEyeDock.tsx must be removed to eliminate redundant panels and floating controls"
+  );
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes('app.post("/api/gemini/live-token"') &&
+      serverSrc.includes("verifyLiveSessionTicket") &&
+      serverSrc.includes("HTTP/1.1 401 Unauthorized") &&
+      serverSrc.includes('"gemini-3.8-live"') &&
+      serverSrc.includes("sendRealtimeInput({ text:") &&
+      serverSrc.includes('behavior: "NON_BLOCKING"') &&
+      serverSrc.includes("open_t2os_workspace") &&
+      serverSrc.includes("execute_jarvis_action"),
+    "server.ts must gate /api/gemini/live via signed live-token ticket, use Gemini 3.8 Live protocol, and declare NON_BLOCKING Jarvis tools"
+  );
+
+  const socketSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisVoiceSocketService.ts"), "utf8");
+  assert.ok(
+    socketSrc.includes("/api/gemini/live-token") &&
+      socketSrc.includes("audioWorklet") &&
+      socketSrc.includes("sendToolResponse") &&
+      socketSrc.includes("sendVideoFrame"),
+    "jarvisVoiceSocketService must obtain live-token ticket, prefer AudioWorklet capture, and support sendToolResponse & sendVideoFrame"
+  );
+
+  const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
+  assert.equal(modalSrc.includes("ShadowEyeDock"), false, "JarvisBattleStationModal must remove ShadowEyeDock");
+  assert.equal(modalSrc.includes("عين الظل"), false, "JarvisBattleStationModal must remove عين الظل labels");
+  assert.ok(
+    modalSrc.includes("jarvisVoiceSocket.connect(") &&
+      modalSrc.includes("onToolCall") &&
+      modalSrc.includes("jarvisVoiceSocket.sendToolResponse"),
+    "JarvisBattleStationModal must wire real Gemini 3.8 Live WebSocket and handle non-blocking tool calls"
+  );
+
+  const liveModeSrc = fs.readFileSync(path.join(process.cwd(), "components", "LiveAPIMode.tsx"), "utf8");
+  assert.ok(
+    liveModeSrc.includes("jarvisVoiceSocket") &&
+      liveModeSrc.includes("jarvisVoiceSocket.connect(") &&
+      liveModeSrc.includes("jarvisVoiceSocket.sendVideoFrame("),
+    "LiveAPIMode must connect to Gemini 3.8 Live WebSocket and stream live camera frames"
   );
 });
 

@@ -99,6 +99,9 @@ export interface JarvisMasterVoiceDockProps {
   onToggleWakeWord?: () => void;
   wakeArmed?: boolean;
   voicePhase?: JarvisVoicePhase;
+  liveVoiceMode?: boolean;
+  isLiveApiConnected?: boolean;
+  onToggleLiveVoiceMode?: () => void;
   onQuickCommand?: (cmd: string) => void;
   activeBrandName?: string;
   isThinking: boolean;
@@ -123,6 +126,9 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
   onToggleWakeWord,
   wakeArmed = false,
   voicePhase,
+  liveVoiceMode = true,
+  isLiveApiConnected = false,
+  onToggleLiveVoiceMode,
   onQuickCommand,
   isThinking,
   isListening,
@@ -156,7 +162,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           { label: '📊 تقرير اليوم', cmd: 'اعرض تقرير الأداء التنفيذي اليومي الحالي' },
           { label: '🎨 خطة أسبوع ستوديو', cmd: 'ولد محتوى أول أسبوع في الاستوديو' },
           { label: '🤖 فحص T2 Sales', cmd: 'افحص حالة T2 Sales وبوت الواتساب الآن' },
-          { label: '🧱 إصدار تطبيق T2 Tech', cmd: 'افتح فورم إدارة التقنية لتأسيس تطبيق' },
+          { label: '🧱 تأسيس تطبيق جديد', cmd: 'عاوز أأسس تطبيق أو متجر جديد' },
           { label: '📱 حالة المنصات', cmd: 'اعرض حالة ربط ونشر المنصات الاجتماعية' },
         ];
 
@@ -241,18 +247,27 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
             ) : (
               <span className="w-2 h-2 rounded-full bg-sky-400/80 shrink-0" />
             )}
-            <span className="leading-snug truncate text-[11px]">
-              {effectivePhase === 'thinking'
-                ? 'جاري التحليل وتنفيذ أمرك...'
-                : effectivePhase === 'speaking'
-                ? 'جارفس يتحدث الآن...'
-                : effectivePhase === 'standby_wake'
-                ? liveHearingText || 'جاهز — قل «يا جارفس» أو «يا ظل» ثم طلبك...'
-                : effectivePhase === 'listening'
-                ? liveHearingText
-                  ? `🗣️ "${liveHearingText}"`
-                  : 'سامعك الآن — اتفضل اتكلم...'
-                : 'اضغط النواة فوق للتحدث أو اكتب أمرك'}
+            <span className="leading-snug truncate text-[11px] flex items-center gap-1.5">
+              {isLiveApiConnected && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[9px] font-black shrink-0">
+                  ⚡ بث حي مباشر
+                </span>
+              )}
+              <span className="truncate">
+                {effectivePhase === 'thinking'
+                  ? 'جاري التحليل وتنفيذ أمرك...'
+                  : effectivePhase === 'speaking'
+                  ? 'جارفس يتحدث الآن...'
+                  : effectivePhase === 'standby_wake'
+                  ? liveHearingText || 'جاهز — قل «يا جارفس» أو «يا ظل» ثم طلبك...'
+                  : effectivePhase === 'listening'
+                  ? liveHearingText
+                    ? `🗣️ "${liveHearingText}"`
+                    : isLiveApiConnected
+                    ? '⚡ قناة الصوت الحية مفتوحة — اتفضل اتكلم...'
+                    : 'سامعك الآن — اتفضل اتكلم...'
+                  : 'اضغط النواة فوق للتحدث أو اكتب أمرك'}
+              </span>
             </span>
           </div>
 
@@ -302,7 +317,25 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           </div>
         </div>
 
-        {onToggleWakeWord && (
+        {onToggleLiveVoiceMode && (
+          <button
+            type="button"
+            onClick={onToggleLiveVoiceMode}
+            className={`shrink-0 px-3 py-2 rounded-2xl t2-obsidian-pill text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer ${
+              liveVoiceMode
+                ? isLiveApiConnected
+                  ? 'border-emerald-400 text-emerald-200 bg-emerald-500/20'
+                  : 'text-cyan-200 border-cyan-400/40 bg-cyan-500/10'
+                : 'text-slate-300 border-white/15'
+            }`}
+            title="التبديل بين البث الصوتي الحي (Gemini 3.8 Live) والوضع التقليدي"
+          >
+            <span className={`w-2 h-2 rounded-full ${liveVoiceMode ? (isLiveApiConnected ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400') : 'bg-slate-400'}`} />
+            <span>{liveVoiceMode ? '⚡ صوت حي مباشر' : '🎙️ صوت تقليدي'}</span>
+          </button>
+        )}
+
+        {onToggleWakeWord && !liveVoiceMode && (
           <button
             type="button"
             onClick={onToggleWakeWord}

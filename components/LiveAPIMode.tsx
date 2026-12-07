@@ -4,6 +4,8 @@ import { useAppStore } from '../services/store';
 import { getShadowResponse } from '../services/geminiService';
 import { playShadowVoice, stopVoice, resumeAudioContext, isShadowVoicePlaying } from '../services/speechService';
 import { localBrain } from '../services/localBrainService';
+import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
+import { getAdminAuthHeaders } from '../services/adminIdentity';
 
 export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { user } = useAppStore();
@@ -26,12 +28,77 @@ export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const analyserRef = useRef<AnalyserNode | null>(null);
     const animationFrameRef = useRef<number | null>(null);
     const snapshotInputRef = useRef<HTMLInputElement | null>(null);
+    const liveOutputRef = useRef<string>('');
+    const isLiveSocketActiveRef = useRef<boolean>(false);
+
+    const startLiveSocketEngine = async (): Promise<boolean> => {
+        if (isOfflineEngine) return false;
+        let authHeaders: Record<string, string> = {};
+        try {
+            authHeaders = await getAdminAuthHeaders();
+        } catch {}
+
+        liveOutputRef.current = '';
+        jarvisVoiceSocket.setCallbacks({
+            onStateChange: (st: VoiceSocketState) => {
+                if (st === 'connecting') {
+                    setStatus('جاري فتح قناة البث الصوتي الحية ⚡...');
+                } else if (st === 'connected' || st === 'listening') {
+                    isLiveSocketActiveRef.current = true;
+                    setIsActive(true);
+                    setStatus('المحادثة الحية نشطة ⚡ (جاهز للاستماع)');
+                } else if (st === 'speaking') {
+                    isLiveSocketActiveRef.current = true;
+                    setStatus('الظل يتحدث... 🎙️');
+                } else {
+                    isLiveSocketActiveRef.current = false;
+                    setIsActive(false);
+                }
+            },
+            onVolumeChange: (rms: number) => {
+                const scaled = Math.min(32, Math.max(8, rms * 36));
+                setAudioWaveform([scaled * 0.65, scaled * 0.95, scaled * 1.2, scaled * 0.85, scaled * 0.55]);
+            },
+            onInputTranscript: (txt: string) => {
+                const clean = String(txt || '').trim();
+                if (clean) {
+                    setTranscript(clean);
+                    liveOutputRef.current = '';
+                }
+            },
+            onOutputTranscript: (chunk: string) => {
+                const clean = String(chunk || '');
+                if (!clean) return;
+                liveOutputRef.current = `${liveOutputRef.current}${clean}`.trimStart();
+                setBotReply(liveOutputRef.current);
+            },
+            onTurnComplete: () => {
+                setIsAnalyzingVision(false);
+                setStatus('المحادثة الحية نشطة ⚡ (جاهز للاستماع)');
+            },
+            onError: () => {
+                isLiveSocketActiveRef.current = false;
+            },
+        });
+
+        const ok = await jarvisVoiceSocket.connect({
+            userName: user?.name || 'تيتو',
+            voicePreference: user?.voicePreference === 'female' ? 'female' : 'male',
+            persona: 'client',
+            authHeaders,
+        });
+        isLiveSocketActiveRef.current = ok;
+        return ok;
+    };
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            setStatus('المحادثة الحية نشطة ⚡ (جاهز للاستماع)');
-            startListening();
-        }, 1000);
+        const timer = setTimeout(async () => {
+            const connected = await startLiveSocketEngine();
+            if (!connected) {
+                setStatus('المحادثة الحية نشطة ⚡ (جاهز للاستماع)');
+                startListening();
+            }
+        }, 500);
 
         // Listen to shadow_audio_level dispatched by playShadowVoice
         const handleAudioLevel = (e: any) => {
@@ -45,6 +112,8 @@ export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         return () => {
             clearTimeout(timer);
+            isLiveSocketActiveRef.current = false;
+            jarvisVoiceSocket.disconnect();
             stopListening();
             stopVoice();
             window.removeEventListener('shadow_audio_level', handleAudioLevel);
@@ -62,12 +131,20 @@ export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         };
     }, []);
 
-    // Ensure camera stream binds to video element as soon as stream or ref updates
+    // Ensure camera stream binds to video element as soon as stream or ref updates + stream periodic vision frames to Gemini Live
     useEffect(() => {
         if (isCameraActive && videoStreamRef.current && videoRef.current) {
             videoRef.current.srcObject = videoStreamRef.current;
             videoRef.current.play().catch(e => console.warn("Video playback error:", e));
         }
+        if (!isCameraActive) return;
+        const visionInterval = setInterval(() => {
+            if (jarvisVoiceSocket.active && isCameraActive) {
+                const frame = captureCurrentCameraFrame();
+                if (frame) jarvisVoiceSocket.sendVideoFrame(frame);
+            }
+        }, 2000);
+        return () => clearInterval(visionInterval);
     }, [isCameraActive]);
 
     // Setup visual audio meter using microphone
@@ -200,7 +277,18 @@ export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         if (!text.trim() && !manualBase64Image) return;
         setTranscript(text || 'فحص بصري للصورة');
         setStatus("الظل يفكر... 🧠");
-        
+
+        if (jarvisVoiceSocket.active && !isOfflineEngine) {
+            const frameB64 = manualBase64Image || captureCurrentCameraFrame();
+            if (frameB64) {
+                setIsAnalyzingVision(true);
+                jarvisVoiceSocket.sendVideoFrame(frameB64);
+            }
+            liveOutputRef.current = '';
+            jarvisVoiceSocket.sendTextMessage(text || 'بص على الصورة وقولي رأيك بسرعة');
+            return;
+        }
+
         if (recognitionRef.current) {
             recognitionRef.current.stop();
         }
@@ -593,7 +681,16 @@ export const LiveAPIMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
                 {/* Mic Listen */}
                 <button 
-                    onClick={isActive ? stopListening : startListening}
+                    onClick={async () => {
+                        if (isActive || jarvisVoiceSocket.active) {
+                            isLiveSocketActiveRef.current = false;
+                            jarvisVoiceSocket.disconnect();
+                            stopListening();
+                        } else {
+                            const ok = await startLiveSocketEngine();
+                            if (!ok) startListening();
+                        }
+                    }}
                     className={`p-6 rounded-full text-white shadow-2xl border transition-all ${isActive ? 'bg-cyan-600 border-cyan-400 shadow-[0_0_40px_rgba(6,182,212,0.6)] animate-pulse' : 'bg-red-600 border-red-500 hover:bg-red-500'}`}
                     title={isActive ? 'إيقاف الاستماع' : 'بدء الاستماع'}
                 >

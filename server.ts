@@ -5393,7 +5393,96 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
 
   registerProxyAndSystemRoutes(app, { getServerAI, synthesizeSovereignSpeech, getCleanServerGeminiKey });
 
-    registerCommunicationsRoutes(app, autonomousQueue);
+  registerCommunicationsRoutes(app, autonomousQueue);
+
+  const LIVE_TICKET_SECRET =
+      String(process.env.TENANT_AUTH_SECRET || process.env.ADMIN_API_SECRET || process.env.ADMIN_SECRET_KEY || "").trim() ||
+      crypto.randomBytes(32).toString("hex");
+  const liveTicketRateMap = new Map<string, { count: number; resetAt: number }>();
+
+  function signLiveSessionTicket(payload: {
+      role: "admin" | "client" | "visitor";
+      email: string;
+      brandId: string;
+      brandName: string;
+      persona: string;
+      exp: number;
+  }): string {
+      const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+      const sig = crypto.createHmac("sha256", LIVE_TICKET_SECRET).update(encoded).digest("base64url");
+      return `${encoded}.${sig}`;
+  }
+
+  function verifyLiveSessionTicket(ticket: string): {
+      role: "admin" | "client" | "visitor";
+      email: string;
+      brandId: string;
+      brandName: string;
+      persona: string;
+      exp: number;
+  } | null {
+      try {
+          const parts = String(ticket || "").split(".");
+          if (parts.length !== 2) return null;
+          const [encoded, sig] = parts;
+          const expected = crypto.createHmac("sha256", LIVE_TICKET_SECRET).update(encoded).digest("base64url");
+          const sigBuf = Buffer.from(sig);
+          const expBuf = Buffer.from(expected);
+          if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+          const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+          if (!parsed || typeof parsed.exp !== "number" || Date.now() > parsed.exp) return null;
+          return parsed;
+      } catch {
+          return null;
+      }
+  }
+
+  app.post("/api/gemini/live-token", async (req, res) => {
+      try {
+          const originHeader = String(req.headers.origin || req.headers.referer || "");
+          if (originHeader) {
+              const allowedHosts = ["t2os.app", "www.t2os.app", "studio.t2os.app", "sales.t2os.app", "localhost", "127.0.0.1"];
+              let parsedHost = "";
+              try {
+                  parsedHost = new URL(originHeader).hostname.toLowerCase();
+              } catch {}
+              if (!parsedHost || !allowedHosts.some((h) => parsedHost === h || parsedHost.endsWith(`.${h}`))) {
+                  return res.status(403).json({ ok: false, error: "Origin not permitted for Live session" });
+              }
+          }
+
+          const adminAuth = await verifyAdminRequest(req);
+          const fbUser = !adminAuth.ok ? await verifyClientFirebaseToken(req) : { ok: false };
+          const role: "admin" | "client" | "visitor" = adminAuth.ok ? "admin" : fbUser.ok ? "client" : "visitor";
+          const email = String((adminAuth as any).email || (fbUser as any).email || "").trim().toLowerCase();
+
+          const clientIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+          const rlKey = `${role}:${clientIp}`;
+          const maxPerHour = role === "visitor" ? 15 : 90;
+          const now = Date.now();
+          const entry = liveTicketRateMap.get(rlKey);
+          if (!entry || now > entry.resetAt) {
+              liveTicketRateMap.set(rlKey, { count: 1, resetAt: now + 3600_000 });
+          } else if (entry.count >= maxPerHour) {
+              return res.status(429).json({ ok: false, error: "تم تجاوز الحد الساعي لجلسات الصوت الحي" });
+          } else {
+              entry.count += 1;
+          }
+
+          const expiresInSec = 300;
+          const ticket = signLiveSessionTicket({
+              role,
+              email,
+              brandId: String(req.body?.brandId || "").slice(0, 80),
+              brandName: String(req.body?.brandName || "").slice(0, 100),
+              persona: String(req.body?.persona || (role === "admin" ? "tito" : role === "client" ? "client" : "visitor")).slice(0, 32),
+              exp: now + expiresInSec * 1000,
+          });
+          return res.json({ ok: true, ticket, role, expiresInSec });
+      } catch (err: any) {
+          return res.status(500).json({ ok: false, error: err?.message || "Failed to issue live ticket" });
+      }
+  });
 
   // --- INTEGRATED APP MOUNT: T2-AGENT FULL PLATFORM DASHBOARDS ---
   const t2AgentPublicPath = process.env.T2_AGENT_PUBLIC_DIR || '';
@@ -5453,9 +5542,19 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       try {
           const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
           if (reqUrl.pathname === "/api/gemini/live" || reqUrl.pathname === "/api/jarvis/voice-stream") {
+              const ticket = reqUrl.searchParams.get("ticket") || "";
+              const verifiedTicket = verifyLiveSessionTicket(ticket);
+              if (!verifiedTicket) {
+                  socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nUnauthorized\n");
+                  socket.destroy();
+                  return;
+              }
+              (request as any).liveTicket = verifiedTicket;
               wss.handleUpgrade(request, socket, head, (ws) => {
                   wss.emit("connection", ws, request);
               });
+          } else {
+              socket.destroy();
           }
       } catch (err) {
           socket.destroy();
@@ -5465,6 +5564,23 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
   wss.on("connection", async (ws: WebSocket, request: http.IncomingMessage) => {
       let liveSession: any = null;
       const pendingMessages: string[] = [];
+      const liveTicket = (request as any).liveTicket as {
+          role: "admin" | "client" | "visitor";
+          email: string;
+          brandId: string;
+          brandName: string;
+          persona: string;
+          exp: number;
+      } | undefined;
+      const maxSessionMs = liveTicket?.role === "visitor" ? 3 * 60_000 : 15 * 60_000;
+      const sessionExpiryTimer = setTimeout(() => {
+          try {
+              if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ error: "انتهت مدة جلسة الصوت الحي، يمكنك إعادة الاتصال في أي وقت." }));
+                  ws.close(1000, "Session limit reached");
+              }
+          } catch {}
+      }, maxSessionMs);
 
       const handleClientPayload = (rawStr: string) => {
           if (!liveSession) return;
@@ -5474,17 +5590,19 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                   liveSession.sendRealtimeInput({
                       audio: { data: data.audio, mimeType: "audio/pcm;rate=16000" },
                   });
+              } else if (data.audioStreamEnd === true) {
+                  liveSession.sendRealtimeInput({ audioStreamEnd: true });
               } else if (data.video) {
                   liveSession.sendRealtimeInput({
                       video: { data: data.video, mimeType: "image/jpeg" },
                   });
               } else if (data.text) {
-                  liveSession.sendClientContent({
-                      turns: [{ role: "user", parts: [{ text: data.text }] }],
-                      turnComplete: true,
-                  });
+                  liveSession.sendRealtimeInput({ text: String(data.text) });
               } else if (data.toolResponse) {
-                  liveSession.sendToolResponse(data.toolResponse);
+                  const fnResponses = Array.isArray(data.toolResponse)
+                      ? data.toolResponse
+                      : data.toolResponse?.functionResponses || [data.toolResponse];
+                  liveSession.sendToolResponse({ functionResponses: fnResponses });
               }
           } catch (err: any) {
               console.warn("[Gemini Live WS] Invalid client message:", err?.message);
@@ -5501,6 +5619,7 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       });
 
       ws.on("close", () => {
+          clearTimeout(sessionExpiryTimer);
           if (liveSession) {
               try {
                   liveSession.close();
@@ -5511,13 +5630,59 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
 
       const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
       const voiceParam = reqUrl.searchParams.get("voice") || "male";
-      const userName = reqUrl.searchParams.get("user") || "";
+      const userName = reqUrl.searchParams.get("user") || liveTicket?.email?.split("@")[0] || "";
+      const brandName = reqUrl.searchParams.get("brandName") || liveTicket?.brandName || "";
+      const persona = reqUrl.searchParams.get("persona") || liveTicket?.persona || "visitor";
       const voiceName = voiceParam === "female" ? "Kore" : "Puck";
 
       try {
-
           const ai = getServerAI();
-          const liveConfig = {
+          const brandLine = brandName ? `البراند النشط حالياً هو "${brandName}". ` : "";
+          const personaLine =
+              persona === "tito"
+                  ? "أنت تخاطب القائد المؤسس (ماستر تيتو) مباشرة."
+                  : persona === "client" || persona === "trial"
+                  ? "أنت تخاطب عميل ومالك براند على منظومة T2OS."
+                  : "أنت تتحدث مع زائر جديد يستكشف منظومة T2OS لتأسيس متجره واستوديو المحتوى ووكيل مبيعات الواتساب.";
+
+          const liveTools = [
+              {
+                  functionDeclarations: [
+                      {
+                          name: "open_t2os_workspace",
+                          description: "Opens one of the T2OS Jarvis workspace panels (brand_hub, catalog, studio, sales, meta_ads, or pricing) immediately on the user's screen.",
+                          behavior: "NON_BLOCKING",
+                          parameters: {
+                              type: "OBJECT",
+                              properties: {
+                                  tab: {
+                                      type: "STRING",
+                                      description: "Workspace tab to open: brand_hub, catalog, studio, sales, meta_ads, or pricing",
+                                  },
+                              },
+                              required: ["tab"],
+                          },
+                      },
+                      {
+                          name: "execute_jarvis_action",
+                          description: "Dispatches an actionable T2OS ecosystem command (such as creating a brand, generating content, adding/editing products, or inspecting WhatsApp/Meta status) to the Jarvis backend executor.",
+                          behavior: "NON_BLOCKING",
+                          parameters: {
+                              type: "OBJECT",
+                              properties: {
+                                  command: {
+                                      type: "STRING",
+                                      description: "Clear Arabic command describing the requested T2OS action.",
+                                  },
+                              },
+                              required: ["command"],
+                          },
+                      },
+                  ],
+              },
+          ];
+
+          const liveConfig: any = {
               responseModalities: [Modality.AUDIO],
               speechConfig: {
                   voiceConfig: {
@@ -5526,10 +5691,11 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               },
               inputAudioTranscription: {},
               outputAudioTranscription: {},
+              tools: liveTools,
               systemInstruction: {
                   parts: [
                       {
-                          text: `أنت "الظل الرقمي" (Ez-Zel)، مساعد ذكي مصري عبقري وسريع البديهة${userName ? ` يتحدث مع ${userName}` : ""}. تحدث باللهجة المصرية الودودة والذكية بإيجاز ووضوح.`,
+                          text: `أنت "جارفس" (العقل التنفيذي لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والطبيعية بإيجاز ووضوح (جملة أو جملتان سريعتان). إذا طلب المستخدم فتح قسم (مثل الاستوديو أو الكتالوج أو وكيل المبيعات أو الإعلانات أو الباقات) استخدم open_t2os_workspace فوراً، وإذا طلب تنفيذ مهمة على البراند استخدم execute_jarvis_action.`,
                       },
                   ],
               },
@@ -5594,7 +5760,10 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               console.warn(`[Gemini Live] Primary model failed (${liveErr?.message}), trying gemini-3.8-live-extended-thinking...`);
               liveSession = await ai.live.connect({
                   model: "gemini-3.8-live-extended-thinking",
-                  config: liveConfig,
+                  config: {
+                      ...liveConfig,
+                      thinkingConfig: { thinkingLevel: "low" },
+                  },
                   callbacks: liveCallbacks
               });
           }

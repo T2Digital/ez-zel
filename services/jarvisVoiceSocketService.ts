@@ -19,7 +19,40 @@ export interface JarvisVoiceSocketCallbacks {
     onVolumeChange?: (rms: number) => void;
     onError?: (error: string) => void;
     onTurnComplete?: () => void;
+    onToolCall?: (toolCall: any) => void;
+    onModeInfo?: (mode: 'native-live' | 'smart-stream') => void;
 }
+
+export interface JarvisLiveConnectOptions {
+    userName?: string;
+    voicePreference?: 'male' | 'female';
+    brandId?: string;
+    brandName?: string;
+    persona?: string;
+    authHeaders?: Record<string, string>;
+}
+
+const JARVIS_PCM_WORKLET_CODE = `
+class JarvisPcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buffer = [];
+  }
+  process(inputs) {
+    const input = inputs[0];
+    if (input && input[0] && input[0].length > 0) {
+      const ch = input[0];
+      for (let i = 0; i < ch.length; i++) this.buffer.push(ch[i]);
+      if (this.buffer.length >= 2048) {
+        const chunk = new Float32Array(this.buffer.splice(0, 2048));
+        this.port.postMessage(chunk, [chunk.buffer]);
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('jarvis-pcm-capture-processor', JarvisPcmCaptureProcessor);
+`;
 
 function downsampleTo16kHz(buffer: Float32Array, inputRate: number): Int16Array {
     if (inputRate === 16000) {
@@ -67,6 +100,8 @@ class JarvisVoiceSocketService {
     private playbackContext: AudioContext | null = null;
     private mediaStream: MediaStream | null = null;
     private processorNode: ScriptProcessorNode | null = null;
+    private workletNode: AudioWorkletNode | null = null;
+    private workletUrl: string | null = null;
     private analyserNode: AnalyserNode | null = null;
     private playbackNodes: AudioBufferSourceNode[] = [];
     private nextStartTime = 0;
@@ -80,11 +115,39 @@ class JarvisVoiceSocketService {
         this.callbacks = { ...this.callbacks, ...cbs };
     }
 
-    public async connect(userName: string = 'ماستر تيتو', voicePreference: 'male' | 'female' = 'male'): Promise<boolean> {
+    public async connect(
+        userNameOrOpts: string | JarvisLiveConnectOptions = 'ماستر تيتو',
+        voicePreferenceArg: 'male' | 'female' = 'male'
+    ): Promise<boolean> {
+        const opts: JarvisLiveConnectOptions =
+            typeof userNameOrOpts === 'string'
+                ? { userName: userNameOrOpts, voicePreference: voicePreferenceArg }
+                : userNameOrOpts || {};
+        const userName = opts.userName || 'ماستر تيتو';
+        const voicePreference = opts.voicePreference || 'male';
+        const brandId = opts.brandId || '';
+        const brandName = opts.brandName || '';
+        const persona = opts.persona || 'visitor';
+
         this.disconnect();
         this.callbacks.onStateChange?.('connecting');
 
         try {
+            // 0. Request signed short-lived Live session ticket
+            const tokenRes = await fetch('/api/gemini/live-token', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(opts.authHeaders || {}),
+                },
+                body: JSON.stringify({ brandId, brandName, persona }),
+            });
+            const tokenData = await tokenRes.json().catch(() => ({}));
+            if (!tokenRes.ok || !tokenData?.ticket) {
+                throw new Error(tokenData?.error || 'تعذر الحصول على تذكرة الاتصال الحي');
+            }
+
             // 1. Request microphone stream with clean voice constraints
             const stream = await navigator.mediaDevices.getUserMedia({
                 audio: {
@@ -101,7 +164,6 @@ class JarvisVoiceSocketService {
             this.audioContext = new AudioCtx({ sampleRate: 16000 });
             this.playbackContext = new AudioCtx({ sampleRate: 24000 });
 
-            // Unlock contexts on user interaction
             if (this.audioContext.state === 'suspended') {
                 await this.audioContext.resume();
             }
@@ -118,47 +180,69 @@ class JarvisVoiceSocketService {
 
             this.startVolumeTracker();
 
-            // 4. Construct WebSocket URL
+            // 4. Construct authenticated WebSocket URL
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const host = window.location.host;
-            const userParam = encodeURIComponent(userName);
-            const voiceParam = encodeURIComponent(voicePreference);
-            const wsUrl = `${protocol}//${host}/api/gemini/live?voice=${voiceParam}&user=${userParam}`;
+            const params = new URLSearchParams({
+                ticket: String(tokenData.ticket),
+                voice: voicePreference,
+                user: userName,
+                brandName,
+                persona,
+            });
+            const wsUrl = `${protocol}//${host}/api/gemini/live?${params.toString()}`;
 
             // 5. Connect WebSocket
             const ws = new WebSocket(wsUrl);
             this.ws = ws;
 
-            ws.onopen = () => {
+            const processPcmFloatChunk = (inputChannel: Float32Array, inputRate: number) => {
+                if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+                let sum = 0;
+                for (let i = 0; i < inputChannel.length; i++) {
+                    sum += inputChannel[i] * inputChannel[i];
+                }
+                const rms = Math.sqrt(sum / Math.max(1, inputChannel.length));
+                if (rms > 0.08 && this.isSpeaking) {
+                    this.interruptPlayback();
+                    this.ws.send(JSON.stringify({ interrupted: true }));
+                }
+                const pcm16 = downsampleTo16kHz(inputChannel, inputRate);
+                const base64Audio = arrayBufferToBase64(pcm16.buffer as ArrayBuffer);
+                this.ws.send(JSON.stringify({ audio: base64Audio }));
+            };
+
+            ws.onopen = async () => {
                 this.isConnected = true;
                 this.callbacks.onStateChange?.('connected');
-
-                // Start Streaming PCM Audio to server
                 if (!this.audioContext) return;
-                const processor = this.audioContext.createScriptProcessor(4096, 1, 1);
-                this.processorNode = processor;
                 const inputRate = this.audioContext.sampleRate;
 
+                // Prefer off-thread AudioWorklet capture; fall back cleanly to ScriptProcessorNode
+                if (this.audioContext.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+                    try {
+                        const blob = new Blob([JARVIS_PCM_WORKLET_CODE], { type: 'application/javascript' });
+                        const workletUrl = URL.createObjectURL(blob);
+                        this.workletUrl = workletUrl;
+                        await this.audioContext.audioWorklet.addModule(workletUrl);
+                        if (!this.audioContext || !this.isConnected) return;
+                        const workletNode = new AudioWorkletNode(this.audioContext, 'jarvis-pcm-capture-processor');
+                        workletNode.port.onmessage = (ev) => {
+                            if (ev.data) processPcmFloatChunk(ev.data as Float32Array, inputRate);
+                        };
+                        source.connect(workletNode);
+                        this.workletNode = workletNode;
+                        return;
+                    } catch (workletErr) {
+                        console.warn('[Jarvis Voice] AudioWorklet unavailable, falling back to ScriptProcessor:', workletErr);
+                    }
+                }
+
+                const processor = this.audioContext.createScriptProcessor(4096, 1, 1);
+                this.processorNode = processor;
                 processor.onaudioprocess = (event) => {
-                    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-                    const inputChannel = event.inputBuffer.getChannelData(0);
-
-                    // Check for Barge-in: if user is speaking loudly while audio is playing, interrupt!
-                    let sum = 0;
-                    for (let i = 0; i < inputChannel.length; i++) {
-                        sum += inputChannel[i] * inputChannel[i];
-                    }
-                    const rms = Math.sqrt(sum / inputChannel.length);
-                    if (rms > 0.08 && this.isSpeaking) {
-                        this.interruptPlayback();
-                        this.ws.send(JSON.stringify({ interrupted: true }));
-                    }
-
-                    const pcm16 = downsampleTo16kHz(inputChannel, inputRate);
-                    const base64Audio = arrayBufferToBase64(pcm16.buffer as ArrayBuffer);
-                    this.ws.send(JSON.stringify({ audio: base64Audio }));
+                    processPcmFloatChunk(event.inputBuffer.getChannelData(0), inputRate);
                 };
-
                 source.connect(processor);
                 processor.connect(this.audioContext.destination);
             };
@@ -167,6 +251,7 @@ class JarvisVoiceSocketService {
                 try {
                     const msg = JSON.parse(event.data);
                     if (msg.status === 'connected') {
+                        this.callbacks.onModeInfo?.(msg.mode === 'smart-stream' ? 'smart-stream' : 'native-live');
                         this.callbacks.onStateChange?.('listening');
                     } else if (msg.interrupted) {
                         this.interruptPlayback();
@@ -176,6 +261,8 @@ class JarvisVoiceSocketService {
                         this.callbacks.onInputTranscript?.(msg.inputTranscript, true);
                     } else if (msg.outputTranscript) {
                         this.callbacks.onOutputTranscript?.(msg.outputTranscript, true);
+                    } else if (msg.toolCall) {
+                        this.callbacks.onToolCall?.(msg.toolCall);
                     } else if (msg.turnComplete) {
                         this.callbacks.onTurnComplete?.();
                         this.isSpeaking = false;
@@ -217,7 +304,19 @@ class JarvisVoiceSocketService {
         }
     }
 
-    public interruptPlayback() {
+    public sendToolResponse(functionResponses: any[]) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+        }
+    }
+
+    public sendVideoFrame(base64Jpeg: string) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN && base64Jpeg) {
+            this.ws.send(JSON.stringify({ video: base64Jpeg }));
+        }
+    }
+
+    public interruptPlayback(silent: boolean = false) {
         this.userInterrupted = true;
         this.playbackNodes.forEach((node) => {
             try {
@@ -230,7 +329,9 @@ class JarvisVoiceSocketService {
             this.nextStartTime = this.playbackContext.currentTime;
         }
         this.isSpeaking = false;
-        this.callbacks.onStateChange?.('listening');
+        if (!silent) {
+            this.callbacks.onStateChange?.('listening');
+        }
     }
 
     private enqueuePcmAudio(base64Pcm: string) {
@@ -306,6 +407,18 @@ class JarvisVoiceSocketService {
             clearInterval(this.volumeInterval);
             this.volumeInterval = null;
         }
+        if (this.workletNode) {
+            try {
+                this.workletNode.disconnect();
+            } catch {}
+            this.workletNode = null;
+        }
+        if (this.workletUrl) {
+            try {
+                URL.revokeObjectURL(this.workletUrl);
+            } catch {}
+            this.workletUrl = null;
+        }
         if (this.processorNode) {
             try {
                 this.processorNode.disconnect();
@@ -318,7 +431,7 @@ class JarvisVoiceSocketService {
             } catch {}
             this.mediaStream = null;
         }
-        this.interruptPlayback();
+        this.interruptPlayback(true);
         if (this.audioContext && this.audioContext.state !== 'closed') {
             try {
                 this.audioContext.close();

@@ -32,7 +32,6 @@ const JarvisAgentFleetDeck = React.lazy(() => import('./jarvis/JarvisAgentFleetD
 import { JarvisArcReactorCore, JarvisVoicePhase } from './jarvis/JarvisArcReactorCore';
 const JarvisDynamicWidgetHUD = React.lazy(() => import('./jarvis/JarvisDynamicWidgetHUD').then(m => ({ default: m.JarvisDynamicWidgetHUD })));
 const JarvisConnectionModals = React.lazy(() => import('./jarvis/JarvisConnectionModals').then(m => ({ default: m.JarvisConnectionModals })));
-const ShadowEyeDock = React.lazy(() => import('./jarvis/ShadowEyeDock').then(m => ({ default: m.ShadowEyeDock })));
 import { JarvisBrandCommandHub, resolveBrandWebUrl } from './jarvis/JarvisBrandCommandHub';
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
@@ -483,6 +482,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }, 55);
   }, []);
   const [isThinking, setIsThinking] = useState(false);
+  const [liveVoiceMode, setLiveVoiceMode] = useState<boolean>(true);
+  const [isLiveApiConnected, setIsLiveApiConnected] = useState<boolean>(false);
+  const liveOutputBufferRef = useRef<string>('');
   const [conversationHistory, setConversationHistory] = useState<Array<{ role: 'user' | 'model'; text: string }>>(() => {
     try {
       const raw = localStorage.getItem('ezzel_voice_history_v1');
@@ -536,8 +538,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [cursorPos, setCursorPos] = useState({ x: 50, y: 50 });
   const [isClickingCursor, setIsClickingCursor] = useState(false);
 
-  // Active Command Deck Tab: 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'app_cloner' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'obsidian_graph' | 'agency_overview' | 'brand_hub'
-  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'obsidian_graph' | 'agency_overview' | 'brand_hub' | 'catalog' | 'shadow_eye'>(() => {
+  // Active Command Deck Tab: 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog'
+  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog'>(() => {
     try {
       const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
       if (raw) {
@@ -547,14 +549,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           (!p?.ownerEmail || p.ownerEmail === ownerScopeKey) &&
           Date.now() - (p.updatedAt || 0) < 24 * 60 * 60 * 1000
         ) {
-          if (initialPersona === 'client' || !isMasterAdmin) {
-            return p.activeDeckTab === 'obsidian_graph' ? 'brand_hub' : p.activeDeckTab;
+          if (p.activeDeckTab === 'obsidian_graph' || p.activeDeckTab === 'shadow_eye') {
+            return 'brand_hub';
           }
           return p.activeDeckTab;
         }
       }
     } catch {}
-    return initialPersona === 'client' || !isMasterAdmin ? 'brand_hub' : 'obsidian_graph';
+    return 'brand_hub';
   });
   const [qaMonitorData, setQaMonitorData] = useState<{ loading: boolean; items: any[]; avgScore: number; passCount: number; publishedCount: number; scheduledCount: number; draftCount: number }>({ loading: false, items: [], avgScore: 0, passCount: 0, publishedCount: 0, scheduledCount: 0, draftCount: 0 });
   const [showAllEcosystemBrands, setShowAllEcosystemBrands] = useState<boolean>(true);
@@ -660,7 +662,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         else if (isBrandSuperWindowOpen) setIsBrandSuperWindowOpen(false);
         else if (studioEmbed?.open) setStudioEmbed(prev => prev ? { ...prev, open: false } : null);
         else if (agentEmbed?.open) setAgentEmbed(prev => prev ? { ...prev, open: false } : null);
-        else if (activeDeckTab !== 'obsidian_graph' && isMasterAdmin && !adminPreviewVisitor) setActiveDeckTab('obsidian_graph');
+        else if (activeDeckTab !== 'brand_hub') setActiveDeckTab('brand_hub');
         else onClose();
       }
     };
@@ -769,8 +771,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         setIsWaConnectModalOpen(false);
       } else if (isMetaConnectModalOpen) {
         setIsMetaConnectModalOpen(false);
-      } else if (isMasterAdmin && !adminPreviewVisitor && activeDeckTab !== 'obsidian_graph') {
-        setActiveDeckTab('obsidian_graph');
+      } else if (activeDeckTab !== 'brand_hub') {
+        setActiveDeckTab('brand_hub');
       } else if (selectedBrandId) {
         setSelectedBrandId('');
       } else {
@@ -1311,17 +1313,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, [isOpen, activeDeckTab, selectedBrandId, loadQaMonitor, loadAdPerfData]);
 
   useEffect(() => {
-    if (adminPreviewVisitor && activeDeckTab === 'obsidian_graph') {
+    if (adminPreviewVisitor && activeDeckTab !== 'brand_hub' && activeDeckTab !== 'catalog') {
       setActiveDeckTab('brand_hub');
-    } else if (isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && activeDeckTab === 'brand_hub') {
-      setActiveDeckTab('obsidian_graph');
     }
-  }, [isMasterAdmin, adminPreviewVisitor, persona]);
+  }, [adminPreviewVisitor]);
 
   // Fetch real database telemetry on open
   useEffect(() => {
     if (!isOpen) {
       jarvisVoiceSocket.disconnect();
+      setIsLiveApiConnected(false);
       stopVoice();
       setIsPlayingVoice(false);
       return;
@@ -2395,7 +2396,125 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     speakJarvisReply(text, undefined, true, opts?.skipAutoListen ?? false);
   };
 
-  // Unified Single-Core Half-Duplex Voice Controller (Direct Native Speech Recognition + Human 24kHz Gemini Voice)
+  // Real Bidirectional Gemini 3.8 Live Voice Connector (with non-blocking Tool Calling & Fallback)
+  const startGeminiLiveVoice = async (): Promise<boolean> => {
+    clearMicRestartTimer();
+    stopListeningForSpeech();
+    stopAllJarvisAudio();
+    liveOutputBufferRef.current = '';
+    setVoicePhaseSync('thinking');
+
+    let authHeaders: Record<string, string> = {};
+    try {
+      authHeaders = await getAdminAuthHeaders();
+    } catch {}
+
+    jarvisVoiceSocket.setCallbacks({
+      onStateChange: (st: VoiceSocketState) => {
+        if (st === 'connecting') {
+          setVoicePhaseSync('thinking');
+          setIsLiveApiConnected(false);
+        } else if (st === 'connected' || st === 'listening') {
+          setIsLiveApiConnected(true);
+          setIsPlayingVoice(false);
+          isPlayingVoiceRef.current = false;
+          setIsListening(true);
+          setVoicePhaseSync('listening');
+        } else if (st === 'speaking') {
+          setIsLiveApiConnected(true);
+          setIsListening(false);
+          setIsPlayingVoice(true);
+          isPlayingVoiceRef.current = true;
+          setVoicePhaseSync('speaking');
+        } else {
+          setIsLiveApiConnected(false);
+          setIsListening(false);
+          setIsPlayingVoice(false);
+          isPlayingVoiceRef.current = false;
+          setVoicePhaseSync('idle');
+        }
+      },
+      onVolumeChange: (rms: number) => {
+        setAudioLevel(rms);
+      },
+      onInputTranscript: (txt: string) => {
+        const clean = String(txt || '').trim();
+        if (clean) {
+          setTranscript(clean);
+          liveOutputBufferRef.current = '';
+        }
+      },
+      onOutputTranscript: (chunk: string) => {
+        const clean = String(chunk || '');
+        if (!clean) return;
+        liveOutputBufferRef.current = `${liveOutputBufferRef.current}${clean}`.trimStart();
+        setLastJarvisReply(liveOutputBufferRef.current);
+      },
+      onTurnComplete: () => {
+        setIsPlayingVoice(false);
+        isPlayingVoiceRef.current = false;
+        setVoicePhaseSync('listening');
+      },
+      onToolCall: (toolCall: any) => {
+        const calls = Array.isArray(toolCall?.functionCalls) ? toolCall.functionCalls : [];
+        if (calls.length === 0) return;
+        const responses = calls.map((call: any) => {
+          const name = String(call?.name || '');
+          const args = call?.args || {};
+          if (name === 'open_t2os_workspace') {
+            const tab = String(args.tab || 'brand_hub');
+            if (tab === 'studio') {
+              void openRealStudioUnderCore('calendar');
+            } else if (tab === 'meta_ads') {
+              void openRealStudioUnderCore('metaAds');
+            } else if (tab === 'sales') {
+              void openRealAgentUnderCore('crm');
+            } else if (tab === 'catalog') {
+              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setActiveDeckTab('catalog');
+              scrollToWorkspace();
+            } else if (tab === 'pricing') {
+              window.location.href = '/pricing';
+            } else {
+              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setActiveDeckTab('brand_hub');
+              scrollToWorkspace();
+            }
+            return { id: call.id, name, response: { ok: true, openedTab: tab } };
+          }
+          if (name === 'execute_jarvis_action') {
+            const cmd = String(args.command || '').trim();
+            if (cmd) handleSendLiveCommandRef.current?.(cmd);
+            return { id: call.id, name, response: { ok: true, dispatched: Boolean(cmd) } };
+          }
+          return { id: call.id, name, response: { ok: false, error: 'Unknown tool' } };
+        });
+        jarvisVoiceSocket.sendToolResponse(responses);
+      },
+      onError: (errMsg: string) => {
+        setIsLiveApiConnected(false);
+        if (errMsg) toast.info(errMsg);
+      },
+    });
+
+    const ok = await jarvisVoiceSocket.connect({
+      userName: visitorName || (persona === 'tito' ? 'ماستر تيتو' : 'شريك T2OS'),
+      voicePreference: 'male',
+      brandId: String(currentSelectedBrand?.slug || currentSelectedBrand?.id || ''),
+      brandName: String(currentSelectedBrand?.name || ''),
+      persona,
+      authHeaders,
+    });
+    if (!ok) {
+      setIsLiveApiConnected(false);
+      setVoicePhaseSync('idle');
+    }
+    return ok;
+  };
+
+  // Unified Single-Core Voice Controller (Gemini 3.8 Live API primary + Half-Duplex Fallback)
   const handleToggleListening = async () => {
     // 1. Immediately unlock browser audio context on user gesture
     try {
@@ -2412,9 +2531,30 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       return;
     }
 
-    // Barge-In: clicking Core/Interrupt while Jarvis is speaking stops audio & opens direct listening
+    // Active Gemini Live session: tap to barge-in if speaking, or cleanly end live stream
+    if (jarvisVoiceSocket.active) {
+      if (voicePhaseRef.current === 'speaking' || isPlayingVoiceRef.current) {
+        jarvisVoiceSocket.interruptPlayback();
+        setIsPlayingVoice(false);
+        isPlayingVoiceRef.current = false;
+        setVoicePhaseSync('listening');
+        return;
+      }
+      jarvisVoiceSocket.disconnect();
+      setIsLiveApiConnected(false);
+      setIsListening(false);
+      setVoicePhaseSync('idle');
+      setTranscript('');
+      return;
+    }
+
+    // Barge-In: clicking Core/Interrupt while legacy TTS is speaking stops audio & opens direct listening
     if (voicePhaseRef.current === 'speaking' || isPlayingVoiceRef.current || isShadowVoicePlaying()) {
       stopAllJarvisAudio();
+      if (liveVoiceMode) {
+        const started = await startGeminiLiveVoice();
+        if (started) return;
+      }
       autoLoopEnabledRef.current = true;
       startListeningLoop(true);
       return;
@@ -2431,6 +2571,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       setVoicePhaseSync('idle');
       setTranscript('');
       return;
+    }
+
+    if (liveVoiceMode) {
+      const connected = await startGeminiLiveVoice();
+      if (connected) return;
     }
 
     autoLoopEnabledRef.current = true;
@@ -2852,7 +2997,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               window.dispatchEvent(new CustomEvent('t2_brand_catalog_updated', { detail: { brandId: mutatedBrandId } }));
             }
           } else if (data.action.type === 'BOT_PROMPT_MUTATED') {
-            setActiveDeckTab('obsidian_graph');
+            setActiveDeckTab('brand_hub');
             fetchObsidianVault();
             if (data.action.brandId) handleInspectObsidianNode(data.action.brandId);
           }
@@ -3015,7 +3160,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </span>
                   <button
                     type="button"
-                    onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'obsidian_graph' : 'vault_crm'))}
+                    onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
                     className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/25 border border-cyan-400/25 hover:border-cyan-400/60 text-cyan-200 font-bold whitespace-nowrap transition cursor-pointer"
                     title="عرض وإدارة جميع البراندات الموحدة"
                   >
@@ -3130,7 +3275,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 </button>
 
                 <button
-                  onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'obsidian_graph' : 'vault_crm'))}
+                  onClick={() => setActiveDeckTab((prev) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
                   className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer ${
                     activeDeckTab === 'vault_crm'
                       ? 'bg-amber-400 text-slate-950 border-amber-200'
@@ -3372,7 +3517,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-start gap-2.5 p-2 md:p-3 w-full max-w-[96vw] xl:max-w-[1780px] mx-auto overflow-y-auto overscroll-contain pb-10">
 
           {/* CENTER HERO: VOICE DOCK + INPUT + CONSTELLATION */}
-          <div className={`w-full flex flex-col items-center justify-start gap-2.5 py-0 mx-auto font-['Cairo'] ${activeDeckTab === 'obsidian_graph' && !activeDynamicWidget ? 'flex-1 min-h-0' : 'shrink-0'}`}>
+          <div className="w-full flex flex-col items-center justify-start gap-2.5 py-0 mx-auto font-['Cairo'] shrink-0">
             
             {/* DEDICATED MOBILE-FIRST HERO CORE (Zero overlap on <640px; 3D Constellation opens cleanly in Fullscreen) */}
             <div className="flex sm:hidden w-full flex-col items-center justify-center gap-2 py-2.5 px-3 rounded-3xl bg-[#03091e]/80 border border-cyan-500/25 backdrop-blur-md">
@@ -3480,7 +3625,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
             {/* PUBLIC/TRIAL/CLIENT CONSTELLATION ORB (CLEAN CORE + REAL BRANDS ONLY — NO FAKE DEMO PLANETS) */}
             {(persona !== 'tito' || !isMasterAdmin || adminPreviewVisitor) && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
-              <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : activeDeckTab !== 'obsidian_graph' ? 'h-[165px] sm:h-[195px]' : 'h-[260px] sm:h-[300px]'} sm:min-h-[230px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
+              <div className={`${isConstellationFullscreen ? 'block' : 'hidden sm:block'} w-full ${persona === 'visitor' ? 'h-[145px] sm:h-[165px]' : 'h-[180px] sm:h-[215px]'} sm:min-h-[180px] shrink-0 relative overflow-hidden rounded-3xl transition-all duration-300`}>
                 <React.Suspense fallback={null}>
                   <ObsidianHolographicConstellation
                   compact={true}
@@ -3573,6 +3718,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 }}
                 wakeArmed={wakeArmed}
                 voicePhase={voicePhase}
+                liveVoiceMode={liveVoiceMode}
+                isLiveApiConnected={isLiveApiConnected}
+                onToggleLiveVoiceMode={() => {
+                  if (jarvisVoiceSocket.active) {
+                    jarvisVoiceSocket.disconnect();
+                    setIsLiveApiConnected(false);
+                    setIsListening(false);
+                    setVoicePhaseSync('idle');
+                  }
+                  setLiveVoiceMode((v) => !v);
+                }}
                 activeBrandName={persona === 'visitor' ? undefined : currentSelectedBrand?.name}
                 onQuickCommand={(cmd) => {
                   if (isThinking || isThinkingRef.current) return;
@@ -3695,16 +3851,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
             {/* Voice conversation is synced directly to main Shadow Chat */}
 
-            {/* SINGLE HERO OBSIDIAN CONSTELLATION CONTROLS */}
-            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && activeDeckTab !== 'obsidian_graph' && (
+            {/* RETURN TO BRAND HUB WHEN IN SUB-DECKS */}
+            {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && activeDeckTab !== 'brand_hub' && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setActiveDeckTab('obsidian_graph')}
+                  onClick={() => setActiveDeckTab('brand_hub')}
                   className="min-h-[38px] py-1.5 px-3.5 rounded-full bg-cyan-950/75 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold flex items-center gap-1.5 transition backdrop-blur-xl cursor-pointer font-['Cairo']"
                 >
                   <Layers className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>تركيز كامل على النواة والأوبسيديان (إغلاق النافذة الفرعية)</span>
+                  <span>العودة إلى غرفة البراند الرئيسية</span>
                 </button>
               </div>
             )}
@@ -3813,37 +3969,60 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               />
             )}
 
-            {/* UNDER-CORE WORKSPACE BAR + UNIFIED SHADOW EYE VIEWPORT (BRAND OVERVIEW & EXECUTIVE_KPI_STRIP INSIDE SHADOW EYE) */}
+            {/* UNIFIED 5-TAB WORKSPACE BAR (ZERO SHADOW-EYE DUPLICATION) */}
               <div ref={workspaceDeckRef} className="relative z-20 w-full flex flex-col gap-2 font-['Cairo'] text-right">
                 <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl t2-obsidian-panel">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { id: 'obsidian_graph', label: '👁️ عين الظل والبراند' },
-                      { id: 'brand_hub', label: '🏢 غرفة البراند والـ 8 منصات' },
-                      { id: 'catalog', label: '📦 الكتالوج' },
-                      ...(isMasterAdmin && !adminPreviewVisitor ? [{ id: 'studio_calendar', label: '📅 ملخص الخطة' }] : []),
-                    ].map((tab) => {
-                      const isActive = activeDeckTab === tab.id && !studioEmbed?.open && !agentEmbed?.open;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => {
-                            if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                            setActiveDeckTab(tab.id as any);
-                            scrollToWorkspace();
-                          }}
-                          className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                            isActive
-                              ? 'bg-sky-400 text-slate-950 border-sky-300'
-                              : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        setActiveDeckTab('brand_hub');
+                        scrollToWorkspace();
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        activeDeckTab === 'brand_hub' && !studioEmbed?.open && !agentEmbed?.open
+                          ? 'bg-sky-400 text-slate-950 border-sky-300'
+                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                      }`}
+                    >
+                      🏢 غرفة البراند والـ 8 منصات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        setActiveDeckTab('catalog');
+                        scrollToWorkspace();
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        activeDeckTab === 'catalog' && !studioEmbed?.open && !agentEmbed?.open
+                          ? 'bg-sky-400 text-slate-950 border-sky-300'
+                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                      }`}
+                    >
+                      📦 الكتالوج
+                    </button>
+                    {isMasterAdmin && !adminPreviewVisitor && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                          if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                          setActiveDeckTab('studio_calendar');
+                          scrollToWorkspace();
+                        }}
+                        className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                          activeDeckTab === 'studio_calendar' && !studioEmbed?.open && !agentEmbed?.open
+                            ? 'bg-sky-400 text-slate-950 border-sky-300'
+                            : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                        }`}
+                      >
+                        📅 ملخص الخطة
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -3862,22 +4041,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       }`}
                     >
                       {(isMasterAdmin && !adminPreviewVisitor) ? '🎬 تيتو ستوديو الحقيقي' : '🎬 استوديو المحتوى'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                        setActiveDeckTab((prev) => prev === 'shadow_eye' ? 'obsidian_graph' : 'shadow_eye');
-                        scrollToWorkspace();
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                        activeDeckTab === 'shadow_eye'
-                          ? 'bg-sky-400 text-slate-950 border-sky-200'
-                          : 't2-obsidian-pill text-sky-200'
-                      }`}
-                    >
-                      👁️ عين الظل والإدارات
                     </button>
                     <button
                       type="button"
@@ -3905,6 +4068,33 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     </button>
                   </div>
                 </div>
+
+                {/* SLIM 1-ROW ACTIVE BRAND SUMMARY STRIP WHEN OUTSIDE BRAND HUB */}
+                {currentSelectedBrand && !studioEmbed?.open && !agentEmbed?.open && activeDeckTab !== 'brand_hub' && (
+                  <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span className="font-black text-white truncate">{currentSelectedBrand.name}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-bold">
+                        {currentSelectedBrand.businessType || 'نشاط تجاري'}
+                      </span>
+                      <span className="text-slate-300 text-[10px]">
+                        {Array.isArray(currentSelectedBrand.productsCatalog) ? `${currentSelectedBrand.productsCatalog.length} عنصر` : '0 عنصر'} •{' '}
+                        {Number(activeBrandLiveBookings || 0)} حجز/طلب
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${(activeBrandChannelsStatus?.whatsapp?.connected ?? currentSelectedBrand?.whatsappConnected) ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30' : 'bg-amber-500/10 text-amber-300 border border-amber-400/25'}`}>
+                        {(activeBrandChannelsStatus?.whatsapp?.connected ?? currentSelectedBrand?.whatsappConnected) ? 'واتساب متصل' : 'واتساب جاهز للربط'}
+                      </span>
+                    </div>
+                    <a
+                      href={resolveBrandWebUrl(currentSelectedBrand)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold shrink-0"
+                    >
+                      فتح التطبيق ↗
+                    </a>
+                  </div>
+                )}
 
                 {/* IN-FLOW EMBEDDED TITO STUDIO LIVE DOCK (UNDER CORE) */}
                 {studioEmbed && (
@@ -4053,44 +4243,14 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 )}
 
-                {(activeDeckTab === 'shadow_eye' || (activeDeckTab === 'obsidian_graph' && !studioEmbed?.open && !agentEmbed?.open && !activeDynamicWidget)) && (
-                  <div className="relative z-20 w-full mt-1">
-                    <ShadowEyeDock
-                      activeBrand={currentSelectedBrand}
-                      isMasterAdmin={isMasterAdmin && !adminPreviewVisitor}
-                      persona={persona}
-                      activeBrandLiveBookings={activeBrandLiveBookings}
-                      activeBrandChannelsStatus={activeBrandChannelsStatus}
-                      brandWebUrl={currentSelectedBrand ? resolveBrandWebUrl(currentSelectedBrand) : ''}
-                      isListening={isListening}
-                      onToggleMic={handleToggleListening}
-                      onDispatchCommand={(cmd) => handleSendLiveCommand(cmd)}
-                      studioEmbedUrl={studioEmbed?.embedUrl}
-                      agentEmbedUrl={agentEmbed?.embedUrl}
-                      techEmbedUrl={`https://tech.t2os.app/?embed=1&brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}`}
-                      onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
-                      onOpenSales={(w) => openRealAgentUnderCore(w || 'crm')}
-                      onOpenBrandHub={() => setActiveDeckTab('brand_hub')}
-                      onOpenCatalog={() => setActiveDeckTab('catalog')}
-                      onOpenQaMonitor={() => setActiveDeckTab('content_qa_monitor')}
-                      onOpenAdLauncher={() => setActiveDeckTab('ad_launcher')}
-                      onOpenPricing={() => {
-                        window.location.href = `/pricing?brandId=${encodeURIComponent(currentSelectedBrand?.slug || currentSelectedBrand?.id || '')}&upgrade=1`;
-                      }}
-                      onClearSelectedBrand={() => setSelectedBrandId('')}
-                      onCloseAll={() => setActiveDeckTab('brand_hub')}
-                    />
-                  </div>
-                )}
-
                 {/* INLINE UNDER-CORE CATALOG TAB */}
-                {activeDeckTab === 'catalog' && (
+                {activeDeckTab === 'catalog' && !studioEmbed?.open && !agentEmbed?.open && (
                   <div className="relative z-20 w-full mt-1">
                     {currentSelectedBrand ? (
                     <JarvisUnifiedCatalogModal
                       isOpen={true}
                       inlineMode={true}
-                      onClose={() => setActiveDeckTab('obsidian_graph')}
+                      onClose={() => setActiveDeckTab('brand_hub')}
                       brand={currentSelectedBrand}
                       onProductSynced={(newCatalog) => {
                         if (!currentSelectedBrand?.id) return;
@@ -4126,7 +4286,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   activeBrandName={currentSelectedBrand?.name}
                   initialBrand={currentSelectedBrand}
                   isMasterAdmin={isMasterAdmin}
-                  onBackToGrid={() => setActiveDeckTab('obsidian_graph')}
+                  onBackToGrid={() => setActiveDeckTab('vault_crm')}
                   onBrandDeleted={(deletedId) => {
                     const delNorm = String(deletedId || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
                     setAllBrandsList((prev) => {
@@ -4189,7 +4349,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 onExecuteCycle={(bId) => handleExecuteAutonomousAgency(bId, false)}
                 onPublishPost={handlePublishPost}
                 onOpenCalendar={() => setActiveDeckTab('studio_calendar')}
-                onOpenGraph={() => setActiveDeckTab('obsidian_graph')}
+                onOpenGraph={() => setActiveDeckTab('brand_hub')}
                 onOpenCatalog={() => setIsCatalogModalOpen(true)}
               />
             )}
@@ -4223,7 +4383,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveDeckTab('obsidian_graph')}
+                      onClick={() => setActiveDeckTab('brand_hub')}
                       aria-label="إغلاق مراقب الجودة"
                       className="p-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-white/70 hover:text-rose-300 border border-white/10 transition cursor-pointer"
                     >
@@ -4334,7 +4494,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   handleLaunchAdForPost={handleLaunchAdForPost}
                   isLaunchingCampaign={isLaunchingCampaign}
                   onBackToCalendar={() => setActiveDeckTab('studio_calendar')}
-                  onClose={() => setActiveDeckTab(isMasterAdmin && !adminPreviewVisitor ? 'obsidian_graph' : 'brand_hub')}
+                  onClose={() => setActiveDeckTab('brand_hub')}
                   onTransformResult={(widgetType, data) => setActiveDynamicWidget({ widgetType, data })}
                 />
               </div>
