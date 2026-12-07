@@ -24,11 +24,9 @@ interface TopNavigationProps {
     setShowVoiceBiometricsManager: (val: boolean) => void;
     setShowLiveAPIMode: (val: boolean) => void;
     setShowMemoryVault: (val: boolean) => void;
-    setShowLocalDeepDive?: (val: boolean) => void;
     setShowPersonalKeys: (val: boolean) => void;
     setShowNativeSettings: (val: boolean) => void;
     setShowAutonomousManager?: (val: boolean) => void;
-    setShowShadowMesh?: (val: boolean) => void;
     setShowArchitectureHub?: (val: boolean) => void;
     setShowVirtualWorld?: (val: boolean) => void;
     setShow3DGame?: (val: boolean) => void;
@@ -48,7 +46,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     appStatus, isTito, getGreetingSubtitle, isSentinelMode, toggleSentinelMode,
     speechSupported, syncStatus, onOpenAffiliate, isRestrictedMode,
     hasVoiceSignature, setShowVoiceBiometricsManager, setShowLiveAPIMode,
-    setShowMemoryVault, setShowLocalDeepDive, setShowPersonalKeys, setShowNativeSettings, setShowAutonomousManager, setShowShadowMesh, setShowArchitectureHub, setShowVirtualWorld, setShow3DGame, setShowMediaStudio, runningTasks = 0,
+    setShowMemoryVault, setShowPersonalKeys, setShowNativeSettings, setShowAutonomousManager, setShowArchitectureHub, setShowVirtualWorld, setShow3DGame, setShowMediaStudio, runningTasks = 0,
     isMuted, setIsMuted, onOpenHumanVoice, humanVoiceLabel, onOpenBattleStation, audioLevel, onFaceClick
 }) => {
     return (
@@ -177,20 +175,6 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                         </button>
                     )}
                     
-                    {setShowLocalDeepDive && (
-                        <button onClick={() => setShowLocalDeepDive(true)} className="p-2 shrink-0 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 transition-all select-none" title="الوضع المحلي الأوفلاين">
-                            <Cpu className="w-4 h-4" />
-                        </button>
-                    )}
-                    
-                    {(isAdmin || isTito) && setShowShadowMesh && (
-                        <button onClick={() => setShowShadowMesh(true)} className="p-2 shrink-0 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 transition-all select-none" title="الترابط الشبكي بين الظلال">
-                            <span className="flex items-center justify-center">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="9" y="2" width="6" height="6" rx="1"></rect><path d="M5 16v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3"></path><path d="M12 12V8"></path></svg>
-                            </span>
-                        </button>
-                    )}
-
                     {(isAdmin || isTito) && (
                         <button onClick={() => setShowPersonalKeys(true)} className="p-2 shrink-0 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 text-white/50 hover:text-white transition-all select-none" title="مفاتيحي الخاصة">
                             <Key className="w-4 h-4" />

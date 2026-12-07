@@ -6,6 +6,7 @@ import { Modality, type GoogleGenAI } from "@google/genai";
 import { synthesizeSpeechAudio, pcmToWavBuffer } from "../services/edgeSpeechSynthesizer";
 import { getUnifiedGrowthBrands } from "../services/obsidianVaultService";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
+import { analyzeMarketSymbol } from "../services/tradingAnalysisService";
 
 export interface GeminiLiveSocketDeps {
   getServerAI: () => GoogleGenAI;
@@ -247,15 +248,15 @@ export function registerGeminiLiveSocketServer(
         ? `البراند النشط حالياً هو "${brandName}". `
         : "";
       const personaLine =
-        persona === "tito"
+        liveTicket?.role === "admin"
           ? "أنت تخاطب القائد المؤسس (ماستر تيتو) مباشرة."
           : persona === "client" || persona === "trial"
           ? "أنت تخاطب عميل ومالك براند على منظومة T2OS."
           : "أنت تتحدث مع زائر جديد يستكشف منظومة T2OS لتأسيس متجره واستوديو المحتوى ووكيل مبيعات الواتساب.";
 
-      const liveTools = [
-        {
-          functionDeclarations: [
+      const isAdminLiveSession = liveTicket?.role === "admin";
+
+      const baseFunctionDeclarations: any[] = [
             {
               name: "get_brand_live_stats",
               description:
@@ -274,14 +275,14 @@ export function registerGeminiLiveSocketServer(
             {
               name: "open_t2os_workspace",
               description:
-                "Opens one of the T2OS Jarvis workspace panels (brand_hub, catalog, studio, sales, meta_ads, or pricing) immediately on the user's screen.",
+                "Opens one of the T2OS Jarvis workspace panels (brand_hub, mind_map, catalog, studio, sales, meta_ads, pricing, or trading_desk for admin) immediately on the user's screen.",
               behavior: "NON_BLOCKING",
               parameters: {
                 type: "OBJECT",
                 properties: {
                   tab: {
                     type: "STRING",
-                    description: "Workspace tab to open: brand_hub, catalog, studio, sales, meta_ads, or pricing",
+                    description: "Workspace tab to open: brand_hub, mind_map, catalog, studio, sales, meta_ads, pricing, or trading_desk",
                   },
                 },
                 required: ["tab"],
@@ -303,7 +304,56 @@ export function registerGeminiLiveSocketServer(
                 required: ["command"],
               },
             },
-          ],
+      ];
+
+      if (isAdminLiveSession) {
+        baseFunctionDeclarations.push(
+          {
+            name: "analyze_market_technicals",
+            description:
+              "Master Tito exclusive tool: Fetches real-time OHLCV market candles and computes EMA20, EMA50, RSI-14, MACD, support, and resistance levels for crypto, Gold (XAUUSD), Forex, or Nasdaq.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                symbol: {
+                  type: "STRING",
+                  description: "Market ticker e.g. BTCUSDT, ETHUSDT, SOLUSDT, XAUUSD, EURUSD, NAS100",
+                },
+                interval: {
+                  type: "STRING",
+                  description: "Timeframe: 15m, 1h, 4h, or 1d",
+                },
+              },
+              required: ["symbol"],
+            },
+          },
+          {
+            name: "open_live_trading_chart",
+            description:
+              "Master Tito exclusive tool: Opens the live interactive TradingView Trading Desk directly inside Jarvis Core on the requested symbol and interval.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                symbol: {
+                  type: "STRING",
+                  description: "Market ticker e.g. BTCUSDT, XAUUSD, EURUSD",
+                },
+                interval: {
+                  type: "STRING",
+                  description: "Timeframe: 15m, 1h, 4h, or 1d",
+                },
+              },
+              required: ["symbol"],
+            },
+          }
+        );
+      }
+
+      const liveTools = [
+        {
+          functionDeclarations: baseFunctionDeclarations,
         },
       ];
 
@@ -337,7 +387,7 @@ export function registerGeminiLiveSocketServer(
             ws.send(JSON.stringify({ status: "connected" }));
           }
         },
-        onmessage: (message: any) => {
+        onmessage: async (message: any) => {
           if (ws.readyState !== WebSocket.OPEN) return;
 
           if (message.sessionResumptionUpdate?.newHandle) {
@@ -379,6 +429,19 @@ export function registerGeminiLiveSocketServer(
                     totalVaultBrands: getUnifiedGrowthBrands().length,
                   },
                 });
+              } else if (call?.name === "analyze_market_technicals") {
+                if (!isAdminLiveSession) {
+                  serverResponses.push({
+                    id: call.id,
+                    name: call.name,
+                    response: { ok: false, error: "أداة التداول مخصصة حصرياً للماستر تيتو" },
+                  });
+                } else {
+                  const sym = String(call?.args?.symbol || "BTCUSDT");
+                  const tf = String(call?.args?.interval || "1h");
+                  const tech = await analyzeMarketSymbol(sym, tf);
+                  serverResponses.push({ id: call.id, name: call.name, response: tech });
+                }
               } else {
                 browserCalls.push(call);
               }

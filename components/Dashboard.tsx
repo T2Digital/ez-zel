@@ -17,7 +17,6 @@ import { BrainRouterModal } from './dashboard/BrainRouterModal';
 import { ProactiveReportsModal } from './dashboard/ProactiveReportsModal';
 import { SocialMatrixModal } from './dashboard/SocialMatrixModal';
 import { ContactsManagerModal } from './dashboard/ContactsManagerModal';
-const TafraDashboard = React.lazy(() => import('./TafraDashboard').then(m => ({ default: m.TafraDashboard })));
 const JarvisBrandCommandHub = React.lazy(() => import('./jarvis/JarvisBrandCommandHub').then(m => ({ default: m.JarvisBrandCommandHub })));
 import { Network, ActivitySquare, Share2, Orbit, Users, Phone } from 'lucide-react';
 import { ResearchCenterModal, AdvisoryBoardModal, HologramModal } from './dashboard/MissingFeaturesModals';
@@ -140,7 +139,6 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
   const [showResearch, setShowResearch] = useState(false);
   const [showAdvisory, setShowAdvisory] = useState(false);
   const [showContacts, setShowContacts] = useState(false);
-  const [showTafraDashboard, setShowTafraDashboard] = useState(false);
   const [showHumanVoiceModal, setShowHumanVoiceModal] = useState(false);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
@@ -171,7 +169,7 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
   const [orbitMap, setOrbitMap] = useState<Record<string, number>>({
       'brands': 0, 'tasks': 0, 'memory': 0, 'phone_agent': 0, 'sync': 0, 'wallet': 0,
       'live': 1, 'identity': 1, 'affiliate': 1, 'social': 1, 'contacts': 1, 'hologram': 1, 'research': 1, 'advisory': 1,
-      'override': 2, 'tafra': 2, 'brains': 2, 'reports': 2, 'vault': 2, 'nexus': 2, 'workspace': 2,
+      'override': 2, 'brains': 2, 'reports': 2, 'vault': 2, 'nexus': 2, 'workspace': 2,
       'human_voice': 2, 'voice': 2, 'upgrade': 2, 'logout': 2
   });
 
@@ -333,7 +331,6 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
               else if (modal === 'hologram') setShowHologram(true);
               else if (modal === 'research') setShowResearch(true);
               else if (modal === 'advisory') setShowAdvisory(true);
-              else if (modal === 'tafra') setShowTafraDashboard(true);
               else if (modal === 'autonomous' || modal === 'jarvis') setShowAutonomousManager(true);
           }
       };
@@ -417,7 +414,6 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
       { id: 'voice', icon: voiceStatus === 'playing' ? Pause : Play, label: voiceStatus === 'playing' ? "إيقاف التحية الصوتية" : "التحية الصوتية للظل", colorClass: "text-amber-400", bgClass: "bg-amber-500/10", borderClass: "border-amber-500/30", onClick: toggleVoice },
       ...(isAdmin ? [
           { id: 'override', icon: Terminal, label: "لوحة الحوكمة (Admin HQ)", colorClass: "text-red-400", bgClass: "bg-red-900/20", borderClass: "border-red-500/35", onClick: () => setPendingSecureAction('admin') },
-          { id: 'tafra', icon: Cpu, label: "مختبر الطفرة ⚡", colorClass: "text-purple-400", bgClass: "bg-purple-500/10", borderClass: "border-purple-500/30", onClick: () => setShowTafraDashboard(true) },
           { id: 'brains', icon: Network, label: "توجيه العقول", colorClass: "text-indigo-400", bgClass: "bg-indigo-500/10", borderClass: "border-indigo-500/30", onClick: () => setShowBrainRouter(true) },
           { id: 'reports', icon: ActivitySquare, label: "التقارير الاستباقية", colorClass: "text-amber-400", bgClass: "bg-amber-500/10", borderClass: "border-amber-500/30", onClick: () => setShowProactiveReports(true) },
           { id: 'vault', icon: Shield, label: "مفاتيح API", colorClass: "text-rose-400", bgClass: "bg-rose-500/10", borderClass: "border-rose-500/30", onClick: () => setShowApiVault(true) },
@@ -728,12 +724,6 @@ const Dashboard: React.FC<Props> = ({ user, initialAction, onClearAction, onOpen
 
         {showAdvisory && (
             <AdvisoryBoardModal onClose={() => setShowAdvisory(false)} />
-        )}
-
-        {showTafraDashboard && (
-            <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-black/80 flex items-center justify-center text-white text-xs">جاري تحميل مختبر الطفرة...</div>}>
-                <TafraDashboard onClose={() => setShowTafraDashboard(false)} />
-            </React.Suspense>
         )}
 
         {showAutonomousManager && (

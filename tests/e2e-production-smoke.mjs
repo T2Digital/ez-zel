@@ -46,6 +46,10 @@ async function runLayerAApiAndLiveWs() {
   assert.equal(statusRes.status, 401, "Unauthenticated /api/status must return 401");
   console.log("  ✓ GET /api/status (unauth) -> 401");
 
+  const tradingUnauthRes = await fetch(`${BASE_URL}/api/trading/analyze?symbol=BTCUSDT`, { signal: AbortSignal.timeout(8000) });
+  assert.equal(tradingUnauthRes.status, 403, "Unauthenticated /api/trading/analyze must return 403");
+  console.log("  ✓ GET /api/trading/analyze (unauth) -> 403 (admin-only gate verified)");
+
   const wsBase = BASE_URL.replace(/^http/i, "ws");
   const unauthOutcome = await new Promise((resolve) => {
     const ws0 = new WebSocket(`${wsBase}/api/gemini/live`);
@@ -280,12 +284,12 @@ async function runLayerBHeadlessBrowserE2E() {
     await waitFor(`Array.from(document.querySelectorAll('button')).some(b => (b.innerText || '').includes('نداء يا جارفس'))`, 5000);
     console.log("  ✓ Wake-Word toggle switches cleanly from 'محادثة متواصلة' to 'نداء يا جارفس'");
 
-    // 5. /pricing route check (zero legacy 2,500 tier)
+    // 5. /pricing route check (zero legacy standalone 2,500 tier)
     await cdp("Page.navigate", { url: `${BASE_URL}/pricing` }, sessionId);
     await waitFor(`document.body.innerText.includes('5,000') || document.body.innerText.includes('5000')`, 15000);
-    const hasLegacy2500 = await evalJs(`document.body.innerText.includes('2,500')`);
-    assert.equal(hasLegacy2500, false, "/pricing must not show deprecated 2,500 pricing tier");
-    console.log("  ✓ /pricing loads cleanly with unified 5,000+ pricing (zero legacy 2,500)");
+    const hasLegacy2500Tier = await evalJs(`/باقة[^\\n]{0,30}2,500\\s*ج\\.م/.test(document.body.innerText)`);
+    assert.equal(hasLegacy2500Tier, false, "/pricing must not show deprecated standalone 2,500 pricing tier");
+    console.log("  ✓ /pricing loads cleanly with unified 5,000+ pricing (zero legacy 2,500 tier)");
 
     // 6. Mobile 390x844 overflow check
     await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);

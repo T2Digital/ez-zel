@@ -200,13 +200,13 @@ test("5) buildZeroPriceSupplierDispatchText includes customer & shipping info wi
   assert.equal(text.includes("ج.م"), false);
 });
 
-test("6) Static contract: 100% of declared tools in toolsConfig.ts (84/84) are handled in chatToolHandler.ts", () => {
+test("6) Static contract: 100% of declared tools in toolsConfig.ts (78/78) are handled in chatToolHandler.ts", () => {
   const tc = fs.readFileSync(path.join(ROOT, "services", "toolsConfig.ts"), "utf8");
   const toolNames = [...new Set([...tc.matchAll(/name:\s*["']([a-zA-Z0-9_]+)["']/g)].map((m) => m[1]))];
   const cth = fs.readFileSync(path.join(ROOT, "services", "chatToolHandler.ts"), "utf8");
   const unhandled = toolNames.filter((t) => !cth.includes(`"${t}"`) && !cth.includes(`'${t}'`));
 
-  assert.equal(toolNames.length, 84);
+  assert.equal(toolNames.length, 78);
   assert.deepEqual(unhandled, []);
 });
 
@@ -3005,6 +3005,62 @@ test("75) Modular Server/Modal Architecture, Lazy Recharts/Firestore Bundles & A
   const pkgSrc = fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8");
   assert.ok(pkgSrc.includes('"test:e2e"'), "package.json must expose test:e2e script");
   assert.ok(fs.existsSync(path.join(process.cwd(), "tests", "e2e-production-smoke.mjs")), "tests/e2e-production-smoke.mjs must exist");
+});
+
+test("76) Phase 1-4 Purification, Flexible Mind-Map, Admin Trading Desk & Multi-Step ReAct Loops", () => {
+  const purgedFiles = [
+    "components/TafraDashboard.tsx",
+    "components/LocalDeepDive.tsx",
+    "components/ShadowMeshSync.tsx",
+    "components/chat/PodcastStudioCard.tsx",
+    "components/chat/ContentMachineCard.tsx",
+    "components/chat/CyberDefenseMapCard.tsx",
+    "components/chat/OfflineGhostModeCard.tsx",
+    "components/chat/BoardroomMeetingCard.tsx",
+  ];
+  for (const rel of purgedFiles) {
+    assert.equal(fs.existsSync(path.join(process.cwd(), rel)), false, `${rel} must remain deleted`);
+  }
+
+  const preservedFiles = [
+    "components/chat/MuslimCompanionCard.tsx",
+    "components/chat/ExpenseTrackerCard.tsx",
+    "components/WorkspaceExplorer.tsx",
+    "components/chat/TradingViewChart.tsx",
+    "components/jarvis/JarvisMindMapWorkspace.tsx",
+    "components/jarvis/JarvisTradingDesk.tsx",
+    "services/tradingAnalysisService.ts",
+    "routes/tradingRoutes.ts",
+  ];
+  for (const rel of preservedFiles) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), rel)), `${rel} must exist`);
+  }
+
+  const tc = fs.readFileSync(path.join(process.cwd(), "services", "toolsConfig.ts"), "utf8");
+  for (const keepTool of ["iot_ghost_protocol", "generate_music", "play_quran"]) {
+    assert.ok(tc.includes(keepTool), `toolsConfig.ts must preserve ${keepTool}`);
+  }
+
+  const tradingRoutes = fs.readFileSync(path.join(process.cwd(), "routes", "tradingRoutes.ts"), "utf8");
+  assert.ok(
+    tradingRoutes.includes("verifyAdminRequest") && tradingRoutes.includes("403"),
+    "routes/tradingRoutes.ts must gate trading analysis endpoints strictly with verifyAdminRequest (403)"
+  );
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("MAX_AGENT_LOOPS") &&
+      brainSrc.includes("loopSteps") &&
+      brainSrc.includes("analyze_market_technicals") &&
+      brainSrc.includes("open_live_trading_chart"),
+    "jarvisBrainEngine.ts must implement bounded multi-step MAX_AGENT_LOOPS, loopSteps, and admin trading tools"
+  );
+
+  const factorySrc = fs.readFileSync(path.join(process.cwd(), "routes", "factoryAndVaultRoutes.ts"), "utf8");
+  assert.ok(
+    factorySrc.includes('sendEvent("trace"') && factorySrc.includes("onProgress"),
+    "factoryAndVaultRoutes.ts must stream real-time ReAct trace SSE events via onProgress"
+  );
 });
 
 

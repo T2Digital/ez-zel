@@ -33,7 +33,7 @@ export const getAvailableTools = async (userProfile?: UserProfile, activePersona
     if (activePersona) {
         const personaToolsMap: Record<string, string[]> = {
             'client': ['brand_social_launch_kit', 'brand_account_manager', 'tito_studio_workflow', 'paymob_subscription_checkout', 'social_messaging_bridge', 'agent_omnichannel_dispatch', 'open_jarvis_battlestation', 'open_onboarding_wizard', 'design_generator', 'open_live_window', 'agent_manage_brand', 'studio_media_and_ads', 'deploy_client_web_app'],
-            'growth': ['brand_social_launch_kit', 'brand_account_manager', 'tito_studio_workflow', 'paymob_subscription_checkout', 'social_messaging_bridge', 'agent_omnichannel_dispatch', 'open_jarvis_battlestation', 'open_onboarding_wizard', 'design_generator', 'open_live_window', 'agent_manage_brand', 'studio_media_and_ads', 'deploy_client_web_app', 'content_machine_orchestrator', 'marketer_shadow', 'trend_hunter_ai', 'lead_generator_hunter'],
+            'growth': ['brand_social_launch_kit', 'brand_account_manager', 'tito_studio_workflow', 'paymob_subscription_checkout', 'social_messaging_bridge', 'agent_omnichannel_dispatch', 'open_jarvis_battlestation', 'open_onboarding_wizard', 'design_generator', 'open_live_window', 'agent_manage_brand', 'studio_media_and_ads', 'deploy_client_web_app', 'marketer_shadow', 'trend_hunter_ai', 'lead_generator_hunter'],
             'trader': ['crypto_trader', 'live_trader_chart', 'data_analyst', 'run_autonomous_agent'],
             'developer': ['deploy_client_web_app', 'auto_deployer', 'system_terminal', 'workspace_manager', 'create_dynamic_plugin', 'run_autonomous_agent', 'zip_project_manager', 'live_app_integrator', 'external_webhook', 'read_system_source_code'],
             'manager': ['project_manager', 'activate_user_account', 'workspace_manager', 'run_autonomous_agent'],
@@ -68,7 +68,6 @@ export const getAvailableTools = async (userProfile?: UserProfile, activePersona
             'economic_swarm_mode',
             'iot_ghost_protocol',
             'bluetooth_scanner',
-            'cyber_defense_map',
             'system_terminal',
             'auto_deployer',
             'read_system_source_code',
@@ -208,7 +207,6 @@ If the user mentions an interest (e.g. food, tech), suggest relevant options bas
        - ذراع الطرفية ونظام التشغيل (Bash Terminal Actuator): تنفيذ أوامر حقيقية في السيرفر عبر 'system_terminal'.
        - ذراع الأندرويد والتحكم الحركي (Android ADB Actuator): ضغط الشاشة وسحبها والتفاعل مع التطبيقات عبر 'click_on_screen' و'app_control'.
        - ذراع الويب المستقل (Browser Automation Actuator): تصفح الويب واستخراج البيانات والأسعار حياً عبر 'agent_autonomous_action' و'link_reader'.
-       - ذراع الهاتف الصوتي المباشر: إجراء المكالمات الصوتية الحقيقية عبر 'agent_phone_call'.
        - ذراع المراسلة والواتساب وتليجرام: إرسال الرسائل والتنبيهات المباشرة عبر 'social_messaging_bridge' و'agent_omnichannel_dispatch'.
     5. إنتاج الموسيقى والأغاني الاحترافية الكاملة (Suno & Lyria Studio Music Generation):
        عندما يطلب منك الماستر أو أي مستخدم عمل أغنية، تراك، لحن، غناء، مهرجان، راب، بوب، أو موسيقى:

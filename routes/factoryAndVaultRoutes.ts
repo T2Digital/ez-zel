@@ -1226,6 +1226,7 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
         ai: getServerAI(),
         stats: getRealEcosystemStats(),
         synthesizeSpeech: synthesizeSovereignSpeech,
+        onProgress: (step) => sendEvent("trace", step),
       });
       const fullText = String(result?.replyText || "");
       const sentences = fullText.split(/(?<=[.!؟!\n])\s+/).filter(Boolean);

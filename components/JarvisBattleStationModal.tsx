@@ -38,6 +38,8 @@ const JarvisOperationsDecks = React.lazy(() => import('./jarvis/JarvisOperations
 const JarvisExecutiveBrowserModal = React.lazy(() => import('./jarvis/JarvisExecutiveBrowserModal').then(m => ({ default: m.JarvisExecutiveBrowserModal })));
 const JarvisBrandSuperWindowModal = React.lazy(() => import('./jarvis/JarvisBrandSuperWindowModal').then(m => ({ default: m.JarvisBrandSuperWindowModal })));
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
+const JarvisMindMapWorkspace = React.lazy(() => import('./jarvis/JarvisMindMapWorkspace').then(m => ({ default: m.JarvisMindMapWorkspace })));
+const JarvisTradingDesk = React.lazy(() => import('./jarvis/JarvisTradingDesk').then(m => ({ default: m.JarvisTradingDesk })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
 import { normalizeArabicBrandText, normalizeIdKey, normalizePhoneKey } from '../services/brandCanonicalizer';
 import { BRAND_VAULT } from '../services/brandVault';
@@ -572,8 +574,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [cursorPos, setCursorPos] = useState({ x: 50, y: 50 });
   const [isClickingCursor, setIsClickingCursor] = useState(false);
 
-  // Active Command Deck Tab: 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog'
-  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog'>(() => {
+  // Active Command Deck Tab: 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog' | 'mind_map' | 'trading_desk'
+  const [activeDeckTab, setActiveDeckTab] = useState<'autonomous_agency' | 'studio_calendar' | 'content_post_card' | 'content_qa_monitor' | 'agent_fleet' | 'ad_launcher' | 'vault_crm' | 'microservices_gateway' | 'agency_overview' | 'brand_hub' | 'catalog' | 'mind_map' | 'trading_desk'>(() => {
     try {
       const raw = localStorage.getItem('t2_jarvis_ui_state_v1');
       if (raw) {
@@ -586,12 +588,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           if (p.activeDeckTab === 'obsidian_graph' || p.activeDeckTab === 'shadow_eye') {
             return 'brand_hub';
           }
+          if (p.activeDeckTab === 'trading_desk' && !isMasterAdmin) {
+            return 'brand_hub';
+          }
           return p.activeDeckTab;
         }
       }
     } catch {}
     return 'brand_hub';
   });
+  const [tradingDeskState, setTradingDeskState] = useState<{ symbol: string; interval: string; analysis?: any }>({
+    symbol: 'BTCUSDT',
+    interval: '1h',
+    analysis: null,
+  });
+  const [jarvisLoopTraces, setJarvisLoopTraces] = useState<Array<{ step: number; toolName: string; status: string; summary: string }>>([]);
   const [qaMonitorData, setQaMonitorData] = useState<{ loading: boolean; items: any[]; avgScore: number; passCount: number; publishedCount: number; scheduledCount: number; draftCount: number }>({ loading: false, items: [], avgScore: 0, passCount: 0, publishedCount: 0, scheduledCount: 0, draftCount: 0 });
   const [showAllEcosystemBrands, setShowAllEcosystemBrands] = useState<boolean>(true);
   const [isStartingGoogleTrial, setIsStartingGoogleTrial] = useState<boolean>(false);
@@ -1357,7 +1368,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, [isOpen, activeDeckTab, selectedBrandId, loadQaMonitor, loadAdPerfData]);
 
   useEffect(() => {
-    if (adminPreviewVisitor && activeDeckTab !== 'brand_hub' && activeDeckTab !== 'catalog') {
+    if (adminPreviewVisitor && activeDeckTab !== 'brand_hub' && activeDeckTab !== 'catalog' && activeDeckTab !== 'mind_map') {
       setActiveDeckTab('brand_hub');
     }
   }, [adminPreviewVisitor]);
@@ -2519,6 +2530,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
               setActiveDeckTab('catalog');
               scrollToWorkspace();
+            } else if (tab === 'mind_map') {
+              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setActiveDeckTab('mind_map');
+              scrollToWorkspace();
+            } else if (tab === 'trading_desk' && isMasterAdmin && !adminPreviewVisitor) {
+              setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+              setActiveDeckTab('trading_desk');
+              scrollToWorkspace();
             } else if (tab === 'pricing') {
               window.location.href = '/pricing';
             } else {
@@ -2528,6 +2549,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               scrollToWorkspace();
             }
             return { id: call.id, name, response: { ok: true, openedTab: tab } };
+          }
+          if (name === 'open_live_trading_chart') {
+            if (!isMasterAdmin || adminPreviewVisitor) {
+              return { id: call.id, name, response: { ok: false, error: 'Trading desk is admin-only' } };
+            }
+            setTradingDeskState({
+              symbol: String(args.symbol || 'BTCUSDT').toUpperCase(),
+              interval: String(args.interval || '1h'),
+              analysis: null,
+            });
+            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+            setActiveDeckTab('trading_desk');
+            scrollToWorkspace();
+            return { id: call.id, name, response: { ok: true, openedSymbol: args.symbol || 'BTCUSDT' } };
           }
           if (name === 'execute_jarvis_action') {
             const cmd = String(args.command || '').trim();
@@ -2816,26 +2852,100 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           setTimeout(() => resolve({ 'Content-Type': 'application/json' }), 3500)
         )
       ]);
-      const res = await fetch('/api/system/jarvis-conversation', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: commandText,
-          history: conversationHistoryRef.current,
-          persona,
-          selectedBrandId: currentSelectedBrand?.id || undefined,
-          recentChatSummary,
-          includeAudio: false
-        })
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data) {
+      setJarvisLoopTraces([]);
+      let data: any = null;
+      let streamOk = false;
+
+      try {
+        const res = await fetch('/api/system/jarvis-conversation-stream', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { ...headers, Accept: 'text/event-stream' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: commandText,
+            history: conversationHistoryRef.current,
+            persona,
+            selectedBrandId: currentSelectedBrand?.id || undefined,
+            recentChatSummary,
+          })
+        });
+        const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+        if (res.ok && contentType.includes('text/event-stream') && res.body) {
+          streamOk = true;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split('\n\n');
+            buffer = frames.pop() || '';
+            for (const frame of frames) {
+              const lines = frame.split('\n');
+              let evtName = 'message';
+              let dataStr = '';
+              for (const ln of lines) {
+                if (ln.startsWith('event:')) evtName = ln.slice(6).trim();
+                else if (ln.startsWith('data:')) dataStr += ln.slice(5).trim();
+              }
+              if (!dataStr) continue;
+              try {
+                const payload = JSON.parse(dataStr);
+                if (evtName === 'trace' && payload?.toolName) {
+                  setJarvisLoopTraces((prev) => {
+                    const idx = prev.findIndex((p) => p.step === payload.step);
+                    if (idx >= 0) {
+                      const next = [...prev];
+                      next[idx] = payload;
+                      return next;
+                    }
+                    return [...prev, payload];
+                  });
+                } else if (evtName === 'done') {
+                  data = payload;
+                }
+              } catch {}
+            }
+          }
+        } else if (res.ok) {
+          streamOk = true;
+          data = await res.json().catch(() => null);
+        }
+      } catch (streamErr: any) {
+        if (streamErr?.name === 'AbortError') throw streamErr;
+      }
+
+      if (!streamOk || !data) {
+        const fallbackRes = await fetch('/api/system/jarvis-conversation', {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: commandText,
+            history: conversationHistoryRef.current,
+            persona,
+            selectedBrandId: currentSelectedBrand?.id || undefined,
+            recentChatSummary,
+            includeAudio: false
+          })
+        });
+        if (fallbackRes.ok) {
+          data = await fallbackRes.json().catch(() => null);
+        }
+      }
+
+      if (Array.isArray(data?.loopSteps) && data.loopSteps.length > 0) {
+        setJarvisLoopTraces(data.loopSteps);
+      }
+
+      if (!data) {
         setIsThinking(false);
         isThinkingRef.current = false;
         setVoicePhaseSync('idle');
-        const retryErr = data?.error || data?.message || 'حدث تأخير مؤقت في الرد، من فضلك أعد إرسال رسالتك وسيتم التنفيذ فوراً.';
+        const retryErr = 'حدث تأخير مؤقت في الرد، من فضلك أعد إرسال رسالتك وسيتم التنفيذ فوراً.';
         setLastJarvisReply(retryErr);
         setTranscript(retryErr);
         toast.error(retryErr);
@@ -2919,57 +3029,81 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         setIsThinking(false);
         isThinkingRef.current = false;
 
-        // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER
-        if (data.action) {
-          appendLiveLog(`[EXEC_ACTION]: ${data.action.type} -> ${data.action.tab || data.action.modal || data.action.action || data.action.brandId || 'OK'}`);
-          if (data.action.type === 'OPEN_INVOICE_PRINT' && data.action.url) {
-            window.open(data.action.url, '_blank', 'noopener,noreferrer');
+        // LIVE VOICE-TO-ACTION EXECUTIVE CONTROLLER (Multi-step actions + single fallback)
+        const actionsToRun =
+          Array.isArray(data.actions) && data.actions.length > 0
+            ? data.actions
+            : data.action
+              ? [data.action]
+              : [];
+
+        const applyJarvisAction = (act: any) => {
+          if (!act) return;
+          appendLiveLog(`[EXEC_ACTION]: ${act.type} -> ${act.tab || act.symbol || act.modal || act.action || act.brandId || 'OK'}`);
+          if (act.type === 'OPEN_INVOICE_PRINT' && act.url) {
+            window.open(act.url, '_blank', 'noopener,noreferrer');
           }
-          if ((data.action.type === 'SWITCH_BRAND' || data.action.type === 'OPEN_BRAND_HUB') && persona !== 'visitor') {
-            if (data.action.brandId) {
-              handleSelectBrand(data.action.brandId);
-              handleInspectObsidianNode(data.action.brandId);
+          if (act.type === 'OPEN_TRADING_CHART' && isMasterAdmin && !adminPreviewVisitor) {
+            setTradingDeskState({
+              symbol: String(act.symbol || 'BTCUSDT').toUpperCase(),
+              interval: String(act.interval || '1h'),
+              analysis: act.analysis || null,
+            });
+            setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
+            setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
+            setActiveDeckTab('trading_desk');
+            scrollToWorkspace();
+          }
+          if ((act.type === 'SWITCH_BRAND' || act.type === 'OPEN_BRAND_HUB') && persona !== 'visitor') {
+            if (act.brandId) {
+              handleSelectBrand(act.brandId);
+              handleInspectObsidianNode(act.brandId);
             }
             setIsBrandSuperWindowOpen(false);
             setActiveDeckTab('brand_hub');
           }
-          if (data.action.type === 'STUDIO_EMBED_VIEW' && data.action.embedUrl && persona !== 'visitor') {
+          if (act.type === 'STUDIO_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
             setStudioEmbed({
               open: true,
-              view: data.action.view || 'calendar',
-              clinicId: data.action.clinicId || '1',
-              embedUrl: data.action.embedUrl
+              view: act.view || 'calendar',
+              clinicId: act.clinicId || '1',
+              embedUrl: act.embedUrl
             });
           }
-          if (data.action.type === 'AGENT_EMBED_VIEW' && data.action.embedUrl && persona !== 'visitor') {
+          if (act.type === 'AGENT_EMBED_VIEW' && act.embedUrl && persona !== 'visitor') {
             setAgentEmbed({
               open: true,
-              windowName: data.action.windowName || 'crm',
-              brandId: data.action.brandId || currentSelectedBrand?.id || '',
-              embedUrl: data.action.embedUrl
+              windowName: act.windowName || 'crm',
+              brandId: act.brandId || currentSelectedBrand?.id || '',
+              embedUrl: act.embedUrl
             });
           }
-          if (data.action.type === 'SWITCH_TAB' && data.action.tab) {
-            // STRICT SHIELD: Never hijack view away from visitor onboarding
-            if (persona !== 'visitor') {
-              const targetId = data.action.brandId || data.action.result?.brandId || data.action.result?.brand?.id;
-              const targetBrandName = data.action.brandName || data.action.result?.brandName || data.action.result?.brand?.name;
+          if (act.type === 'SWITCH_TAB' && act.tab) {
+            if (persona !== 'visitor' || act.tab === 'mind_map') {
+              const targetId = act.brandId || act.result?.brandId || act.result?.brand?.id;
+              const targetBrandName = act.brandName || act.result?.brandName || act.result?.brand?.name;
               if (targetId) {
                 handleSelectBrand(targetId);
                 handleInspectObsidianNode(targetId);
               }
-              if (data.action.result?.post) {
+              if (act.result?.post) {
                 setSelectedPost({
-                  ...data.action.result.post,
-                  brandId: targetId || data.action.result.post.brandId,
-                  brandName: targetBrandName || data.action.result.post.brandName,
-                  visualUrl: data.action.result.post.visualUrl || data.action.result?.visualUrl,
+                  ...act.result.post,
+                  brandId: targetId || act.result.post.brandId,
+                  brandName: targetBrandName || act.result.post.brandName,
+                  visualUrl: act.result.post.visualUrl || act.result?.visualUrl,
                 });
               }
-              setActiveDeckTab(data.action.tab);
+              const mappedTab = act.tab === 'obsidian_graph' ? 'brand_hub' : act.tab;
+              if (mappedTab === 'trading_desk' && (!isMasterAdmin || adminPreviewVisitor)) {
+                setActiveDeckTab('brand_hub');
+              } else {
+                setActiveDeckTab(mappedTab);
+              }
+              scrollToWorkspace();
             }
-          } else if (data.action.type === 'VISITOR_DIAGNOSTIC_UPDATE' && data.action.visitorUpdate) {
-            const upd = data.action.visitorUpdate;
+          } else if (act.type === 'VISITOR_DIAGNOSTIC_UPDATE' && act.visitorUpdate) {
+            const upd = act.visitorUpdate;
             setBrandingForm(prev => ({
               ...prev,
               ...(upd.hasExistingBusiness !== undefined ? { isNewBusiness: !upd.hasExistingBusiness } : {}),
@@ -2985,56 +3119,49 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               ...(upd.businessName ? { businessName: upd.businessName } : {}),
               ...(upd.phone ? { phone: upd.phone } : {}),
             }));
-          } else if ((data.action.type === 'SWITCH_BRAND' || data.action.type === 'OPEN_BRAND_HUB') && persona !== 'visitor') {
-            if (data.action.brandId) {
-              handleSelectBrand(data.action.brandId);
-              handleInspectObsidianNode(data.action.brandId);
-            }
-            setIsBrandSuperWindowOpen(false);
-            setActiveDeckTab('brand_hub');
-          } else if (data.action.type === 'OPEN_BRAND_SUPER_WINDOW' && persona !== 'visitor') {
-            if (data.action.brandId) {
-              handleSelectBrand(data.action.brandId);
-              handleInspectObsidianNode(data.action.brandId);
+          } else if (act.type === 'OPEN_BRAND_SUPER_WINDOW' && persona !== 'visitor') {
+            if (act.brandId) {
+              handleSelectBrand(act.brandId);
+              handleInspectObsidianNode(act.brandId);
             }
             setIsBrandSuperWindowOpen(true);
-          } else if (data.action.type === 'OPEN_MODAL') {
-            if (data.action.brandId) handleSelectBrand(data.action.brandId);
-            if (data.action.modal === 'whatsapp_connect') {
-              handleOpenWhatsAppConnectModal(data.action.brandId);
-            } else if (data.action.modal === 'meta_connect') {
-              handleOpenMetaConnectModal(data.action.brandId);
-            } else if (data.action.modal === 'brand_super_window' && persona !== 'visitor') {
+          } else if (act.type === 'OPEN_MODAL') {
+            if (act.brandId) handleSelectBrand(act.brandId);
+            if (act.modal === 'whatsapp_connect') {
+              handleOpenWhatsAppConnectModal(act.brandId);
+            } else if (act.modal === 'meta_connect') {
+              handleOpenMetaConnectModal(act.brandId);
+            } else if (act.modal === 'brand_super_window' && persona !== 'visitor') {
               setIsBrandSuperWindowOpen(true);
             }
-          } else if (data.action.type === 'DYNAMIC_WIDGET') {
-            if (data.action.data?.brand?.id) {
-              setAllBrandsList(prev => mergeBrandsDeduped(prev, [data.action.data.brand], !isMasterAdmin));
+          } else if (act.type === 'DYNAMIC_WIDGET') {
+            if (act.data?.brand?.id) {
+              setAllBrandsList(prev => mergeBrandsDeduped(prev, [act.data.brand], !isMasterAdmin));
             }
-            if (data.action.brandId) handleSelectBrand(data.action.brandId);
-            setActiveDynamicWidget({ widgetType: data.action.widgetType || 'analytics_kpis', data: data.action.data || {} });
-          } else if (data.action.type === 'TRIGGER_ACTION') {
-            if (data.action.brandId) {
-              handleSelectBrand(data.action.brandId);
+            if (act.brandId) handleSelectBrand(act.brandId);
+            setActiveDynamicWidget({ widgetType: act.widgetType || 'analytics_kpis', data: act.data || {} });
+          } else if (act.type === 'TRIGGER_ACTION') {
+            if (act.brandId) {
+              handleSelectBrand(act.brandId);
             }
-            if (data.action.result?.post) {
-              setSelectedPost(data.action.result.post);
+            if (act.result?.post) {
+              setSelectedPost(act.result.post);
             }
-            if (data.action.action === 'PUBLISH_POST') {
-              handlePublishPost(data.action.brandId || selectedBrandId, 0);
-            } else if (data.action.action === 'LAUNCH_CAMPAIGN') {
-              handleLaunchAdForPost(data.action.result?.post || selectedPost);
+            if (act.action === 'PUBLISH_POST') {
+              handlePublishPost(act.brandId || selectedBrandId, 0);
+            } else if (act.action === 'LAUNCH_CAMPAIGN') {
+              handleLaunchAdForPost(act.result?.post || selectedPost);
             }
-          } else if (data.action.type === 'RUN_SANDBOX') {
+          } else if (act.type === 'RUN_SANDBOX') {
             setActiveDeckTab('studio_calendar');
-            if (data.action.companyName) {
-              const matched = allBrandsList.find(b => (b.name || '').includes(data.action.companyName));
+            if (act.companyName) {
+              const matched = allBrandsList.find(b => (b.name || '').includes(act.companyName));
               if (matched) handleSelectBrand(matched.id || matched.slug);
             }
-          } else if (data.action.type === 'TOGGLE_BOT') {
-            setBotStates(prev => ({ ...prev, [data.action.brandId]: data.action.status !== 'paused' }));
-          } else if (data.action.type === 'CATALOG_MUTATED') {
-            const mutatedBrandId = data.action.brandId || currentSelectedBrand?.slug || currentSelectedBrand?.id;
+          } else if (act.type === 'TOGGLE_BOT') {
+            setBotStates(prev => ({ ...prev, [act.brandId]: act.status !== 'paused' }));
+          } else if (act.type === 'CATALOG_MUTATED') {
+            const mutatedBrandId = act.brandId || currentSelectedBrand?.slug || currentSelectedBrand?.id;
             fetchObsidianVault();
             if (mutatedBrandId) {
               handleInspectObsidianNode(mutatedBrandId);
@@ -3054,11 +3181,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 .catch(() => {});
               window.dispatchEvent(new CustomEvent('t2_brand_catalog_updated', { detail: { brandId: mutatedBrandId } }));
             }
-          } else if (data.action.type === 'BOT_PROMPT_MUTATED') {
+          } else if (act.type === 'BOT_PROMPT_MUTATED') {
             setActiveDeckTab('brand_hub');
             fetchObsidianVault();
-            if (data.action.brandId) handleInspectObsidianNode(data.action.brandId);
+            if (act.brandId) handleInspectObsidianNode(act.brandId);
           }
+        };
+
+        for (const act of actionsToRun) {
+          applyJarvisAction(act);
         }
 
         // If the user requested a browser action, open executive agent!
@@ -3839,6 +3970,27 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 onCancelThinking={handleCancelThinking}
               />
 
+              {/* Live ReAct Agentic Loop Trace Pills */}
+              {jarvisLoopTraces.length > 0 && (
+                <div className="shrink-0 w-full max-w-2xl px-2 py-1.5 rounded-2xl bg-[#041026]/85 border border-cyan-500/30 flex flex-wrap items-center gap-1.5 justify-center text-[10px] font-['Cairo']">
+                  <span className="text-cyan-300 font-black">حلقات تنفيذ جارفس:</span>
+                  {jarvisLoopTraces.map((tr) => (
+                    <span
+                      key={`${tr.step}_${tr.toolName}`}
+                      className={`px-2 py-0.5 rounded-full border font-bold ${
+                        tr.status === 'running'
+                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 animate-pulse'
+                          : tr.status === 'error'
+                            ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                            : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                      }`}
+                    >
+                      #{tr.step} {tr.toolName} {tr.status === 'running' ? '⏳' : tr.status === 'error' ? '⚠️' : '✓'}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {/* Visible Briefing Card (Morning / Evening Executive Report) */}
               {briefingPreview && (
                 <div className="shrink-0 w-full max-w-xl p-3 rounded-2xl bg-[#041129]/95 border-2 border-amber-400/50 shadow-[0_0_24px_rgba(245,158,11,0.2)] text-right space-y-1.5">
@@ -4098,23 +4250,57 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     >
                       📦 الكتالوج
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                        setActiveDeckTab('mind_map');
+                        scrollToWorkspace();
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                        activeDeckTab === 'mind_map' && !studioEmbed?.open && !agentEmbed?.open
+                          ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                          : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-cyan-400/40 hover:text-white'
+                      }`}
+                    >
+                      🧠 الخريطة الذهنية
+                    </button>
                     {isMasterAdmin && !adminPreviewVisitor && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
-                          if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
-                          setActiveDeckTab('studio_calendar');
-                          scrollToWorkspace();
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                          activeDeckTab === 'studio_calendar' && !studioEmbed?.open && !agentEmbed?.open
-                            ? 'bg-sky-400 text-slate-950 border-sky-300'
-                            : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                        }`}
-                      >
-                        📅 ملخص الخطة
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                            if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                            setActiveDeckTab('trading_desk');
+                            scrollToWorkspace();
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                            activeDeckTab === 'trading_desk' && !studioEmbed?.open && !agentEmbed?.open
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-amber-500/10 text-amber-200 border-amber-400/30 hover:border-amber-400 hover:text-white'
+                          }`}
+                        >
+                          📈 غرفة التداول
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (studioEmbed?.open) setStudioEmbed((prev) => prev ? { ...prev, open: false } : null);
+                            if (agentEmbed?.open) setAgentEmbed((prev) => prev ? { ...prev, open: false } : null);
+                            setActiveDeckTab('studio_calendar');
+                            scrollToWorkspace();
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                            activeDeckTab === 'studio_calendar' && !studioEmbed?.open && !agentEmbed?.open
+                              ? 'bg-sky-400 text-slate-950 border-sky-300'
+                              : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                          }`}
+                        >
+                          📅 ملخص الخطة
+                        </button>
+                      </>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -4333,6 +4519,83 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                         <span>جاري تفعيل الدخول الموحد لإدارة المبيعات T2 Sales...</span>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* FLEXIBLE LIVING MIND-MAP WORKSPACE (ROLE-SCOPED) */}
+                {activeDeckTab === 'mind_map' && !studioEmbed?.open && !agentEmbed?.open && (
+                  <div className="relative z-20 w-full mt-1">
+                    <React.Suspense
+                      fallback={
+                        <div className="p-8 rounded-3xl bg-[#030916] border border-cyan-500/30 text-center text-cyan-200 text-xs font-bold">
+                          جاري تحميل الخريطة الذهنية التفاعلية...
+                        </div>
+                      }
+                    >
+                      <JarvisMindMapWorkspace
+                        brands={
+                          isMasterAdmin && !adminPreviewVisitor
+                            ? allBrandsList
+                            : (() => {
+                                const targetNorm = String(selectedBrandId || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                                const userEmail = String(storeUser?.email || '').trim().toLowerCase();
+                                const scoped = allBrandsList.filter((b: any) => {
+                                  const idNorm = String(b?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                                  const slugNorm = String(b?.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+                                  const ownerMail = String(b?.ownerEmail || b?.email || '').trim().toLowerCase();
+                                  return (
+                                    (targetNorm && (idNorm === targetNorm || slugNorm === targetNorm)) ||
+                                    (userEmail && ownerMail && ownerMail === userEmail)
+                                  );
+                                });
+                                return scoped.length > 0 ? scoped : currentSelectedBrand ? [currentSelectedBrand] : [];
+                              })()
+                        }
+                        selectedBrand={currentSelectedBrand}
+                        isMasterAdmin={isMasterAdmin}
+                        adminPreviewVisitor={adminPreviewVisitor}
+                        channelsStatus={activeBrandChannelsStatus}
+                        onSelectBrand={(id) => handleSelectBrand(id)}
+                        onOpenBrandHub={(id) => {
+                          if (id) handleSelectBrand(id);
+                          setActiveDeckTab('brand_hub');
+                        }}
+                        onOpenCatalog={(id) => {
+                          if (id) handleSelectBrand(id);
+                          setActiveDeckTab('catalog');
+                        }}
+                        onOpenStudio={(v) => openRealStudioUnderCore(v || 'calendar')}
+                        onOpenAgent={(w) => openRealAgentUnderCore(w || 'crm')}
+                        onSendCommand={(cmd) => {
+                          stopAllJarvisAudio();
+                          handleSendLiveCommand(cmd);
+                        }}
+                        onStartTrial={handleStartTrialClick}
+                      />
+                    </React.Suspense>
+                  </div>
+                )}
+
+                {/* MASTER TITO EXCLUSIVE LIVE TRADING DESK */}
+                {activeDeckTab === 'trading_desk' && isMasterAdmin && !adminPreviewVisitor && !studioEmbed?.open && !agentEmbed?.open && (
+                  <div className="relative z-20 w-full mt-1">
+                    <React.Suspense
+                      fallback={
+                        <div className="p-8 rounded-3xl bg-[#030814] border border-amber-500/30 text-center text-amber-200 text-xs font-bold">
+                          جاري تشغيل غرفة التداول والشارت الحي...
+                        </div>
+                      }
+                    >
+                      <JarvisTradingDesk
+                        initialSymbol={tradingDeskState.symbol}
+                        initialInterval={tradingDeskState.interval}
+                        initialAnalysis={tradingDeskState.analysis}
+                        onSendCommand={(cmd) => {
+                          stopAllJarvisAudio();
+                          handleSendLiveCommand(cmd);
+                        }}
+                      />
+                    </React.Suspense>
                   </div>
                 )}
 

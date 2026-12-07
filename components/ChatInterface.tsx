@@ -31,8 +31,6 @@ const PredictiveAnalyticsBoard = React.lazy(() => import('./chat/PredictiveAnaly
 import { useAppStore } from '../services/store';
 import { useChatStore } from '../services/chatStore';
 const AutonomousManager = React.lazy(() => import('./AutonomousManager').then(m => ({ default: m.AutonomousManager })));
-const LocalDeepDive = React.lazy(() => import('./LocalDeepDive').then(m => ({ default: m.LocalDeepDive })));
-const ShadowMeshSync = React.lazy(() => import('./ShadowMeshSync').then(m => ({ default: m.ShadowMeshSync })));
 const SovereignOSArchitectureHub = React.lazy(() => import('./SovereignOSArchitectureHub').then(m => ({ default: m.SovereignOSArchitectureHub })));
 const HumanVoiceToneModal = React.lazy(() => import('./chat/HumanVoiceToneModal').then(m => ({ default: m.HumanVoiceToneModal })));
 const JarvisBattleStationModal = React.lazy(() => import('./JarvisBattleStationModal').then(m => ({ default: m.JarvisBattleStationModal })));
@@ -158,8 +156,6 @@ const ChatInterface: React.FC<Props> = ({ onBack, onNavigateTo }) => {
   const [showMemoryVault, setShowMemoryVault] = useState(false);
   const [showLiveAPIMode, setShowLiveAPIMode] = useState(false);
   const [showAutonomousManager, setShowAutonomousManager] = useState(false);
-  const [showLocalDeepDive, setShowLocalDeepDive] = useState(false);
-  const [showShadowMesh, setShowShadowMesh] = useState(false);
   const [showArchitectureHub, setShowArchitectureHub] = useState(false);
   const [showVirtualWorld, setShowVirtualWorld] = useState(false);
   const [showHumanVoiceModal, setShowHumanVoiceModal] = useState(false);
@@ -1449,11 +1445,9 @@ ${textContent.substring(0, 10000)}`;
         setShowVoiceBiometricsManager={setShowVoiceBiometricsManager}
         setShowLiveAPIMode={setShowLiveAPIMode}
         setShowMemoryVault={setShowMemoryVault}
-        setShowLocalDeepDive={setShowLocalDeepDive}
         setShowPersonalKeys={setShowPersonalKeys}
         setShowNativeSettings={setShowNativeSettings}
         setShowAutonomousManager={setShowAutonomousManager}
-        setShowShadowMesh={setShowShadowMesh}
         setShowArchitectureHub={setShowArchitectureHub}
         setShowVirtualWorld={() => {}}
         runningTasks={useAppStore(s => s.runningTasks)}
@@ -1618,12 +1612,6 @@ ${textContent.substring(0, 10000)}`;
       )}
       {showAutonomousManager && (
           <AutonomousManager onClose={() => setShowAutonomousManager(false)} />
-      )}
-      {showLocalDeepDive && (
-          <LocalDeepDive onClose={() => setShowLocalDeepDive(false)} />
-      )}
-      {showShadowMesh && (
-          <ShadowMeshSync onClose={() => setShowShadowMesh(false)} />
       )}
       {showNativeSettings && (
           <NativeSettings onClose={() => setShowNativeSettings(false)} />

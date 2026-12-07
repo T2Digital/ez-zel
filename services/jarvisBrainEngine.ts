@@ -17,6 +17,14 @@ import { getDynamicSaasPlans } from "./saasPlansService";
 import { readPaymobSubscriptions } from "./paymobService";
 import { ACTIVE_GEMINI_TEXT_MODELS } from "./geminiKeyPool";
 
+export interface JarvisLoopStep {
+  step: number;
+  toolName: string;
+  status: "running" | "done" | "error";
+  summary: string;
+  ts: number;
+}
+
 export interface JarvisBrainInput {
   message: string;
   history?: Array<{ role: string; text: string }>;
@@ -27,6 +35,7 @@ export interface JarvisBrainInput {
   ai: GoogleGenAI;
   stats: any;
   synthesizeSpeech: (text: string, voice?: string) => Promise<Buffer>;
+  onProgress?: (step: JarvisLoopStep) => void;
 }
 
 export interface JarvisBrainOutput {
@@ -37,6 +46,8 @@ export interface JarvisBrainOutput {
   audioBase64: string | null;
   audioFormat: "audio/wav" | "audio/mp3";
   action: any;
+  actions?: any[];
+  loopSteps?: JarvisLoopStep[];
   executionResult: any;
   shouldTriggerBrowser: boolean;
   suggestedScenario: string;
@@ -335,6 +346,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
           type: Type.STRING,
           enum: [
             "obsidian_graph",
+            "mind_map",
             "studio_calendar",
             "content_post_card",
             "agent_fleet",
@@ -342,6 +354,7 @@ const jarvisBrainTools: FunctionDeclaration[] = [
             "ad_launcher",
             "vault_crm",
             "agency_overview",
+            "trading_desk",
           ],
           description: "اسم التبويب المطلوب عند اختيار SWITCH_TAB.",
         },
@@ -361,6 +374,32 @@ const jarvisBrainTools: FunctionDeclaration[] = [
         },
       },
       required: ["actionType"],
+    },
+  },
+  {
+    name: "analyze_market_technicals",
+    description:
+      "حصري للماستر تيتو: تحليل فني حي وحقيقي بالشموع ومؤشرات EMA20/EMA50/RSI-14/MACD والدعوم والمقاومات لأي عملة رقمية أو الذهب XAUUSD أو الفوركس أو نازداك.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        symbol: { type: Type.STRING, description: "رمز الأصل المالي مثل BTCUSDT أو ETHUSDT أو XAUUSD أو EURUSD أو NAS100" },
+        interval: { type: Type.STRING, enum: ["15m", "1h", "4h", "1d"], description: "الإطار الزمني للتحليل" },
+      },
+      required: ["symbol"],
+    },
+  },
+  {
+    name: "open_live_trading_chart",
+    description:
+      "حصري للماستر تيتو: فتح غرفة التداول الحية (TradingView Interactive Chart) على العملة والإطار الزمني المطلوب داخل نواة جارفيس.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        symbol: { type: Type.STRING, description: "رمز الأصل المالي مثل BTCUSDT أو XAUUSD أو EURUSD" },
+        interval: { type: Type.STRING, enum: ["15m", "1h", "4h", "1d"], description: "الإطار الزمني" },
+      },
+      required: ["symbol"],
     },
   },
   {
@@ -1386,7 +1425,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
     "tito_studio_omnichannel_publish",
     "t2_agent_remote_execute",
     "manage_store_erp",
-    ...(persona === "tito" ? ["edit_tenant_repo_code"] : []),
+    ...(persona === "tito" ? ["edit_tenant_repo_code", "analyze_market_technicals", "open_live_trading_chart"] : []),
     "create_and_publish_post",
     "onboard_new_client_brand",
     "navigate_jarvis_ui",
@@ -1408,51 +1447,19 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
   const withModelTimeout = <T>(p: Promise<T>, ms = 14000): Promise<T> =>
     Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`MODEL_TIMEOUT_${ms}ms`)), ms))]);
 
+  const MAX_AGENT_LOOPS = 4;
+  const LOOP_BUDGET_MS = 18_000;
+  const loopStartMs = Date.now();
+  const loopContents: any[] = [...structuredContents];
+  const loopSteps: JarvisLoopStep[] = [];
+  const executedActions: any[] = [];
+
   let chat: any = null;
   let lastModelError = "";
-
-  // 1. Try with Native Function Calling tools across active models
-  for (const modelName of modelCascade) {
-    try {
-      chat = await withModelTimeout(ai.models.generateContent({
-        model: modelName,
-        contents: structuredContents,
-        config: {
-          systemInstruction: { parts: [{ text: fullSystemInstruction }] },
-          tools: [{ functionDeclarations: activeTools }],
-          temperature: 0.4,
-        },
-      }), 14000);
-      if (chat) break;
-    } catch (err: any) {
-      lastModelError = err?.message || String(err);
-      console.warn(`[Jarvis Brain] ${modelName} (with tools) failed:`, lastModelError);
-    }
-  }
-
-  // 2. If tool-enabled call failed on all models, retry pure conversational mode without tools
-  if (!chat) {
-    for (const modelName of modelCascade) {
-      try {
-        chat = await withModelTimeout(ai.models.generateContent({
-          model: modelName,
-          contents: structuredContents,
-          config: {
-            systemInstruction: { parts: [{ text: fullSystemInstruction }] },
-            temperature: 0.5,
-          },
-        }), 12000);
-        if (chat) break;
-      } catch (err: any) {
-        lastModelError = err?.message || String(err);
-        console.warn(`[Jarvis Brain] ${modelName} (no-tools fallback) failed:`, lastModelError);
-      }
-    }
-  }
-
   let executedAction: any = null;
   let backendExecutionResult: any = null;
   let targetBrand = mentionedOrSelectedBrand;
+  let wasSynthesizedCall = false;
 
   const trimmedMsg = String(message || "").trim();
   const isBrandConfirmed = /تأكيد\s+إنشاء\s+البراند|نعم\s+أنشئ|اعتمد\s+الإنشاء|بدون\s+تأكيد/i.test(trimmedMsg);
@@ -1479,90 +1486,161 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         phone: String(opts.phone || "").trim(),
       },
     },
+    actions: [],
+    loopSteps: [],
     executionResult: null,
     shouldTriggerBrowser: false,
     suggestedScenario: "",
     resolvedBrandId: opts.resolvedBrandId || targetBrand?.id || selectedBrandId || "",
   });
 
-  const rawFunctionCalls = Array.isArray(chat?.functionCalls) ? chat.functionCalls : [];
-  let synthesizedCalls: any[] = [];
-  let wasSynthesizedCall = false;
+  for (let loopIter = 0; loopIter < MAX_AGENT_LOOPS; loopIter++) {
+    if (loopIter > 0 && Date.now() - loopStartMs >= LOOP_BUDGET_MS) break;
+    chat = null;
 
-  if (rawFunctionCalls.length === 0 && persona !== "visitor") {
-    const priceMatch = trimmedMsg.match(/(\d+(?:\.\d+)?)\s*(?:جنيه|ج\.م|جم|EGP)/i);
-    const hasAddVerb = /(?:^|\s)(?:أضف|اضف|ضيف|زود|نزل|نزّل|أدخل|ادخل)(?=$|\s|[،.!؟])/i.test(trimmedMsg);
-    const hasCatalogNoun = /(?:^|\s)(?:منتج|صنف|خدمة|سلعة)(?=$|\s|[،.!؟"«'»])/i.test(trimmedMsg);
-    const wantsCreateStore =
-      /(?:عاوز|عايز|أريد|ابغى|اعمل|أعمل|انشئ|أنشئ|ابني|إبني|أسس|اسس|جهز|جهّز|سوي|نفذ|شغل)\s+(?:لي\s+)?(?:متجر|تطبيق|ستور|ويب\s*اب|براند(?:\s+جديد)?)/i.test(trimmedMsg) ||
-      /(?:أعمل|اعمل|انشئ|أنشئ|أسس|ابني|تجهيز)\s+متجر\s+دروب\s*شيب/i.test(trimmedMsg);
-
-    if (hasAddVerb && hasCatalogNoun && priceMatch) {
-      const brandMatch = trimmedMsg.match(
-        /(?:لـ\s*براند|لبراند|لمتجر|في\s+براند|في\s+متجر)\s+["«']?([^"»'\n]+?)["»']?(?=\s+(?:منتج|صنف|خدمة|سلعة|بسعر|سعره|بـ?\s*\d)|$)/i
-      );
-      const prodMatch = trimmedMsg.match(
-        /(?:منتج|صنف|خدمة|سلعة)\s+["«']?(.+?)["»']?(?=\s+(?:بسعر|سعره|بـ?\s*\d|\d+\s*(?:جنيه|ج\.م|جم|EGP))|$)/i
-      );
-      const extractedBrand = brandMatch?.[1]?.trim() || "";
-      const extractedProduct = (prodMatch?.[1] || "منتج جديد").replace(/^["«']|["»']$/g, "").trim();
-      synthesizedCalls = [
-        {
-          name: "update_store_catalog",
-          args: {
-            ...(extractedBrand ? { brandNameOrId: extractedBrand } : {}),
-            serviceName: extractedProduct,
-            servicePrice: `${priceMatch[1]} ج.م`,
+    // 1. Try with Native Function Calling tools across active models
+    for (const modelName of modelCascade) {
+      try {
+        chat = await withModelTimeout(ai.models.generateContent({
+          model: modelName,
+          contents: loopContents,
+          config: {
+            systemInstruction: { parts: [{ text: fullSystemInstruction }] },
+            tools: [{ functionDeclarations: activeTools }],
+            temperature: 0.4,
           },
-        },
-      ];
-      wasSynthesizedCall = true;
-    } else if (wantsCreateStore && !/^(?:كم|بكام|ما\s+هو|إيه|ايه|هل|لماذا|ليه)(?=$|\s|[،؟!])/i.test(trimmedMsg)) {
-      const explicitNameMatch = trimmedMsg.match(
-        /(?:باسم|اسمه|اسمها|تحت\s+اسم|لبراند)\s+["«']?([^\n"»'،؟!]{2,40})["»']?/i
-      );
-      const cleanProposed = extractCleanProposedBrandName(trimmedMsg, explicitNameMatch?.[1]);
-      const isDrop = /دروب\s*شيب|dropship/i.test(trimmedMsg);
-      if (!isBrandConfirmed) {
-        return buildConfirmBrandCreationOutput({
-          brandName: cleanProposed || "براند جديد ذكي",
-          isDropshipping: isDrop,
-          phone: targetBrand?.phone || "",
-          resolvedBrandId: targetBrand?.id || selectedBrandId,
-        });
+        }), 14000);
+        if (chat) break;
+      } catch (err: any) {
+        lastModelError = err?.message || String(err);
+        console.warn(`[Jarvis Brain] ${modelName} (with tools, loop ${loopIter + 1}) failed:`, lastModelError);
       }
-      synthesizedCalls = [
-        {
-          name: "deploy_brand_web_app",
-          args: {
-            brandIdOrName: cleanProposed,
-            industry: isDrop ? "دروب شيبنج وإكسسوارات ذكية" : "متجر إلكتروني متكامل",
-            appTemplate: /عياد|تنظيف|صيان|حجز|خدم/i.test(trimmedMsg) ? "services_booking" : "products_erp",
-            confirmed: true,
+    }
+
+    // 2. If tool-enabled call failed on first turn across all models, retry pure conversational mode
+    if (!chat && loopIter === 0) {
+      for (const modelName of modelCascade) {
+        try {
+          chat = await withModelTimeout(ai.models.generateContent({
+            model: modelName,
+            contents: loopContents,
+            config: {
+              systemInstruction: { parts: [{ text: fullSystemInstruction }] },
+              temperature: 0.5,
+            },
+          }), 12000);
+          if (chat) break;
+        } catch (err: any) {
+          lastModelError = err?.message || String(err);
+          console.warn(`[Jarvis Brain] ${modelName} (no-tools fallback) failed:`, lastModelError);
+        }
+      }
+    }
+
+    const rawFunctionCalls = Array.isArray(chat?.functionCalls) ? chat.functionCalls : [];
+    let synthesizedCalls: any[] = [];
+
+    if (loopIter === 0 && rawFunctionCalls.length === 0 && persona !== "visitor") {
+      const priceMatch = trimmedMsg.match(/(\d+(?:\.\d+)?)\s*(?:جنيه|ج\.م|جم|EGP)/i);
+      const hasAddVerb = /(?:^|\s)(?:أضف|اضف|ضيف|زود|نزل|نزّل|أدخل|ادخل)(?=$|\s|[،.!؟])/i.test(trimmedMsg);
+      const hasCatalogNoun = /(?:^|\s)(?:منتج|صنف|خدمة|سلعة)(?=$|\s|[،.!؟"«'»])/i.test(trimmedMsg);
+      const wantsCreateStore =
+        /(?:عاوز|عايز|أريد|ابغى|اعمل|أعمل|انشئ|أنشئ|ابني|إبني|أسس|اسس|جهز|جهّز|سوي|نفذ|شغل)\s+(?:لي\s+)?(?:متجر|تطبيق|ستور|ويب\s*اب|براند(?:\s+جديد)?)/i.test(trimmedMsg) ||
+        /(?:أعمل|اعمل|انشئ|أنشئ|أسس|ابني|تجهيز)\s+متجر\s+دروب\s*شيب/i.test(trimmedMsg);
+
+      if (hasAddVerb && hasCatalogNoun && priceMatch) {
+        const brandMatch = trimmedMsg.match(
+          /(?:لـ\s*براند|لبراند|لمتجر|في\s+براند|في\s+متجر)\s+["«']?([^"»'\n]+?)["»']?(?=\s+(?:منتج|صنف|خدمة|سلعة|بسعر|سعره|بـ?\s*\d)|$)/i
+        );
+        const prodMatch = trimmedMsg.match(
+          /(?:منتج|صنف|خدمة|سلعة)\s+["«']?(.+?)["»']?(?=\s+(?:بسعر|سعره|بـ?\s*\d|\d+\s*(?:جنيه|ج\.م|جم|EGP))|$)/i
+        );
+        const extractedBrand = brandMatch?.[1]?.trim() || "";
+        const extractedProduct = (prodMatch?.[1] || "منتج جديد").replace(/^["«']|["»']$/g, "").trim();
+        synthesizedCalls = [
+          {
+            name: "update_store_catalog",
+            args: {
+              ...(extractedBrand ? { brandNameOrId: extractedBrand } : {}),
+              serviceName: extractedProduct,
+              servicePrice: `${priceMatch[1]} ج.م`,
+            },
           },
-        },
-      ];
-      wasSynthesizedCall = true;
+        ];
+        wasSynthesizedCall = true;
+      } else if (wantsCreateStore && !/^(?:كم|بكام|ما\s+هو|إيه|ايه|هل|لماذا|ليه)(?=$|\s|[،؟!])/i.test(trimmedMsg)) {
+        const explicitNameMatch = trimmedMsg.match(
+          /(?:باسم|اسمه|اسمها|تحت\s+اسم|لبراند)\s+["«']?([^\n"»'،؟!]{2,40})["»']?/i
+        );
+        const cleanProposed = extractCleanProposedBrandName(trimmedMsg, explicitNameMatch?.[1]);
+        const isDrop = /دروب\s*شيب|dropship/i.test(trimmedMsg);
+        if (!isBrandConfirmed) {
+          return buildConfirmBrandCreationOutput({
+            brandName: cleanProposed || "براند جديد ذكي",
+            isDropshipping: isDrop,
+            phone: targetBrand?.phone || "",
+            resolvedBrandId: targetBrand?.id || selectedBrandId,
+          });
+        }
+        synthesizedCalls = [
+          {
+            name: "deploy_brand_web_app",
+            args: {
+              brandIdOrName: cleanProposed,
+              industry: isDrop ? "دروب شيبنج وإكسسوارات ذكية" : "متجر إلكتروني متكامل",
+              appTemplate: /عياد|تنظيف|صيان|حجز|خدم/i.test(trimmedMsg) ? "services_booking" : "products_erp",
+              confirmed: true,
+            },
+          },
+        ];
+        wasSynthesizedCall = true;
+      }
     }
-  }
 
-  const functionCalls = rawFunctionCalls.length > 0 ? rawFunctionCalls : synthesizedCalls;
-  if (Array.isArray(functionCalls) && functionCalls.length > 0) {
-    const call = functionCalls[0];
-    const args: any = call.args || {};
-
-    if (args.brandNameOrId) {
-      const resolved = resolveBrandDynamically(
-        args.brandNameOrId,
-        message,
-        unifiedBrands
-      );
-      if (resolved) targetBrand = resolved;
+    const functionCalls = rawFunctionCalls.length > 0 ? rawFunctionCalls : synthesizedCalls;
+    if (!Array.isArray(functionCalls) || functionCalls.length === 0) {
+      break;
     }
 
-    const brandId = targetBrand.id;
+    const modelCandidateContent = chat?.candidates?.[0]?.content;
+    if (modelCandidateContent) {
+      loopContents.push(modelCandidateContent);
+    } else {
+      loopContents.push({
+        role: "model",
+        parts: functionCalls.map((fc: any) => ({
+          functionCall: { name: fc.name, args: fc.args || {} },
+        })),
+      });
+    }
 
-    switch (call.name) {
+    const functionResponseParts: any[] = [];
+    for (const call of functionCalls) {
+      const stepNumber = loopSteps.length + 1;
+      const args: any = call.args || {};
+
+      input.onProgress?.({
+        step: stepNumber,
+        toolName: String(call.name || "tool"),
+        status: "running",
+        summary: `جاري تنفيذ ${String(call.name || "tool")}...`,
+        ts: Date.now(),
+      });
+
+      if (args.brandNameOrId) {
+        const resolved = resolveBrandDynamically(
+          args.brandNameOrId,
+          message,
+          unifiedBrands
+        );
+        if (resolved) targetBrand = resolved;
+      }
+
+      const brandId = targetBrand.id;
+      const actionBeforeCall = executedAction;
+      executedAction = null;
+
+      switch (call.name) {
       case "update_store_catalog": {
         const serviceName = String(args.serviceName || "منتج جديد").trim();
         const servicePrice = String(args.servicePrice || "500 ج.م").trim();
@@ -3547,6 +3625,84 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         }
         break;
       }
+
+      case "analyze_market_technicals":
+      case "open_live_trading_chart": {
+        if (persona !== "tito") {
+          backendExecutionResult = { success: false, error: "أداة التداول والتحليل الفني مخصصة للماستر تيتو فقط." };
+          break;
+        }
+        try {
+          const { analyzeMarketSymbol } = await import("./tradingAnalysisService");
+          const sym = String(args.symbol || "BTCUSDT").trim();
+          const tf = String(args.interval || "1h").trim();
+          const tech = await analyzeMarketSymbol(sym, tf);
+          backendExecutionResult = {
+            success: Boolean(tech.ok),
+            ...tech,
+            message: tech.signalSummaryAr || tech.error || "تم تجهيز بيانات الشارت",
+          };
+          executedAction = {
+            type: "OPEN_TRADING_CHART",
+            tab: "trading_desk",
+            symbol: tech.symbol,
+            interval: tech.interval,
+            analysis: tech,
+          };
+        } catch (err: any) {
+          backendExecutionResult = { success: false, error: err?.message || "Trading analysis failed" };
+        }
+        break;
+      }
+    }
+
+      const iterAction = executedAction;
+      if (iterAction) {
+        executedActions.push(iterAction);
+      }
+      executedAction = iterAction || actionBeforeCall;
+
+      const stepFailed = backendExecutionResult?.success === false || backendExecutionResult?.ok === false;
+      const doneStep: JarvisLoopStep = {
+        step: stepNumber,
+        toolName: String(call.name || "tool"),
+        status: stepFailed ? "error" : "done",
+        summary: String(
+          backendExecutionResult?.message ||
+            iterAction?.type ||
+            (stepFailed ? backendExecutionResult?.error || "تعذر التنفيذ" : "تم التنفيذ بنجاح")
+        ).slice(0, 140),
+        ts: Date.now(),
+      };
+      loopSteps.push(doneStep);
+      input.onProgress?.(doneStep);
+
+      let resultForModel: any = backendExecutionResult || iterAction || { ok: true };
+      try {
+        const serialized = JSON.stringify(resultForModel);
+        if (serialized.length > 8000) {
+          resultForModel = {
+            ok: Boolean(backendExecutionResult?.ok ?? backendExecutionResult?.success ?? true),
+            summary: serialized.slice(0, 4000),
+          };
+        }
+      } catch {
+        resultForModel = { ok: true };
+      }
+
+      functionResponseParts.push({
+        functionResponse: {
+          name: call.name,
+          response: { result: resultForModel },
+        },
+      });
+    }
+
+    if (functionResponseParts.length > 0) {
+      loopContents.push({ role: "user", parts: functionResponseParts });
+    }
+    if (wasSynthesizedCall || persona === "visitor" || Date.now() - loopStartMs >= LOOP_BUDGET_MS) {
+      break;
     }
   }
 
@@ -3670,6 +3826,19 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
         embedUrl: titoStudioApi.buildStudioEmbedUrl("generator", cid),
         actionExecuted: "ui.navigate",
       };
+    } else if (/خريطة ذهنية|الخريطة الذهنية|mind\s*map/i.test(message)) {
+      executedAction = {
+        type: "SWITCH_TAB",
+        tab: "mind_map",
+        brandId: resolvedBrand?.id || selectedBrandId || "",
+      };
+    } else if (/غرفة التداول|شارت|تداول|بيتكوين|BTCUSDT|XAUUSD|ذهب/i.test(message)) {
+      executedAction = {
+        type: "OPEN_TRADING_CHART",
+        tab: "trading_desk",
+        symbol: /XAU|ذهب/i.test(message) ? "XAUUSD" : /ETH/i.test(message) ? "ETHUSDT" : "BTCUSDT",
+        interval: "1h",
+      };
     } else if (/افتح|افتحلي|افتح لى|اعرض|وريني|شغل|انقل/i.test(message) && resolvedBrand?.id) {
       executedAction = {
         type: "SWITCH_BRAND",
@@ -3742,6 +3911,8 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
     audioBase64,
     audioFormat: isWav ? "audio/wav" : "audio/mp3",
     action: executedAction,
+    actions: executedActions,
+    loopSteps,
     executionResult: backendExecutionResult,
     shouldTriggerBrowser,
     suggestedScenario: /عربية|سيارة|الخضر/i.test(message)

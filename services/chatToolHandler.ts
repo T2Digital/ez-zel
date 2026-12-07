@@ -785,20 +785,6 @@ export const processToolActions = async (
                       timestamp: Date.now()
                   });
               }
-              else if (t.name === 'content_machine_orchestrator') {
-                  uiCards.push({
-                      cardType: 'content_machine',
-                      data: t.args,
-                      timestamp: Date.now()
-                  });
-              }
-              else if (t.name === 'shadow_podcast_studio') {
-                  uiCards.push({
-                      cardType: 'podcast_studio',
-                      data: t.args,
-                      timestamp: Date.now()
-                  });
-              }
               else if (t.name === 'global_command_center') {
                   uiCards.push({
                       cardType: 'global_command_center',
@@ -820,13 +806,6 @@ export const processToolActions = async (
                       timestamp: Date.now()
                   });
               }
-              else if (t.name === 'cyber_defense_map') {
-                  uiCards.push({
-                      cardType: 'cyber_defense_map',
-                      data: t.args,
-                      timestamp: Date.now()
-                  });
-              }
               else if (t.name === 'trend_hunter_ai') {
                   uiCards.push({
                       cardType: 'trend_hunter_ai',
@@ -834,23 +813,9 @@ export const processToolActions = async (
                       timestamp: Date.now()
                   });
               }
-              else if (t.name === 'boardroom_meeting') {
-                  uiCards.push({
-                      cardType: 'boardroom_meeting',
-                      data: t.args,
-                      timestamp: Date.now()
-                  });
-              }
               else if (t.name === 'revenue_matrix') {
                   uiCards.push({
                       cardType: 'revenue_matrix',
-                      data: t.args,
-                      timestamp: Date.now()
-                  });
-              }
-              else if (t.name === 'offline_ghost_mode') {
-                  uiCards.push({
-                      cardType: 'offline_ghost_mode',
                       data: t.args,
                       timestamp: Date.now()
                   });
@@ -1411,26 +1376,6 @@ export const processToolActions = async (
                       const errText = `[GOOGLE_WORKSPACE_ERROR]\n${e.toString()}\n\n[INSTRUCTION]: أخبر المستخدم بحدوث خطأ أثناء أرشفة الرسالة.`;
                       setTimeout(() => handleSend(errText, undefined, undefined, true), 100);
                   }
-              }
-              else if (t.name === 'agent_phone_call') {
-                  const data = t.args;
-                  const targetPhone = data.target_phone || omnichannelService.getConfig().userPhoneNumber;
-                  const reason = data.reason || 'مكالمة ذكية ومتابعة حية';
-                  
-                  omnichannelService.startOutboundCall(reason);
-
-                  uiCards.push({
-                      cardType: 'phone_call',
-                      data: {
-                          targetNumber: targetPhone,
-                          callerNumber: omnichannelService.getConfig().shadowPhoneNumber,
-                          reason,
-                          status: 'calling'
-                      }
-                  });
-
-                  const confirmText = `[PHONE_CALL_INITIATED]\nتم بدء الاتصال الهاتفي بالرقم ${targetPhone} من هاتف الظل ${omnichannelService.getConfig().shadowPhoneNumber}\nالسبب: ${reason}\n\n[INSTRUCTION]: أخبر المستخدم بأنك تتصل به الآن على هاتفه بصوتك وتحدث معه بنبرة مصرية طبيعية.`;
-                  setTimeout(() => handleSend(confirmText, undefined, undefined, true), 200);
               }
               else if (t.name === 'agent_autonomous_action') {
                   const data = t.args;

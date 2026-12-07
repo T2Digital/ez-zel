@@ -11,15 +11,10 @@ const VideoDisplay = React.lazy(() => import('./VideoDisplay').then(m => ({ defa
 const PredictiveAnalyticsBoard = React.lazy(() => import('./PredictiveAnalyticsBoard').then(m => ({ default: m.PredictiveAnalyticsBoard })));
 const ExpenseTrackerCard = React.lazy(() => import('./ExpenseTrackerCard').then(m => ({ default: m.ExpenseTrackerCard })));
 const MuslimCompanionCard = React.lazy(() => import('./MuslimCompanionCard').then(m => ({ default: m.MuslimCompanionCard })));
-const ContentMachineCard = React.lazy(() => import('./ContentMachineCard').then(m => ({ default: m.ContentMachineCard })));
-const PodcastStudioCard = React.lazy(() => import('./PodcastStudioCard').then(m => ({ default: m.PodcastStudioCard })));
 const CommandCenterCard = React.lazy(() => import('./CommandCenterCard').then(m => ({ default: m.CommandCenterCard })));
 const MemoryConstellationCard = React.lazy(() => import('./MemoryConstellationCard').then(m => ({ default: m.MemoryConstellationCard })));
-const CyberDefenseMapCard = React.lazy(() => import('./CyberDefenseMapCard').then(m => ({ default: m.CyberDefenseMapCard })));
 const TrendHunterCard = React.lazy(() => import('./TrendHunterCard').then(m => ({ default: m.TrendHunterCard })));
-const BoardroomMeetingCard = React.lazy(() => import('./BoardroomMeetingCard').then(m => ({ default: m.BoardroomMeetingCard })));
 const RevenueMatrixCard = React.lazy(() => import('./RevenueMatrixCard').then(m => ({ default: m.RevenueMatrixCard })));
-const OfflineGhostModeCard = React.lazy(() => import('./OfflineGhostModeCard').then(m => ({ default: m.OfflineGhostModeCard })));
 const LeadGeneratorCard = React.lazy(() => import('./LeadGeneratorCard').then(m => ({ default: m.LeadGeneratorCard })));
 const BrandAccountManagerCard = React.lazy(() => import('./BrandAccountManagerCard').then(m => ({ default: m.BrandAccountManagerCard })));
 const LiveWindowCard = React.lazy(() => import('./LiveWindowCard').then(m => ({ default: m.LiveWindowCard })));
@@ -722,32 +717,17 @@ const _renderChatCardInner = (
       if (card.cardType === 'muslim_companion') {
           return <MuslimCompanionCard key={i} card={card} />;
       }
-      if (card.cardType === 'content_machine') {
-          return <ContentMachineCard key={i} card={card} />;
-      }
-      if (card.cardType === 'podcast_studio') {
-          return <PodcastStudioCard key={i} card={card} />;
-      }
       if (card.cardType === 'global_command_center') {
           return <CommandCenterCard key={i} card={card} />;
       }
       if (card.cardType === 'memory_constellation') {
           return <MemoryConstellationCard key={i} card={card} />;
       }
-      if (card.cardType === 'cyber_defense_map') {
-          return <CyberDefenseMapCard key={i} card={card} />;
-      }
       if (card.cardType === 'trend_hunter_ai') {
           return <TrendHunterCard key={i} card={card} />;
       }
-      if (card.cardType === 'boardroom_meeting') {
-          return <BoardroomMeetingCard key={i} card={card} />;
-      }
       if (card.cardType === 'revenue_matrix') {
           return <RevenueMatrixCard key={i} card={card} />;
-      }
-      if (card.cardType === 'offline_ghost_mode') {
-          return <OfflineGhostModeCard key={i} card={card} />;
       }
       if (card.cardType === 'lead_generator_hunter') {
           return <LeadGeneratorCard key={i} card={card} />;
