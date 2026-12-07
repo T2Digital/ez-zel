@@ -260,26 +260,47 @@ export function mapCatalogItemsToServiceDefinitions(items: HydratedCatalogItem[]
   });
 }
 
-function buildFallbackCatalog(industry: string, brandName: string): HydratedCatalogItem[] {
-  const matched = resolveDomainFallbackGroup(industry, brandName);
-  const genericImgs = [
-    'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1556740758-90de374c12ad?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?w=600&auto=format&fit=crop&q=80',
+function buildCleanProductSvgDataUri(title: string, category: string, idx: number): string {
+  const palettes = [
+    ['#0ea5e9', '#0f172a'],
+    ['#10b981', '#064e3b'],
+    ['#6366f1', '#1e1b4b'],
+    ['#f59e0b', '#451a03'],
+    ['#ec4899', '#500724'],
+    ['#14b8a6', '#134e4a'],
   ];
+  const [accent, bg] = palettes[idx % palettes.length];
+  const safeTitle = String(title || 'منتج').replace(/[<>&"']/g, '').slice(0, 22);
+  const safeCat = String(category || 'المتجر').replace(/[<>&"']/g, '').slice(0, 18);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg}"/><stop offset="100%" stop-color="#020617"/></linearGradient></defs><rect width="600" height="400" fill="url(#g)"/><circle cx="510" cy="70" r="90" fill="${accent}" opacity="0.2"/><circle cx="90" cy="330" r="110" fill="${accent}" opacity="0.14"/><rect x="44" y="44" width="512" height="312" rx="28" fill="none" stroke="${accent}" stroke-opacity="0.45" stroke-width="2"/><text x="300" y="175" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="bold" fill="${accent}">${safeCat}</text><text x="300" y="232" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="bold" fill="#ffffff">${safeTitle}</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
+function buildFallbackCatalog(industry: string, brandName: string, appTemplate?: string): HydratedCatalogItem[] {
+  const matched = resolveDomainFallbackGroup(industry, brandName);
+  const isProductsStore = appTemplate === 'products_erp' || appTemplate === 'ecommerce_store' || /متجر|تجارة|منتج/i.test(String(industry || ''));
+  const cleanBrand = String(brandName || 'المتجر').trim();
+  const cleanCat = String(industry || (isProductsStore ? 'منتجات مميزة' : 'خدمات معتمدة')).trim();
+  const neutralTemplates = isProductsStore
+    ? [
+        { name: `الإصدار المميز — ${cleanBrand}`, price: 450, category: 'الأكثر مبيعاً', description: `منتج مختار من تشكيلة ${cleanBrand} بجودة عالية وتوصيل سريع.` },
+        { name: `طقم التوفير العائلي من ${cleanBrand}`, price: 790, category: 'العروض المميزة', description: `مجموعة متكاملة من ${cleanBrand} بسعر تنافسي وضمان الاستبدال.` },
+        { name: `منتج يومي عملي — ${cleanBrand}`, price: 290, category: 'وصل حديثاً', description: `اختيار عملي للاستخدام اليومي مع شحن سريع لجميع المحافظات.` },
+        { name: `الإصدار الفاخر VIP — ${cleanBrand}`, price: 1150, category: 'الإصدارات الخاصة', description: `خامات فاخرة وتغليف أنيق مناسب للهدايا والطلب الفوري.` },
+      ]
+    : [
+        { name: `الجلسة الأساسية — ${cleanBrand}`, price: 400, category: cleanCat, description: `خدمة متخصصة من ${cleanBrand} بحجز موعد فوري.` },
+        { name: `الجلسة الشاملة — ${cleanBrand}`, price: 850, category: 'الأكثر طلباً', description: `تنفيذ شامل ومتابعة مباشرة لضمان أفضل نتيجة.` },
+        { name: `معاينة وتقييم مخصص`, price: 250, category: 'الاستشارات', description: `تقييم احترافي وخطة واضحة مناسبة لاحتياجك.` },
+        { name: `خدمة الأولوية السريعة — ${cleanBrand}`, price: 650, category: 'خدمة سريعة', description: `أقرب موعد متاح وتنفيذ فوري بدون انتظار.` },
+      ];
+
   const source = matched
     ? matched.items
-    : [
-        { name: `الباقة الأساسية — ${brandName}`, price: 500, category: 'الخدمات الأساسية', description: `خدمة احترافية معتمدة في مجال ${industry || 'الأعمال'}.`, image: genericImgs[0] },
-        { name: `الباقة المتقدمة VIP — ${brandName}`, price: 1200, category: 'الباقات المميزة', description: 'تنفيذ سريع وأولوية قصوى مع متابعة مستمرة.', image: genericImgs[1] },
-        { name: 'استشارة ومعاينة متخصصة', price: 300, category: 'الاستشارات', description: 'تقييم احترافي دقيق وخطة عمل واضحة.', image: genericImgs[2] },
-        { name: 'خدمة التوصيل / التنفيذ الفوري', price: 250, category: 'الخدمات السريعة', description: 'استلام أو تنفيذ في نفس اليوم.', image: genericImgs[3] },
-        { name: 'باقة الاشتراك الشهري للشركات', price: 3500, category: 'قطاع الأعمال', description: 'تغطية شاملة ودعم مستمر طوال الشهر.', image: genericImgs[4] },
-        { name: 'عرض خاص للعملاء الجدد', price: 750, category: 'العروض الحصرية', description: 'خصم مميز لأول طلب أو حجز عبر التطبيق.', image: genericImgs[5] }
-      ];
+    : neutralTemplates.map((it, idx) => ({
+        ...it,
+        image: buildCleanProductSvgDataUri(it.name, it.category, idx),
+      }));
 
   return source.map((item, idx) => ({
     id: `item_${Date.now().toString().slice(-4)}_${idx + 1}`,
@@ -309,22 +330,22 @@ export async function generateIndustryCatalogWithAI(input: {
   appTemplate?: string;
 }): Promise<HydratedCatalogItem[]> {
   const { ai, brandName, industry, appTemplate } = input;
-  const fallbackList = buildFallbackCatalog(industry, brandName);
+  const fallbackList = buildFallbackCatalog(industry, brandName, appTemplate);
   const cleanInd = String(industry || '').trim();
-  const isGenericIndustry = !cleanInd || /^(تجارة وخدمات|خدمات وتجارة|نشاط تجاري|متجر إلكتروني|عام)$/i.test(cleanInd);
-  const hasExplicitDomain = Boolean(resolveDomainFallbackGroup(cleanInd, brandName));
-  if (!ai || (isGenericIndustry && !hasExplicitDomain)) {
+  const cleanBrand = String(brandName || '').trim();
+  if (!ai || (!cleanInd && !cleanBrand)) {
     return fallbackList;
   }
 
   const kindLabel =
     appTemplate === 'products_erp' || appTemplate === 'restaurant' || appTemplate === 'cafe'
-      ? 'منتجات فعلية للبيع'
-      : 'خدمات وحجوزات';
-  const prompt = `أنشئ 6 ${kindLabel} واقعية ومناسبة لاسم البراند "${brandName}" ومجاله "${cleanInd}" فقط بدون خلط أي مجال آخر.
-تأكد من سلامة الإملاء العربي 100% ومطابقة المنتجات/الخدمات تماماً للمجال المحدد فقط.
+      ? 'منتجات فعلية حقيقية للبيع في المتجر'
+      : 'خدمات حقيقية للحجز';
+  const prompt = `أنت مصمم كتالوج متجر. أنشئ 6 ${kindLabel} واقعية ومناسبة لاسم البراند "${cleanBrand}"${cleanInd ? ` ومجاله "${cleanInd}"` : ''}.
+ممنوع منعاً باتاً كتابة باقات اشتراك منصات أو أسعار باقات البرمجيات (مثل باقة النمو 5000 أو الباقة الأساسية) أو أرقام تقييم وهمية مثل 4.9.
+تأكد من سلامة الإملاء العربي 100% ومطابقة الأسماء لطبيعة المتجر أو النشاط فقط.
 أرجع النتيجة كـ JSON Array فقط بدون أي نص إضافي، بحيث يحتوي كل عنصر على:
-{ "name": "اسم قصير وواضح بالعربية", "numericPrice": رقم_بالجنيه_المصري, "category": "تصنيف قصير من نفس المجال", "description": "وصف بيعي من جملة واحدة" }`;
+{ "name": "اسم منتج أو خدمة واضح بالعربية", "numericPrice": رقم_بالجنيه_المصري, "category": "تصنيف قصير", "description": "وصف بيعي مختصر" }`;
 
   try {
     const resp = await Promise.race([
@@ -336,7 +357,7 @@ export async function generateIndustryCatalogWithAI(input: {
           temperature: 0.4
         }
       }),
-      new Promise<null>((_, reject) => setTimeout(() => reject(new Error('AI_CATALOG_TIMEOUT')), 3500))
+      new Promise<null>((_, reject) => setTimeout(() => reject(new Error('AI_CATALOG_TIMEOUT')), 8000))
     ]);
     const raw = (resp as any)?.text?.trim();
     if (raw) {

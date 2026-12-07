@@ -335,7 +335,7 @@ export const JarvisMasterVoiceDock: React.FC<JarvisMasterVoiceDockProps> = ({
           </button>
         )}
 
-        {onToggleWakeWord && !liveVoiceMode && (
+        {onToggleWakeWord && (
           <button
             type="button"
             onClick={onToggleWakeWord}

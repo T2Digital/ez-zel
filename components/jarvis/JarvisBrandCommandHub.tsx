@@ -3,7 +3,7 @@ import {
   ExternalLink, Activity, Smartphone, Share2, Bot, Brain,
   CheckCircle2, AlertTriangle, XCircle, RefreshCw, Save,
   Copy, Check, ArrowRight, Send, MessageSquare, Globe,
-  Calendar, ShieldCheck, Palette, Phone, MapPin, Link2, Box, Search, Rocket, Sparkles, Trash2
+  Calendar, ShieldCheck, Palette, Phone, MapPin, Link2, Box, Search, Rocket, Sparkles, Trash2, MoreHorizontal
 } from 'lucide-react';
 import { hybridMemory } from '../../services/hybridMemoryService';
 import { getAdminAuthHeaders } from '../../services/adminIdentity';
@@ -130,6 +130,7 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
   const [activatingGrowth, setActivatingGrowth] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const initialSlug = initialBrand?.id || initialBrand?.slug || '';
@@ -644,103 +645,42 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-            <button
-              onClick={() => {
-                if (effectiveAppUrl && /^(https?:\/\/|\/)/i.test(effectiveAppUrl)) {
-                  window.open(effectiveAppUrl, '_blank', 'noopener,noreferrer');
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto relative">
+            {effectiveAppUrl && (
+              <a
+                href={effectiveAppUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>فتح التطبيق</span>
+              </a>
+            )}
+            {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl) && (
+              <a
+                href={
+                  scopedBrandData?.ssoStoreAdminUrl ||
+                  `${effectiveAppUrl}${effectiveAppUrl.includes('?') ? '&' : '?'}admin=1`
                 }
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/20 transition cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>فتح التطبيق</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (effectiveAppUrl && /^(https?:\/\/|\/)/i.test(effectiveAppUrl)) {
-                  const sep = effectiveAppUrl.includes('?') ? '&' : '?';
-                  window.open(`${effectiveAppUrl}${sep}admin=1`, '_blank', 'noopener,noreferrer');
-                }
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
-              title="فتح لوحة إدارة المتجر أو العيادة الخاصة بهذا البراند فقط"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>إدارة المتجر</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const targetId = String(scopedBrandData?.titoStudioClinicId || scopedBrandData?.slug || activeBrandId);
-                if (onOpenRealStudio) {
-                  onOpenRealStudio(targetId, 'calendar');
-                  return;
-                }
-                try {
-                  const headers = await getAuthHeaders();
-                  const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(activeBrandId)}&clinicId=${encodeURIComponent(targetId)}&view=calendar`, { headers });
-                  const d = await res.json().catch(() => null);
-                  if (d?.ok && d?.studioFullUrl) {
-                    window.open(d.studioFullUrl, '_blank', 'noopener,noreferrer');
-                    return;
-                  }
-                } catch {}
-                window.open(`https://studio.t2os.app/?view=calendar&clinicId=${encodeURIComponent(targetId)}&brandId=${encodeURIComponent(targetId)}`, '_blank', 'noopener,noreferrer');
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/45 text-purple-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
-              title="فتح استوديو المحتوى والإعلانات والـ 8 منصات لهذا البراند فقط"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>الاستوديو (هذا البراند)</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const targetId = String(scopedBrandData?.slug || activeBrandId);
-                if (onOpenRealAgent) {
-                  onOpenRealAgent(targetId, 'crm');
-                  return;
-                }
-                try {
-                  const headers = await getAuthHeaders();
-                  const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(targetId)}&window=crm`, { headers });
-                  const d = await res.json().catch(() => null);
-                  if (d?.ok && d?.agentFullUrl) {
-                    window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
-                    return;
-                  }
-                } catch {}
-                window.open(brandData?.agentPortalUrl || `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(targetId)}`, '_blank', 'noopener,noreferrer');
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
-              title="فتح لوحة T2 Agent وواتساب وCRM الخاصة بهذا البراند فقط"
-            >
-              <Bot className="w-3.5 h-3.5" />
-              <span>الأجنت (هذا البراند)</span>
-            </button>
-            {isMasterAdmin && (
-              <>
-                <button
-                  onClick={handleDeployDedicatedVercel}
-                  disabled={deployingVercel}
-                  className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/45 text-violet-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
-                  title="بناء مستودع GitHub ونشر المتجر/التطبيق مستقلاً على Vercel"
-                >
-                  <Rocket className={`w-3.5 h-3.5 ${deployingVercel ? 'animate-pulse' : ''}`} />
-                  <span>{deployingVercel ? 'جاري النشر...' : 'نشر/تحديث على Vercel'}</span>
-                </button>
-                <button
-                  onClick={handleActivateGrowthCycle}
-                  disabled={activatingGrowth}
-                  className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
-                  title="تشغيل بحث السوق + خطة 50% إعلانات + إنتاج المحتوى وVision QA في الاستوديو"
-                >
-                  <Sparkles className={`w-3.5 h-3.5 ${activatingGrowth ? 'animate-spin' : ''}`} />
-                  <span>{activatingGrowth ? 'جاري التشغيل...' : 'بحث السوق + إنتاج محتوى (QA)'}</span>
-                </button>
-              </>
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-xs font-black flex items-center justify-center gap-1.5 transition"
+                title="دخول لوحة تحكم وإدارة المتجر الخاصة بهذا البراند فقط"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>دخول لوحة المتجر مباشرة</span>
+              </a>
+            )}
+            {scopedBrandData?.clientPortalUrl && (
+              <a
+                href={scopedBrandData.clientPortalUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 text-purple-100 border border-purple-400/45 text-xs font-black flex items-center justify-center gap-1.5 transition"
+              >
+                <span>🎯 بوابة العميل</span>
+              </a>
             )}
             <button
               type="button"
@@ -754,111 +694,120 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
             <button
               onClick={runHealthCheck}
               disabled={checkingHealth}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-emerald-500/20 border border-white/15 hover:border-emerald-400/45 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
             >
               {checkingHealth ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
               <span>{checkingHealth ? 'جاري الفحص...' : 'فحص الاتصال'}</span>
             </button>
-            {!isProtectedBrand && (
-              confirmDeleteOpen ? (
-                <div className="flex items-center gap-1 bg-rose-950/60 border border-rose-500/50 rounded-xl px-2 py-1">
-                  <span className="text-[10px] font-bold text-rose-200">حذف نهائي؟</span>
-                  <button
-                    type="button"
-                    disabled={deletingBrand}
-                    onClick={async () => {
-                      setDeletingBrand(true);
-                      try {
-                        const headers = await getAuthHeaders();
-                        const delTarget = String(scopedBrandData?.slug || activeBrandId);
-                        const r = await fetch(`/api/brand-hub/${encodeURIComponent(delTarget)}`, {
-                          method: 'DELETE',
-                          credentials: 'include',
-                          headers,
-                        });
-                        const d = await r.json().catch(() => ({}));
-                        if (r.ok && d?.ok) {
-                          setConfirmDeleteOpen(false);
-                          onBrandDeleted?.(delTarget);
-                        } else {
-                          setSaveMessage(d?.error || 'تعذر حذف البراند');
-                        }
-                      } catch {
-                        setSaveMessage('تعذر الاتصال بالسيرفر لحذف البراند');
-                      } finally {
-                        setDeletingBrand(false);
-                      }
-                    }}
-                    className="px-2 py-0.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-black cursor-pointer disabled:opacity-50"
-                  >
-                    {deletingBrand ? '...' : 'تأكيد'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteOpen(false)}
-                    className="px-2 py-0.5 rounded-lg bg-white/10 text-white/75 text-[10px] font-bold cursor-pointer"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              ) : (
+
+            {(isMasterAdmin || !isProtectedBrand) && (
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setConfirmDeleteOpen(true)}
-                  className="px-2.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
-                  title="حذف هذا البراند التجريبي أو المخصص"
+                  onClick={() => setShowMoreActions((v) => !v)}
+                  className="px-2.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/15 border border-white/15 text-slate-200 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                  title="أدوات متقدمة"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">حذف البراند</span>
+                  <MoreHorizontal className="w-4 h-4" />
+                  <span className="hidden sm:inline">أدوات متقدمة</span>
                 </button>
-              )
+                {showMoreActions && (
+                  <div className="absolute left-0 top-full mt-2 w-60 rounded-2xl bg-[#040c22]/98 border border-cyan-400/40 shadow-2xl p-2 flex flex-col gap-1.5 z-40 text-right">
+                    {isMasterAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMoreActions(false);
+                            handleDeployDedicatedVercel();
+                          }}
+                          disabled={deployingVercel}
+                          className="w-full px-3 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/30 border border-violet-400/35 text-violet-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 text-right"
+                        >
+                          <Rocket className={`w-3.5 h-3.5 ${deployingVercel ? 'animate-pulse' : ''}`} />
+                          <span>{deployingVercel ? 'جاري النشر...' : 'نشر/تحديث على Vercel'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMoreActions(false);
+                            handleActivateGrowthCycle();
+                          }}
+                          disabled={activatingGrowth}
+                          className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 text-right"
+                        >
+                          <Sparkles className={`w-3.5 h-3.5 ${activatingGrowth ? 'animate-spin' : ''}`} />
+                          <span>{activatingGrowth ? 'جاري التشغيل...' : 'بحث السوق + إنتاج محتوى'}</span>
+                        </button>
+                      </>
+                    )}
+                    {!isProtectedBrand && (
+                      confirmDeleteOpen ? (
+                        <div className="flex items-center justify-between gap-1 bg-rose-950/60 border border-rose-500/50 rounded-xl px-2.5 py-1.5">
+                          <span className="text-[10px] font-bold text-rose-200">حذف نهائي؟</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={deletingBrand}
+                              onClick={async () => {
+                                setDeletingBrand(true);
+                                try {
+                                  const headers = await getAuthHeaders();
+                                  const delTarget = String(scopedBrandData?.slug || activeBrandId);
+                                  const r = await fetch(`/api/brand-hub/${encodeURIComponent(delTarget)}`, {
+                                    method: 'DELETE',
+                                    credentials: 'include',
+                                    headers,
+                                  });
+                                  const d = await r.json().catch(() => ({}));
+                                  if (r.ok && d?.ok) {
+                                    setConfirmDeleteOpen(false);
+                                    setShowMoreActions(false);
+                                    onBrandDeleted?.(delTarget);
+                                  } else {
+                                    setSaveMessage(d?.error || 'تعذر حذف البراند');
+                                  }
+                                } catch {
+                                  setSaveMessage('تعذر الاتصال بالسيرفر لحذف البراند');
+                                } finally {
+                                  setDeletingBrand(false);
+                                }
+                              }}
+                              className="px-2 py-0.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-black cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingBrand ? '...' : 'تأكيد'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteOpen(false)}
+                              className="px-2 py-0.5 rounded-lg bg-white/10 text-white/75 text-[10px] font-bold cursor-pointer"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOpen(true)}
+                          className="w-full px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer text-right"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>حذف البراند</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
 
-        {/* GOLDEN BRAND ACCESS CARD (SSO & Direct Links Only — Zero Credentials Displayed) */}
-        {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl || scopedBrandData?.clientPortalUrl) && (
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-[#051d20]/90 via-[#071527]/90 to-[#191003]/90 border border-amber-500/35 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {effectiveAppUrl && (
-                  <a
-                    href={effectiveAppUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>فتح تطبيقك الحي</span>
-                  </a>
-                )}
-                {scopedBrandData?.clientPortalUrl && (
-                  <a
-                    href={scopedBrandData.clientPortalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 text-purple-100 border border-purple-400/50 text-[11px] font-black flex items-center gap-1"
-                  >
-                    <span>🎯 بوابة العميل الموحدة</span>
-                  </a>
-                )}
-                {scopedBrandData?.ssoStoreAdminUrl && (
-                  <a
-                    href={scopedBrandData.ssoStoreAdminUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-[11px] font-black flex items-center gap-1"
-                  >
-                    <span>🔐 دخول لوحة المتجر بضغطة واحدة (SSO)</span>
-                  </a>
-                )}
-              </div>
-              <span className="text-[10.5px] font-bold text-emerald-300/90">
-                🔒 الدخول محمي بـ SSO مشفّر
-              </span>
-            </div>
-          </div>
-        )}
+        <div className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between text-[10.5px] font-bold text-emerald-300/90">
+          <span>🔒 دخول آمن ومشفّر لبراندك فقط</span>
+          {scopedBrandData?.slug && <span className="font-mono text-white/50" dir="ltr">@{scopedBrandData.slug}</span>}
+        </div>
 
         {/* LIVE HEALTH CHECK STRIP (APPEARS ON CHECK) */}
         {healthData?.checks && (

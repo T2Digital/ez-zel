@@ -246,6 +246,12 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   const [seoKeywords, setSeoKeywords] = useState<string>('');
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [showEmailAuth, setShowEmailAuth] = useState(false);
+  const [emailAuthMode, setEmailAuthMode] = useState<'register' | 'login'>('register');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
 
   // Admin-only Quick Activation controls (hidden cleanly from visitors/clients)
   const [activationMode, setActivationMode] = useState<'trial_7d' | 'paid_client'>('trial_7d');
@@ -291,13 +297,14 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
   };
 
   useEffect(() => {
-    if (initialBusinessName && initialBusinessName.trim()) {
+    if (step === 3 || generatedBrand) return;
+    if (initialBusinessName && initialBusinessName.trim() && !brandName.trim()) {
       setBrandName(initialBusinessName.trim());
     }
     if (initialIndustry && initialIndustry.trim()) {
       setIndustry(initialIndustry.trim());
     }
-    if (initialPhone && initialPhone.trim()) {
+    if (initialPhone && initialPhone.trim() && !phone.trim()) {
       setPhone(initialPhone.trim());
       setPhoneError('');
     }
@@ -315,7 +322,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
     if (variant !== 'modal') {
       if (initialHasExistingBusiness === true) {
         setHasExistingBusiness(true);
-        setStep((prev) => (prev === 3 ? 3 : 4));
+        setStep((prev) => (prev === 1 ? 4 : prev));
       } else if (initialHasExistingBusiness === false) {
         setHasExistingBusiness(false);
         setStep((prev) => (prev === 1 ? 2 : prev));
@@ -324,7 +331,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         setStep((prev) => (prev === 1 ? 4 : prev));
       }
     }
-  }, [initialBusinessName, initialIndustry, initialHasExistingBusiness, initialPhone, initialTemplateId, variant]);
+  }, [initialBusinessName, initialIndustry, initialHasExistingBusiness, initialPhone, initialTemplateId, variant, step, generatedBrand]);
 
   // Persist visitor journey across page reloads (inline mode only)
   useEffect(() => {
@@ -479,7 +486,9 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
       return;
     }
     if (normalizedPhone.length < 10) {
-      setPhoneError('من فضلك أدخل رقم موبايل / واتساب صحيح (10 أرقام على الأقل)');
+      const msg = 'من فضلك أدخل رقم موبايل / واتساب صحيح (10 أرقام على الأقل)';
+      setPhoneError(msg);
+      setProvisionError(msg);
       return;
     }
     setPhoneError('');
@@ -534,6 +543,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
         const authHdrs = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch('/api/jarvis/execute-action', {
           method: 'POST',
+          credentials: 'include',
           signal: controller.signal,
           headers: authHdrs,
           body: JSON.stringify({
@@ -729,29 +739,158 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
             </span>
           </div>
         ) : (
-          <div className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-400/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="text-cyan-100 font-bold">
-              🔐 سجّل بحساب Google لربط براندك بحسابك واسترجاعه تلقائياً من أي جهاز
-            </span>
-            <button
-              type="button"
-              disabled={isGoogleSigningIn}
-              onClick={async () => {
-                setIsGoogleSigningIn(true);
-                setProvisionError('');
-                try {
-                  const u = await shadowDB.loginWithGoogle();
-                  if (u?.email) useAppStore.setState({ user: u });
-                } catch (err: any) {
-                  setProvisionError(err?.message || 'تعذر تسجيل الدخول بجوجل — يمكنك المتابعة أو فتح /auth');
-                } finally {
-                  setIsGoogleSigningIn(false);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white text-slate-950 font-black text-[10.5px] cursor-pointer hover:bg-cyan-50 transition shrink-0"
-            >
-              {isGoogleSigningIn ? 'جاري الدخول...' : 'تسجيل الدخول بـ Google'}
-            </button>
+          <div className="px-3 py-2.5 rounded-xl bg-cyan-500/10 border border-cyan-400/35 space-y-2.5 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-cyan-100 font-bold">
+                🔐 سجّل بـ Google أو الإيميل لربط براندك بحسابك واسترجاعه من أي جهاز
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={isGoogleSigningIn || authLoading}
+                  onClick={async () => {
+                    setIsGoogleSigningIn(true);
+                    setProvisionError('');
+                    let settled = false;
+                    const focusRecovery = () => {
+                      setTimeout(() => {
+                        if (!settled) {
+                          settled = true;
+                          setIsGoogleSigningIn(false);
+                        }
+                      }, 1200);
+                    };
+                    window.addEventListener('focus', focusRecovery, { once: true });
+                    try {
+                      const u = await Promise.race([
+                        shadowDB.loginWithGoogle(),
+                        new Promise<null>((_, reject) => setTimeout(() => reject(new Error('GOOGLE_POPUP_TIMEOUT')), 12000)),
+                      ]);
+                      settled = true;
+                      if ((u as any)?.email) useAppStore.setState({ user: u as any });
+                    } catch (err: any) {
+                      settled = true;
+                      const code = String(err?.code || err?.message || '');
+                      if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) {
+                        setProvisionError('تم إغلاق نافذة Google — يمكنك إعادة المحاولة أو التسجيل بالإيميل أو المتابعة مباشرة.');
+                      } else if (code.includes('GOOGLE_POPUP_TIMEOUT')) {
+                        setProvisionError('انتهت مهلة نافذة Google — جرّب التسجيل بالإيميل بالأسفل أو أعد المحاولة.');
+                      } else {
+                        setProvisionError('تعذر تسجيل الدخول بـ Google حالياً — يمكنك التسجيل بالإيميل بالأسفل أو متابعة بناء متجرك.');
+                      }
+                    } finally {
+                      settled = true;
+                      window.removeEventListener('focus', focusRecovery);
+                      setIsGoogleSigningIn(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white text-slate-950 font-black text-[10.5px] cursor-pointer hover:bg-cyan-50 transition disabled:opacity-60"
+                >
+                  {isGoogleSigningIn ? 'بانتظار Google...' : 'تسجيل بـ Google'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEmailAuth((v) => !v);
+                    setProvisionError('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-400/20 hover:bg-cyan-400/35 border border-cyan-300/40 text-cyan-100 font-black text-[10.5px] cursor-pointer transition"
+                >
+                  {showEmailAuth ? 'إخفاء الإيميل' : 'أو التسجيل بالإيميل'}
+                </button>
+              </div>
+            </div>
+
+            {showEmailAuth && (
+              <div className="pt-2 border-t border-cyan-400/20 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEmailAuthMode('register')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                      emailAuthMode === 'register' ? 'bg-cyan-400 text-slate-950' : 'bg-white/5 text-white/75'
+                    }`}
+                  >
+                    حساب جديد بالإيميل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmailAuthMode('login')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                      emailAuthMode === 'login' ? 'bg-cyan-400 text-slate-950' : 'bg-white/5 text-white/75'
+                    }`}
+                  >
+                    لدي حساب بالفعل
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {emailAuthMode === 'register' && (
+                    <input
+                      type="text"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="اسمك"
+                      className="bg-[#0b1326] border border-white/15 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                    />
+                  )}
+                  <input
+                    type="email"
+                    dir="ltr"
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="bg-[#0b1326] border border-white/15 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                  />
+                  <input
+                    type="password"
+                    dir="ltr"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="كلمة المرور (6+ أحرف)"
+                    className="bg-[#0b1326] border border-white/15 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={async () => {
+                      const cleanMail = authEmail.trim().toLowerCase();
+                      if (!cleanMail || !cleanMail.includes('@')) {
+                        setProvisionError('يرجى إدخال بريد إلكتروني صحيح.');
+                        return;
+                      }
+                      if (authPassword.length < 6) {
+                        setProvisionError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
+                        return;
+                      }
+                      setAuthLoading(true);
+                      setProvisionError('');
+                      try {
+                        const profile =
+                          emailAuthMode === 'register'
+                            ? await shadowDB.registerUser(cleanMail, authPassword, authName.trim() || brandName.trim() || cleanMail.split('@')[0], false)
+                            : await shadowDB.loginUser(cleanMail, authPassword);
+                        if (profile?.email) {
+                          useAppStore.setState({ user: profile });
+                          setShowEmailAuth(false);
+                        }
+                      } catch (e: any) {
+                        setProvisionError(e?.message || 'تعذر تسجيل الدخول بالإيميل، راجع البيانات وحاول مرة أخرى.');
+                      } finally {
+                        setAuthLoading(false);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10.5px] cursor-pointer disabled:opacity-50"
+                  >
+                    {authLoading ? 'جاري التحقق...' : emailAuthMode === 'register' ? 'تأكيد وإنشاء الحساب' : 'دخول بالحساب'}
+                  </button>
+                  <a href="/auth" className="text-[10px] text-cyan-300 underline">
+                    فتح صفحة الدخول الكاملة ↗
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )
       )}
@@ -1241,7 +1380,7 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                   rel="noreferrer"
                   className="px-2.5 py-1.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 border border-amber-400/50 text-[10px] font-black text-center flex items-center justify-center gap-1"
                 >
-                  <span>🔐 دخول لوحة الإدارة بضغطة واحدة (SSO)</span>
+                  <span>🔐 دخول لوحة الإدارة مباشرة</span>
                 </a>
               )}
               {(clientPortalUrl || generatedBrand?.slug) && (

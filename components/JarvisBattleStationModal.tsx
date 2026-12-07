@@ -35,6 +35,7 @@ const JarvisConnectionModals = React.lazy(() => import('./jarvis/JarvisConnectio
 import { JarvisBrandCommandHub, resolveBrandWebUrl } from './jarvis/JarvisBrandCommandHub';
 const AdkVentureArchitectModal = React.lazy(() => import('./jarvis/AdkVentureArchitectModal').then(m => ({ default: m.AdkVentureArchitectModal })));
 import { jarvisVoiceSocket, VoiceSocketState } from '../services/jarvisVoiceSocketService';
+import { normalizeArabicBrandText, normalizeIdKey, normalizePhoneKey } from '../services/brandCanonicalizer';
 import { BRAND_VAULT } from '../services/brandVault';
 import { shadowDB } from '../services/dbService';
 import { useAppStore } from '../services/store';
@@ -243,6 +244,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, []);
   const micRestartTimerRef = useRef<any>(null);
   const startListeningLoopRef = useRef<(isManualTap?: boolean) => void>(() => {});
+  const startGeminiLiveVoiceRef = useRef<() => Promise<boolean>>(async () => false);
+  const liveVoiceModeRef = useRef<boolean>(true);
   const jarvisWakeEngineRef = useRef<WakeWordEngine | null>(null);
   const handleSendLiveCommandRef = useRef<(cmd: string) => void>(() => {});
   const clearMicRestartTimer = useCallback(() => {
@@ -381,6 +384,26 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           break;
         }
       }
+      if (liveVoiceModeRef.current) {
+        const trailing = remainder.length >= 4 && !/^(نعم|ايه|أيوة|ايوه|الو|ألو)$/.test(remainder) ? remainder : '';
+        if (trailing) setTranscript(trailing);
+        void startGeminiLiveVoiceRef.current().then((connected) => {
+          if (connected) {
+            if (trailing) jarvisVoiceSocket.sendTextMessage(trailing);
+            return;
+          }
+          if (trailing) {
+            clearMicRestartTimer();
+            setVoicePhaseSync('thinking');
+            isThinkingRef.current = true;
+            setIsThinking(true);
+            handleSendLiveCommandRef.current(trailing);
+          } else {
+            setTimeout(() => startListeningLoopRef.current(true), 120);
+          }
+        });
+        return;
+      }
       if (remainder.length >= 4 && !/^(نعم|ايه|أيوة|ايوه|الو|ألو)$/.test(remainder)) {
         clearMicRestartTimer();
         setVoicePhaseSync('thinking');
@@ -483,8 +506,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, []);
   const [isThinking, setIsThinking] = useState(false);
   const [liveVoiceMode, setLiveVoiceMode] = useState<boolean>(true);
+  useEffect(() => {
+    liveVoiceModeRef.current = liveVoiceMode;
+  }, [liveVoiceMode]);
   const [isLiveApiConnected, setIsLiveApiConnected] = useState<boolean>(false);
   const liveOutputBufferRef = useRef<string>('');
+  const [isConstellationCollapsed, setIsConstellationCollapsed] = useState<boolean>(false);
+  const [isMoreAdminMenuOpen, setIsMoreAdminMenuOpen] = useState<boolean>(false);
+  const [showQaBrands, setShowQaBrands] = useState<boolean>(false);
+  const [qaHiddenCount, setQaHiddenCount] = useState<number>(0);
   const [conversationHistory, setConversationHistory] = useState<Array<{ role: 'user' | 'model'; text: string }>>(() => {
     try {
       const raw = localStorage.getItem('ezzel_voice_history_v1');
@@ -569,7 +599,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }, 60);
   }, []);
   const bindProvisionedBrandState = useCallback(
-    (createdBrand: any) => {
+    (createdBrand: any, opts?: { deferPersonaSwitch?: boolean }) => {
       if (!createdBrand || (!createdBrand.id && !createdBrand.slug)) return;
       const bSlug = String(createdBrand.slug || createdBrand.id);
       if (createdBrand.portalToken) {
@@ -586,7 +616,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           localStorage.setItem('t2_active_trial_brand', JSON.stringify(scopedBrand));
         }
       } catch {}
-      if (!isMasterAdmin) {
+      if (!isMasterAdmin && !opts?.deferPersonaSwitch) {
         setPersona(scopedBrand.subscriptionStatus === 'active' ? 'client' : 'trial');
         setActiveDeckTab('brand_hub');
       }
@@ -594,40 +624,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     },
     [storeUserEmail, isMasterAdmin]
   );
-  const handleStartTrialClick = useCallback(async () => {
-    if (isMasterAdmin && !adminPreviewVisitor) {
-      setIsOnboardingOpen(true);
-      return;
-    }
-    const activeUser = useAppStore.getState().user;
-    if (activeUser?.email) {
-      setIsOnboardingOpen(true);
-      return;
-    }
-    setIsStartingGoogleTrial(true);
-    try {
-      toast.info('سجّل بحساب Google أولاً لربط براندك بحسابك تلقائياً بأمان');
-      const loggedIn = await shadowDB.loginWithGoogle();
-      if (loggedIn?.email) {
-        useAppStore.setState({ user: loggedIn });
-        toast.success(`أهلاً ${loggedIn.name || loggedIn.email}! يمكنك تأسيس براندك الآن.`);
-        setIsOnboardingOpen(true);
-        return;
-      }
-    } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (msg.includes('popup-blocked') || msg.includes('unauthorized-domain')) {
-        toast.error('يرجى التسجيل من صفحة الدخول لربط حسابك أولاً.');
-        if (onNavigateTo) onNavigateTo('/auth');
-        else window.location.assign('/auth');
-        return;
-      }
-      toast.info('يمكنك التسجيل بحساب Google من داخل خطوات التأسيس لربط البراند بحسابك.');
-    } finally {
-      setIsStartingGoogleTrial(false);
-    }
+  const handleStartTrialClick = useCallback(() => {
+    setIsStartingGoogleTrial(false);
     setIsOnboardingOpen(true);
-  }, [isMasterAdmin, adminPreviewVisitor, onNavigateTo]);
+  }, []);
   const [isRunningQaCycle, setIsRunningQaCycle] = useState<boolean>(false);
   const [adPerfData, setAdPerfData] = useState<any>(null);
   const [isOptimizingAds, setIsOptimizingAds] = useState<boolean>(false);
@@ -841,8 +841,39 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   }, []);
 
   const mergeBrandsDeduped = useCallback((prev: any[], incoming: any[], persistSession = false) => {
-    const byKey = new Map<string, any>();
-    const norm = (b: any) => String(b?.slug || b?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const byKey = new Map<string, number>();
+    const list: any[] = [];
+    const registerKeys = (b: any, idx: number) => {
+      const keys = [
+        b?.id ? `id:${normalizeIdKey(b.id)}` : '',
+        b?.slug ? `slug:${normalizeIdKey(b.slug)}` : '',
+        b?.titoStudioClinicId ? `studio:${normalizeIdKey(b.titoStudioClinicId)}` : '',
+        b?.titoAgentBrandId ? `agent:${normalizeIdKey(b.titoAgentBrandId)}` : '',
+        normalizePhoneKey(b?.phone || b?.whatsapp) ? `phone:${normalizePhoneKey(b?.phone || b?.whatsapp)}` : '',
+        normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)
+          ? `name:${normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)}`
+          : '',
+      ];
+      for (const k of keys) {
+        if (k && !byKey.has(k)) byKey.set(k, idx);
+      }
+    };
+    const findIdx = (b: any): number => {
+      const keys = [
+        b?.titoStudioClinicId ? `studio:${normalizeIdKey(b.titoStudioClinicId)}` : '',
+        b?.titoAgentBrandId ? `agent:${normalizeIdKey(b.titoAgentBrandId)}` : '',
+        b?.id ? `id:${normalizeIdKey(b.id)}` : '',
+        b?.slug ? `slug:${normalizeIdKey(b.slug)}` : '',
+        normalizePhoneKey(b?.phone || b?.whatsapp) ? `phone:${normalizePhoneKey(b?.phone || b?.whatsapp)}` : '',
+        normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)
+          ? `name:${normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)}`
+          : '',
+      ];
+      for (const k of keys) {
+        if (k && byKey.has(k)) return byKey.get(k)!;
+      }
+      return -1;
+    };
     const normalizeDisplayBrand = (item: any) => {
       const cleanName =
         String(item?.name || '').trim() ||
@@ -851,15 +882,24 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         String(item?.slug || item?.id || '').replace(/[-_]+/g, ' ').trim();
       return { ...item, name: cleanName };
     };
-    for (const item of prev || []) {
-      const k = norm(item);
-      if (k) byKey.set(k, normalizeDisplayBrand(item));
+    for (const item of [...(prev || []), ...(incoming || [])]) {
+      const clean = normalizeDisplayBrand(item);
+      if (!(clean?.id || clean?.slug) || !String(clean?.name || '').trim()) continue;
+      const existingIdx = findIdx(clean);
+      if (existingIdx >= 0) {
+        list[existingIdx] = normalizeDisplayBrand({
+          ...list[existingIdx],
+          ...clean,
+          connectedPlatforms: Array.from(new Set([...(list[existingIdx].connectedPlatforms || []), ...(clean.connectedPlatforms || [])])),
+        });
+        registerKeys(list[existingIdx], existingIdx);
+      } else {
+        const idx = list.length;
+        list.push(clean);
+        registerKeys(clean, idx);
+      }
     }
-    for (const item of incoming || []) {
-      const k = norm(item);
-      if (k) byKey.set(k, normalizeDisplayBrand({ ...(byKey.get(k) || {}), ...item }));
-    }
-    const merged = Array.from(byKey.values()).filter((b: any) => Boolean((b?.id || b?.slug) && String(b?.name || '').trim()));
+    const merged = list;
     if (persistSession) {
       try {
         const slimCached = merged.slice(0, 80).map((b: any) => ({
@@ -1351,14 +1391,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         })
         .catch(() => {});
 
-      // Fetch all brands with their weekly content plans (admin only — supports both Bearer & HTTP-only admin cookie)
+      // Fetch canonical deduplicated brands (hides QA/Test brands by default unless showQaBrands is toggled)
       (async () => {
         const headers = await getAdminAuthHeaders();
-        fetch('/api/cloner/brands?includeAll=1', { credentials: 'include', headers })
+        fetch(`/api/cloner/brands?includeAll=1${showQaBrands ? '&includeQa=1' : ''}`, { credentials: 'include', headers })
           .then(r => (r.ok ? r.json() : null))
           .then(d => {
-            if (d?.success && Array.isArray(d.brands) && d.brands.length > 0) {
-              setAllBrandsList(d.brands);
+            if (d?.success && Array.isArray(d.brands)) {
+              setQaHiddenCount(Number(d.qaHiddenCount || 0));
+              setAllBrandsList(mergeBrandsDeduped([], d.brands, true));
               if (d.brands[0]?.weekContentPlan?.[0]) {
                 setSelectedPost({
                   ...d.brands[0].weekContentPlan[0],
@@ -2497,6 +2538,17 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         setIsLiveApiConnected(false);
         if (errMsg) toast.info(errMsg);
       },
+      onIdleTimeout: () => {
+        setIsLiveApiConnected(false);
+        setIsListening(false);
+        setIsPlayingVoice(false);
+        isPlayingVoiceRef.current = false;
+        if (isOpenRef.current && wakeWordEnabledRef.current) {
+          setTimeout(() => startWakeStandbySafely(), 250);
+        } else {
+          setVoicePhaseSync('idle');
+        }
+      },
     });
 
     const ok = await jarvisVoiceSocket.connect({
@@ -2506,6 +2558,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       brandName: String(currentSelectedBrand?.name || ''),
       persona,
       authHeaders,
+      idleTimeoutMs: 22000,
     });
     if (!ok) {
       setIsLiveApiConnected(false);
@@ -2513,6 +2566,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
     return ok;
   };
+  startGeminiLiveVoiceRef.current = startGeminiLiveVoice;
 
   // Unified Single-Core Voice Controller (Gemini 3.8 Live API primary + Half-Duplex Fallback)
   const handleToggleListening = async () => {
@@ -3263,15 +3317,11 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               {isMasterAdmin && !adminPreviewVisitor ? (
               <>
                 <button
-                  onClick={() => setActiveDeckTab('brand_hub')}
-                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer ${
-                    activeDeckTab === 'brand_hub'
-                      ? 'bg-cyan-400 text-slate-950 border-cyan-200'
-                      : 'bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/40'
-                  }`}
+                  onClick={() => setIsOnboardingOpen(true)}
+                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>غرفة البراند</span>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>براند جديد</span>
                 </button>
 
                 <button
@@ -3284,31 +3334,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>إدارة الأسطول</span>
-                </button>
-
-                <button
-                  onClick={async () => {
-                    try {
-                      const res = await fetch('/api/system/ecosystem-health');
-                      const json = await res.json();
-                      if (json.ok) {
-                        setActiveDynamicWidget({ widgetType: 'ecosystem_health', data: json });
-                      }
-                    } catch {}
-                  }}
-                  title="فحص وربط المنصات الثلاث (الظل + تيتو ستوديو + تيتو أجنت)"
-                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-emerald-500/15 text-emerald-300 border border-white/10 hover:border-emerald-400/40 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
-                >
-                  <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  <span>صحة المنظومة</span>
-                </button>
-
-                <button
-                  onClick={() => setIsOnboardingOpen(true)}
-                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>براند جديد</span>
                 </button>
               </>
             ) : (
@@ -3355,7 +3380,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
             )}
             </div>
 
-            {/* Pinned Header Controls + Ez-Zel App Launcher (Dedicated Top Row on <640px Mobile) */}
+            {/* Pinned Header Controls + Consolidated More Dropdown */}
             <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto relative">
               <div className="relative">
                 <button
@@ -3366,16 +3391,51 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                       ? 'bg-cyan-400 text-slate-950 border-cyan-200'
                       : 'bg-white/5 hover:bg-cyan-500/15 text-cyan-200 border-cyan-500/35'
                   }`}
-                  title="الوصول السريع لتطبيق الظل (داشبورد الكوكب، الشات الشخصي، التسويق بالعمولة)"
+                  title="أدوات إضافية وتطبيق الظل وصحة المنظومة"
                 >
-                  <span>🪐 تطبيق الظل</span>
+                  <span>⋯ المزيد</span>
                   <ChevronDown className={`w-3 h-3 transition-transform ${isEzZelNavOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {isEzZelNavOpen && (
                   <div
-                    className="absolute left-0 sm:right-0 top-full mt-2 w-60 rounded-2xl bg-[#040b1f]/98 border border-cyan-400/45 shadow-[0_12px_40px_rgba(0,240,255,0.28)] backdrop-blur-2xl p-2 flex flex-col gap-1 z-[9999] text-right font-['Cairo']"
+                    className="absolute left-0 sm:right-0 top-full mt-2 w-64 rounded-2xl bg-[#040b1f]/98 border border-cyan-400/45 shadow-[0_12px_40px_rgba(0,240,255,0.28)] backdrop-blur-2xl p-2 flex flex-col gap-1 z-[9999] text-right font-['Cairo']"
                     dir="rtl"
                   >
+                    {isMasterAdmin && !adminPreviewVisitor && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setIsEzZelNavOpen(false);
+                          try {
+                            const res = await fetch('/api/system/ecosystem-health');
+                            const json = await res.json();
+                            if (json.ok) {
+                              setActiveDynamicWidget({ widgetType: 'ecosystem_health', data: json });
+                            }
+                          } catch {}
+                        }}
+                        className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-300 flex items-center justify-between cursor-pointer text-right"
+                      >
+                        <span>📡 صحة المنظومة والربط</span>
+                        <span className="text-[10px] text-emerald-400 font-mono">Live</span>
+                      </button>
+                    )}
+                    {isMasterAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEzZelNavOpen(false);
+                          setAdminPreviewVisitor((prev) => {
+                            const next = !prev;
+                            setPersona(next ? 'visitor' : 'tito');
+                            return next;
+                          });
+                        }}
+                        className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-cyan-200 flex items-center justify-between cursor-pointer text-right"
+                      >
+                        <span>{adminPreviewVisitor ? '🛡️ العودة لوضع الإدارة' : '👁️ معاينة كزائر'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -3444,26 +3504,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                   </div>
                 )}
               </div>
-            {isMasterAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminPreviewVisitor((prev) => {
-                    const next = !prev;
-                    setPersona(next ? 'visitor' : 'tito');
-                    return next;
-                  });
-                }}
-                className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-black whitespace-nowrap transition-all ${
-                  adminPreviewVisitor
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                    : 'bg-white/5 hover:bg-cyan-500/15 text-cyan-200 border-cyan-500/30'
-                }`}
-                title="معاينة رحلة الزائر والمجرب بدون صلاحيات الإدارة"
-              >
-                {adminPreviewVisitor ? '🛡️ وضع الإدارة' : '👁️ معاينة كزائر'}
-              </button>
-            )}
 
             <button
               onClick={() => setIsFullscreen(!isFullscreen)}
@@ -3544,23 +3584,53 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </button>
             </div>
 
-            {/* ADMIN OBSIDIAN LIVING CORE HERO (ALWAYS TOP — TRUE VISIONOS LAYOUT) */}
+            {/* ADMIN OBSIDIAN LIVING CORE HERO (COLLAPSIBLE & DECLUTTERED) */}
             {isMasterAdmin && !adminPreviewVisitor && persona === 'tito' && (isConstellationFullscreen || (typeof window !== 'undefined' && window.innerWidth >= 640)) && (
               <div className={`${isConstellationFullscreen ? 'flex' : 'hidden sm:flex'} w-full flex-col gap-2 animate-in fade-in duration-300 font-['Cairo'] text-right shrink-0`}>
-                <div className="flex items-center justify-between px-1">
+                <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
                   <div className="flex items-center gap-2 text-[11px] font-bold text-sky-200">
                     <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-                    <span>النواة المركزية 360° • {allBrandsList.length} براند</span>
+                    <span>النواة المركزية 360°</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAllEcosystemBrands((v) => !v)}
-                    className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-cyan-200 cursor-pointer"
-                  >
-                    {showAllEcosystemBrands ? `🌐 عرض كل البراندات (${allBrandsList.length})` : '⚡ عرض النشطة فقط'}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {qaHiddenCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextQa = !showQaBrands;
+                          setShowQaBrands(nextQa);
+                          try {
+                            const headers = await getAdminAuthHeaders();
+                            const r = await fetch(`/api/cloner/brands?includeAll=1${nextQa ? '&includeQa=1' : ''}`, { credentials: 'include', headers });
+                            const d = r.ok ? await r.json() : null;
+                            if (d?.success && Array.isArray(d.brands)) {
+                              setAllBrandsList(mergeBrandsDeduped([], d.brands, true));
+                            }
+                          } catch {}
+                        }}
+                        className={`t2-obsidian-pill px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${showQaBrands ? 'text-amber-200 border-amber-400/50' : 'text-slate-300'}`}
+                      >
+                        {showQaBrands ? 'إخفاء براندات الاختبار' : `إظهار الاختبار (${qaHiddenCount})`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowAllEcosystemBrands((v) => !v)}
+                      className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-cyan-200 cursor-pointer"
+                    >
+                      {showAllEcosystemBrands ? '🌐 الكل' : '⚡ النشطة فقط'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsConstellationCollapsed((v) => !v)}
+                      className="t2-obsidian-pill px-3 py-1 rounded-full text-[10.5px] font-bold text-sky-200 cursor-pointer"
+                    >
+                      {isConstellationCollapsed ? '👁️ إظهار الخريطة' : '🔽 إخفاء الخريطة'}
+                    </button>
+                  </div>
                 </div>
-                <div className="w-full relative overflow-hidden rounded-3xl h-[230px] sm:h-[290px] shrink-0 t2-obsidian-panel border-sky-400/20">
+                {!isConstellationCollapsed && (
+                <div className="w-full relative overflow-hidden rounded-3xl h-[240px] sm:h-[295px] shrink-0 t2-obsidian-panel border-sky-400/20">
                   <React.Suspense fallback={null}>
                     <ObsidianHolographicConstellation
                       compact={false}
@@ -3620,6 +3690,25 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     />
                   </React.Suspense>
                 </div>
+                )}
+                {isConstellationCollapsed && (
+                  <div className="w-full flex justify-center py-1">
+                    <button
+                      type="button"
+                      onClick={handleToggleListening}
+                      title="اضغط على النواة للتحدث مع جارفس"
+                      className="cursor-pointer rounded-full focus:outline-none hover:scale-105 active:scale-95 transition-transform"
+                    >
+                      <JarvisArcReactorCore
+                        isListening={isListening}
+                        isPlayingVoice={isPlayingVoice}
+                        isThinking={isThinking}
+                        audioLevel={audioLevel}
+                        voicePhase={voicePhase}
+                      />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -3902,9 +3991,9 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                 initialPhone={detectedVisitorBrand.phone || brandingForm.phone || ''}
                 initialHasExistingBusiness={detectedVisitorBrand.hasExistingBusiness}
                 onSwitchToAdmin={isMasterAdmin ? () => { setAdminPreviewVisitor(false); setPersona('tito'); } : undefined}
-                onBrandProvisioned={bindProvisionedBrandState}
+                onBrandProvisioned={(createdBrand?: any) => bindProvisionedBrandState(createdBrand, { deferPersonaSwitch: true })}
                 onComplete={(createdBrand?: any) => {
-                  bindProvisionedBrandState(createdBrand);
+                  bindProvisionedBrandState(createdBrand, { deferPersonaSwitch: false });
                   scrollToWorkspace();
                 }}
               />

@@ -1776,7 +1776,7 @@ test("46) 10/10 Final Polish: Gemini 2.5 strict human TTS streaming (<=320 chars
   const constellSrc = fs.readFileSync(path.join(process.cwd(), "components", "ObsidianHolographicConstellation.tsx"), "utf8");
   assert.ok(
     constellSrc.includes("r: 205") &&
-      constellSrc.includes("isInner ? 310 : 420") &&
+      constellSrc.includes("isInner ? 350 : 460") &&
       constellSrc.includes("roundRect(labelX - titleW / 2"),
     "ObsidianHolographicConstellation must expand radii (205/310/420) and register inner pillar label pills against collision"
   );
@@ -2101,11 +2101,11 @@ test("55) Real Live Under-Core Studio & Agent Integration (Zero Fake Mockups), S
 
   const hubSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
   assert.ok(
-    hubSrc.includes("إدارة المتجر") &&
-      hubSrc.includes("الاستوديو (هذا البراند)") &&
-      hubSrc.includes("الأجنت (هذا البراند)") &&
+    hubSrc.includes("دخول لوحة المتجر مباشرة") &&
+      hubSrc.includes("أدوات متقدمة") &&
+      hubSrc.includes("showMoreActions") &&
       hubSrc.includes("مجدول وتقويم الـ 8 منصات الحقيقي"),
-    "JarvisBrandCommandHub must expose brand-scoped Store Admin, Studio, and Agent buttons alongside فتح التطبيق"
+    "JarvisBrandCommandHub must expose unified brand-scoped Store Admin, more actions drawer, and 8-platform scheduler"
   );
 
   const modalSrc = fs.readFileSync(path.join(process.cwd(), "components", "JarvisBattleStationModal.tsx"), "utf8");
@@ -2140,15 +2140,17 @@ test("56) Guided 3-Pillar Onboarding, Real Developer OAuth (No Mock Meta), Persi
   const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
   assert.ok(
     portalSrc.includes("CLIENT_ACCESS_CONTROL_CARD") &&
-      portalSrc.includes("دخول لوحة المتجر بضغطة واحدة (SSO)"),
-    "ClientPortalView must persistently render the Golden Access Control Card with SSO button and ZERO exposed credentials"
+      portalSrc.includes("دخول لوحة المتجر مباشرة") &&
+      !portalSrc.includes("(SSO)"),
+    "ClientPortalView must render the Golden Access Control Card with plain Arabic SSO button label and ZERO (SSO) jargon"
   );
 
   const hubSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisBrandCommandHub.tsx"), "utf8");
   assert.ok(
-    hubSrc.includes("GOLDEN BRAND ACCESS CARD") &&
-      hubSrc.includes("دخول لوحة المتجر بضغطة واحدة (SSO)"),
-    "JarvisBrandCommandHub must render the Golden Brand Access Card (SSO only, ZERO credentials) and sync strictly with top brandId"
+    hubSrc.includes("ssoStoreAdminUrl") &&
+      hubSrc.includes("دخول لوحة المتجر مباشرة") &&
+      !hubSrc.includes("(SSO)"),
+    "JarvisBrandCommandHub must render unified action strip with plain Arabic SSO button label and ZERO (SSO) jargon"
   );
 
   const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
@@ -2883,6 +2885,57 @@ test("Test 73: Removal of ShadowEyeDock (عين الظل) + Authenticated Gemini
       liveModeSrc.includes("jarvisVoiceSocket.connect(") &&
       liveModeSrc.includes("jarvisVoiceSocket.sendVideoFrame("),
     "LiveAPIMode must connect to Gemini 3.8 Live WebSocket and stream live camera frames"
+  );
+});
+
+test("74) Enterprise Deduplication, Customer Journey Fixes, Clean Store Catalogs & Gemini 3.8 Live Enterprise Voice", () => {
+  const canonSrc = fs.readFileSync(path.join(process.cwd(), "services", "brandCanonicalizer.ts"), "utf8");
+  assert.ok(
+    canonSrc.includes("mergeCanonicalEcosystemBrands") &&
+      canonSrc.includes("isQaOrTestBrand") &&
+      canonSrc.includes("normalizeArabicBrandText"),
+    "brandCanonicalizer.ts must export canonical brand deduplication and QA brand filter"
+  );
+
+  const wizSrc = fs.readFileSync(path.join(process.cwd(), "components", "chat", "VisitorIntelligenceOnboarding.tsx"), "utf8");
+  assert.ok(
+    wizSrc.includes("showEmailAuth") &&
+      wizSrc.includes("registerUser") &&
+      wizSrc.includes("setProvisionError") &&
+      wizSrc.includes("if (step === 3 || generatedBrand) return") &&
+      !wizSrc.includes("(SSO)"),
+    "VisitorIntelligenceOnboarding must support inline Email auth, step-3 lock guard, visible provision errors, and zero (SSO) labels"
+  );
+
+  const hydrSrc = fs.readFileSync(path.join(process.cwd(), "services", "industryHydrationService.ts"), "utf8");
+  assert.ok(
+    hydrSrc.includes("buildCleanProductSvgDataUri") &&
+      !hydrSrc.includes("باقة الاشتراك الشهري للشركات"),
+    "industryHydrationService must generate clean SVG product placeholders and remove leaked T2OS SaaS package names"
+  );
+
+  const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
+  assert.ok(
+    !rendererSrc.includes("الباقات تبدأ من 5,000 ج.م"),
+    "tenantAppRenderer must not leak T2OS SaaS pricing tiers inside customer landing pages"
+  );
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("mergeCanonicalEcosystemBrands") &&
+      serverSrc.includes("contextWindowCompression") &&
+      serverSrc.includes("sessionResumption") &&
+      serverSrc.includes("get_brand_live_stats"),
+    "server.ts must wire canonical brand dedup and Gemini 3.8 Live compression, resumption, and server brand stats tool"
+  );
+
+  const socketSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisVoiceSocketService.ts"), "utf8");
+  assert.ok(
+    socketSrc.includes("jarvis-pcm-playback-processor") &&
+      socketSrc.includes("resumeHandle") &&
+      socketSrc.includes("onIdleTimeout") &&
+      !socketSrc.includes("rms > 0.08"),
+    "jarvisVoiceSocketService must use AudioWorklet ring-buffer playback, session resumption, 22s idle timeout, and server-side VAD"
   );
 });
 

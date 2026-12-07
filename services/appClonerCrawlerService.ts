@@ -172,30 +172,27 @@ function generateSyntheticEgyptianBlueprint(name: string, industry: string, phon
         productsCatalog: [
             {
                 id: 'srv_1',
-                name: `جلسة / خدمة ${name} الأساسية المميزة`,
+                name: `الخدمة الأساسية من ${name}`,
                 price: '650 ج.م',
                 unitPrice: 650,
-                category: 'خدمات أساسية',
-                description: 'كشف وفحص شامل مع تقرير مفصل وخطة عمل دقيقة بأحدث التقنيات.',
-                imageUrl: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&auto=format&fit=crop&q=80'
+                category: industry || 'خدمات أساسية',
+                description: `خدمة احترافية من ${name} بحجز موعد فوري ومتابعة دقيقة.`
             },
             {
                 id: 'srv_2',
-                name: `باقة VIP المتكاملة من ${name}`,
+                name: `الخدمة المتكاملة — ${name}`,
                 price: '1,400 ج.م',
                 unitPrice: 1400,
-                category: 'باقات VIP',
-                description: 'خدمة كاملة وشاملة المتابعة الدورية مجاناً لمدة 3 شهور وضمان معتمد.',
-                imageUrl: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&auto=format&fit=crop&q=80'
+                category: industry || 'الخدمات المميزة',
+                description: 'تنفيذ شامل مع متابعة مستمرة وضمان معتمد على الخدمة.'
             },
             {
                 id: 'srv_3',
-                name: `العرض الأسبوعي الحصري`,
-                price: 'حسب الباقة المختارة',
-                unitPrice: 950,
-                category: 'باقات مختارة',
-                description: 'باقة متكاملة تجمع بين الكفاءة العالية والمتابعة المستمرة ووضوح التكلفة.',
-                imageUrl: 'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?w=600&auto=format&fit=crop&q=80'
+                name: `معاينة وتقييم مخصص`,
+                price: '350 ج.م',
+                unitPrice: 350,
+                category: 'الاستشارات والمعاينة',
+                description: 'تقييم مبدئي واضح ومحدد قبل بدء التنفيذ بدون أي رسوم خفية.'
             }
         ],
         marketAnalysis: {

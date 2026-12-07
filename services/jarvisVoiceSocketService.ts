@@ -21,6 +21,7 @@ export interface JarvisVoiceSocketCallbacks {
     onTurnComplete?: () => void;
     onToolCall?: (toolCall: any) => void;
     onModeInfo?: (mode: 'native-live' | 'smart-stream') => void;
+    onIdleTimeout?: () => void;
 }
 
 export interface JarvisLiveConnectOptions {
@@ -30,6 +31,8 @@ export interface JarvisLiveConnectOptions {
     brandName?: string;
     persona?: string;
     authHeaders?: Record<string, string>;
+    resumeHandle?: string;
+    idleTimeoutMs?: number;
 }
 
 const JARVIS_PCM_WORKLET_CODE = `
@@ -52,6 +55,70 @@ class JarvisPcmCaptureProcessor extends AudioWorkletProcessor {
   }
 }
 registerProcessor('jarvis-pcm-capture-processor', JarvisPcmCaptureProcessor);
+`;
+
+const JARVIS_PCM_PLAYBACK_WORKLET_CODE = `
+class JarvisPcmPlaybackProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ring = new Float32Array(24000 * 30);
+    this.readIdx = 0;
+    this.writeIdx = 0;
+    this.available = 0;
+    this.wasPlaying = false;
+    this.port.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg) return;
+      if (msg.type === 'clear') {
+        this.readIdx = 0;
+        this.writeIdx = 0;
+        this.available = 0;
+        if (this.wasPlaying) {
+          this.wasPlaying = false;
+          this.port.postMessage({ type: 'drained' });
+        }
+        return;
+      }
+      if (msg.type === 'samples' && msg.samples) {
+        const samples = msg.samples;
+        const len = this.ring.length;
+        for (let i = 0; i < samples.length; i++) {
+          this.ring[this.writeIdx] = samples[i];
+          this.writeIdx = (this.writeIdx + 1) % len;
+          if (this.available < len) {
+            this.available++;
+          } else {
+            this.readIdx = (this.readIdx + 1) % len;
+          }
+        }
+        if (!this.wasPlaying && this.available > 0) {
+          this.wasPlaying = true;
+          this.port.postMessage({ type: 'playing' });
+        }
+      }
+    };
+  }
+  process(_inputs, outputs) {
+    const out = outputs[0]?.[0];
+    if (!out) return true;
+    const len = this.ring.length;
+    for (let i = 0; i < out.length; i++) {
+      if (this.available > 0) {
+        out[i] = this.ring[this.readIdx];
+        this.readIdx = (this.readIdx + 1) % len;
+        this.available--;
+      } else {
+        out[i] = 0;
+      }
+    }
+    if (this.wasPlaying && this.available === 0) {
+      this.wasPlaying = false;
+      this.port.postMessage({ type: 'drained' });
+    }
+    return true;
+  }
+}
+registerProcessor('jarvis-pcm-playback-processor', JarvisPcmPlaybackProcessor);
 `;
 
 function downsampleTo16kHz(buffer: Float32Array, inputRate: number): Int16Array {
@@ -102,6 +169,8 @@ class JarvisVoiceSocketService {
     private processorNode: ScriptProcessorNode | null = null;
     private workletNode: AudioWorkletNode | null = null;
     private workletUrl: string | null = null;
+    private playbackWorkletNode: AudioWorkletNode | null = null;
+    private playbackWorkletUrl: string | null = null;
     private analyserNode: AnalyserNode | null = null;
     private playbackNodes: AudioBufferSourceNode[] = [];
     private nextStartTime = 0;
@@ -109,6 +178,12 @@ class JarvisVoiceSocketService {
     private isSpeaking = false;
     private callbacks: JarvisVoiceSocketCallbacks = {};
     private volumeInterval: any = null;
+    private idleCheckInterval: any = null;
+    private lastActivityAt = Date.now();
+    private lastResumeHandle = '';
+    private lastConnectOpts: JarvisLiveConnectOptions | null = null;
+    private userClosed = false;
+    private hasRetriedResume = false;
     private userInterrupted = false;
 
     public setCallbacks(cbs: JarvisVoiceSocketCallbacks) {
@@ -128,8 +203,18 @@ class JarvisVoiceSocketService {
         const brandId = opts.brandId || '';
         const brandName = opts.brandName || '';
         const persona = opts.persona || 'visitor';
+        const resumeHandle = opts.resumeHandle || '';
+        const idleTimeoutMs = opts.idleTimeoutMs ?? 22000;
 
-        this.disconnect();
+        this.lastConnectOpts = opts;
+        if (!resumeHandle) {
+            this.hasRetriedResume = false;
+            this.lastResumeHandle = '';
+        }
+
+        this.disconnect(true);
+        this.userClosed = false;
+        this.lastActivityAt = Date.now();
         this.callbacks.onStateChange?.('connecting');
 
         try {
@@ -172,7 +257,31 @@ class JarvisVoiceSocketService {
             }
             this.nextStartTime = this.playbackContext.currentTime;
 
-            // 3. Setup Mic Analyser for reactive visuals & Barge-in VAD
+            // 2B. Setup smooth AudioWorklet Ring-Buffer Playback (fallback gracefully to AudioBufferSourceNode)
+            if (this.playbackContext.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+                try {
+                    const pBlob = new Blob([JARVIS_PCM_PLAYBACK_WORKLET_CODE], { type: 'application/javascript' });
+                    const pUrl = URL.createObjectURL(pBlob);
+                    this.playbackWorkletUrl = pUrl;
+                    await this.playbackContext.audioWorklet.addModule(pUrl);
+                    const pNode = new AudioWorkletNode(this.playbackContext, 'jarvis-pcm-playback-processor');
+                    pNode.port.onmessage = (ev) => {
+                        if (ev.data?.type === 'drained') {
+                            this.isSpeaking = false;
+                            if (this.isConnected) this.callbacks.onStateChange?.('listening');
+                        } else if (ev.data?.type === 'playing') {
+                            this.isSpeaking = true;
+                            this.callbacks.onStateChange?.('speaking');
+                        }
+                    };
+                    pNode.connect(this.playbackContext.destination);
+                    this.playbackWorkletNode = pNode;
+                } catch (pErr) {
+                    console.warn('[Jarvis Voice] Playback AudioWorklet unavailable, using BufferSource queue:', pErr);
+                }
+            }
+
+            // 3. Setup Mic Analyser for reactive visuals
             const source = this.audioContext.createMediaStreamSource(stream);
             this.analyserNode = this.audioContext.createAnalyser();
             this.analyserNode.fftSize = 256;
@@ -187,8 +296,10 @@ class JarvisVoiceSocketService {
                 ticket: String(tokenData.ticket),
                 voice: voicePreference,
                 user: userName,
+                brandId,
                 brandName,
                 persona,
+                ...(resumeHandle ? { resumeHandle } : {}),
             });
             const wsUrl = `${protocol}//${host}/api/gemini/live?${params.toString()}`;
 
@@ -196,17 +307,9 @@ class JarvisVoiceSocketService {
             const ws = new WebSocket(wsUrl);
             this.ws = ws;
 
+            // Echo-safe PCM chunk forwarding: rely on Server VAD (msg.interrupted) + browser echoCancellation
             const processPcmFloatChunk = (inputChannel: Float32Array, inputRate: number) => {
                 if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-                let sum = 0;
-                for (let i = 0; i < inputChannel.length; i++) {
-                    sum += inputChannel[i] * inputChannel[i];
-                }
-                const rms = Math.sqrt(sum / Math.max(1, inputChannel.length));
-                if (rms > 0.08 && this.isSpeaking) {
-                    this.interruptPlayback();
-                    this.ws.send(JSON.stringify({ interrupted: true }));
-                }
                 const pcm16 = downsampleTo16kHz(inputChannel, inputRate);
                 const base64Audio = arrayBufferToBase64(pcm16.buffer as ArrayBuffer);
                 this.ws.send(JSON.stringify({ audio: base64Audio }));
@@ -250,23 +353,36 @@ class JarvisVoiceSocketService {
             ws.onmessage = (event) => {
                 try {
                     const msg = JSON.parse(event.data);
-                    if (msg.status === 'connected') {
+                    if (msg.sessionResumptionHandle) {
+                        this.lastResumeHandle = String(msg.sessionResumptionHandle);
+                    } else if (msg.goAway) {
+                        console.info('[Jarvis Voice] Server requested graceful resumption (GoAway)');
+                    } else if (msg.status === 'connected') {
+                        this.lastActivityAt = Date.now();
                         this.callbacks.onModeInfo?.(msg.mode === 'smart-stream' ? 'smart-stream' : 'native-live');
                         this.callbacks.onStateChange?.('listening');
                     } else if (msg.interrupted) {
+                        this.lastActivityAt = Date.now();
                         this.interruptPlayback();
                     } else if (msg.audio) {
+                        this.lastActivityAt = Date.now();
                         this.enqueuePcmAudio(msg.audio);
                     } else if (msg.inputTranscript) {
+                        this.lastActivityAt = Date.now();
                         this.callbacks.onInputTranscript?.(msg.inputTranscript, true);
                     } else if (msg.outputTranscript) {
+                        this.lastActivityAt = Date.now();
                         this.callbacks.onOutputTranscript?.(msg.outputTranscript, true);
                     } else if (msg.toolCall) {
+                        this.lastActivityAt = Date.now();
                         this.callbacks.onToolCall?.(msg.toolCall);
                     } else if (msg.turnComplete) {
+                        this.lastActivityAt = Date.now();
                         this.callbacks.onTurnComplete?.();
-                        this.isSpeaking = false;
-                        this.callbacks.onStateChange?.('listening');
+                        if (!this.playbackWorkletNode && this.playbackNodes.length === 0) {
+                            this.isSpeaking = false;
+                            this.callbacks.onStateChange?.('listening');
+                        }
                     } else if (msg.error) {
                         console.warn('[Jarvis Voice Socket Warning]:', msg.error);
                         this.callbacks.onError?.(msg.error);
@@ -276,6 +392,17 @@ class JarvisVoiceSocketService {
                 }
             };
 
+            if (this.idleCheckInterval) clearInterval(this.idleCheckInterval);
+            if (idleTimeoutMs > 0) {
+                this.idleCheckInterval = setInterval(() => {
+                    if (!this.isConnected || this.isSpeaking) return;
+                    if (Date.now() - this.lastActivityAt >= idleTimeoutMs) {
+                        this.callbacks.onIdleTimeout?.();
+                        this.disconnect();
+                    }
+                }, 3000);
+            }
+
             ws.onerror = (e) => {
                 console.error('[Jarvis Voice Socket Error]:', e);
                 this.callbacks.onError?.('تعذر الاتصال بخادم الصوت المباشر');
@@ -284,8 +411,17 @@ class JarvisVoiceSocketService {
 
             ws.onclose = () => {
                 this.isConnected = false;
-                this.callbacks.onStateChange?.('disconnected');
+                const canResume = !this.userClosed && !this.hasRetriedResume && Boolean(this.lastResumeHandle) && Boolean(this.lastConnectOpts);
                 this.cleanup();
+                if (canResume && this.lastConnectOpts) {
+                    this.hasRetriedResume = true;
+                    const resumeOpts = { ...this.lastConnectOpts, resumeHandle: this.lastResumeHandle };
+                    setTimeout(() => {
+                        void this.connect(resumeOpts);
+                    }, 350);
+                } else {
+                    this.callbacks.onStateChange?.('disconnected');
+                }
             };
 
             return true;
@@ -318,6 +454,11 @@ class JarvisVoiceSocketService {
 
     public interruptPlayback(silent: boolean = false) {
         this.userInterrupted = true;
+        if (this.playbackWorkletNode) {
+            try {
+                this.playbackWorkletNode.port.postMessage({ type: 'clear' });
+            } catch {}
+        }
         this.playbackNodes.forEach((node) => {
             try {
                 node.stop();
@@ -347,6 +488,11 @@ class JarvisVoiceSocketService {
             const float32 = new Float32Array(int16.length);
             for (let i = 0; i < int16.length; i++) {
                 float32[i] = int16[i] / 32768.0;
+            }
+
+            if (this.playbackWorkletNode) {
+                this.playbackWorkletNode.port.postMessage({ type: 'samples', samples: float32 }, [float32.buffer]);
+                return;
             }
 
             const audioBuffer = this.playbackContext.createBuffer(1, float32.length, 24000);
@@ -392,7 +538,10 @@ class JarvisVoiceSocketService {
         }, 50);
     }
 
-    public disconnect() {
+    public disconnect(isInternalReconnect: boolean = false) {
+        if (!isInternalReconnect) {
+            this.userClosed = true;
+        }
         if (this.ws) {
             try {
                 this.ws.close();
@@ -406,6 +555,22 @@ class JarvisVoiceSocketService {
         if (this.volumeInterval) {
             clearInterval(this.volumeInterval);
             this.volumeInterval = null;
+        }
+        if (this.idleCheckInterval) {
+            clearInterval(this.idleCheckInterval);
+            this.idleCheckInterval = null;
+        }
+        if (this.playbackWorkletNode) {
+            try {
+                this.playbackWorkletNode.disconnect();
+            } catch {}
+            this.playbackWorkletNode = null;
+        }
+        if (this.playbackWorkletUrl) {
+            try {
+                URL.revokeObjectURL(this.playbackWorkletUrl);
+            } catch {}
+            this.playbackWorkletUrl = null;
         }
         if (this.workletNode) {
             try {

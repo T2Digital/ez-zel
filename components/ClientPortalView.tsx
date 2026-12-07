@@ -405,7 +405,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                   rel="noreferrer"
                   className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-xs font-black flex items-center gap-1.5"
                 >
-                  <span>🔐 دخول لوحة المتجر بضغطة واحدة (SSO)</span>
+                  <span>🔐 دخول لوحة المتجر مباشرة</span>
                 </a>
               )}
               <a
@@ -483,7 +483,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-3xl bg-[#071122]/85 border border-cyan-500/30 p-5 flex flex-col justify-between gap-4">
               <div>
-                <div className="text-[11px] font-bold text-cyan-300">1. المتجر ولوحة الإدارة (SSO)</div>
+                <div className="text-[11px] font-bold text-cyan-300">1. المتجر ولوحة الإدارة المباشرة</div>
                 <h3 className="text-base font-black mt-1">{brand.name}</h3>
                 <p className="text-xs text-slate-400 mt-1">كتالوج المنتجات والطلبات المباشرة والدخول الفوري للإدارة</p>
               </div>
@@ -496,7 +496,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                     className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>دخول موحد مباشر (SSO)</span>
+                    <span>دخول لوحة الإدارة مباشرة</span>
                   </a>
                 )}
                 <a

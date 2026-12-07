@@ -29,6 +29,7 @@ import { synthesizeTrack } from "./services/musicSynthesizer";
 import { synthesizeEdgeSpeech, synthesizeSpeechAudio, pcmToWavBuffer, getGeminiTtsHealthStatus } from "./services/edgeSpeechSynthesizer";
 import { BRAND_VAULT } from "./services/brandVault";
 import { classifyBrandArchetype, getCanonicalAppUrl, buildSpecializedAdminSsoUrl } from "./services/appArchetypeClassifier";
+import { mergeCanonicalEcosystemBrands } from "./services/brandCanonicalizer";
 import { getGeneratedMediaDir } from "./services/mediaStorageService";
 import {
     applyStoredEcosystemConfigOnBoot,
@@ -999,69 +1000,35 @@ async function startServer() {
               return res.json(body);
           }
           const includeAllRemote = req.query.includeAll === "1";
-          const adminCacheKey = `t2os:brands:all:${wantFull ? "full" : "slim"}:${includeAllRemote ? "47" : "local"}`;
+          const includeQa = req.query.includeQa === "1";
+          const adminCacheKey = `t2os:brands:all:${wantFull ? "full" : "slim"}:${includeAllRemote ? "canon" : "local"}:${includeQa ? "qa" : "prod"}`;
           if (!forceRefresh) {
               const cachedAll = await getCachedJson<any>(adminCacheKey);
               if (cachedAll) return res.json(cachedAll);
           }
-          let brands = normalizeSwitcherBrandsList(getUnifiedGrowthBrands());
+          const coreBrands = normalizeSwitcherBrandsList(getUnifiedGrowthBrands());
+          let studioList: any[] = [];
+          let salesList: any[] = [];
           if (includeAllRemote) {
               try {
                   const [tokenAuditRes, agentHealth] = await Promise.all([
                       titoStudioApi.getTokenAudit().catch(() => null),
                       t2AgentApi.getAllBrandsHealth().catch(() => null),
                   ]);
-                  const existingKeys = new Set(
-                      brands.flatMap((b: any) => [
-                          String(b?.id || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ""),
-                          String(b?.slug || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ""),
-                          String(b?.titoStudioClinicId || "").toLowerCase(),
-                          String(b?.name || "").trim().toLowerCase(),
-                      ]).filter(Boolean)
-                  );
-                  const studioList = Array.isArray((tokenAuditRes as any)?.brands) ? (tokenAuditRes as any).brands : [];
-                  for (const sb of studioList) {
-                      const kId = String(sb?.id || "").toLowerCase();
-                      const kNorm = String(sb?.name || sb?.id || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
-                      const kName = String(sb?.name || "").trim().toLowerCase();
-                      if (!existingKeys.has(kId) && !existingKeys.has(kNorm) && !(kName && existingKeys.has(kName))) {
-                          existingKeys.add(kId);
-                          existingKeys.add(kNorm);
-                          if (kName) existingKeys.add(kName);
-                          brands.push({
-                              id: sb.id,
-                              slug: sb.id,
-                              titoStudioClinicId: sb.id,
-                              titoStudioSynced: true,
-                              name: sb.name || sb.id,
-                              businessType: "براند في تيتو ستوديو",
-                              metaConnected: Boolean(sb.hasMetaToken),
-                              youtubeConnected: Boolean(sb.hasYoutubeToken),
-                              tiktokConnected: Boolean(sb.hasTiktokToken),
-                              status: "شغال",
-                          });
-                      }
-                  }
-                  const salesList = Array.isArray((agentHealth as any)?.brands) ? (agentHealth as any).brands : [];
-                  for (const ab of salesList) {
-                      const kId = String(ab?.id || ab?.brandId || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
-                      const kName = String(ab?.name || "").trim().toLowerCase();
-                      if (kId && !existingKeys.has(kId) && !(kName && existingKeys.has(kName))) {
-                          existingKeys.add(kId);
-                          brands.push({
-                              id: ab.id || ab.brandId,
-                              slug: ab.id || ab.brandId,
-                              name: ab.name || ab.id,
-                              businessType: ab.businessType || "براند مبيعات وواتساب",
-                              whatsappConnected: ab.status === "CONNECTED" || ab.whatsappConnected === true,
-                              status: "شغال",
-                          });
-                      }
-                  }
+                  studioList = Array.isArray((tokenAuditRes as any)?.brands) ? (tokenAuditRes as any).brands : [];
+                  salesList = Array.isArray((agentHealth as any)?.brands) ? (agentHealth as any).brands : [];
               } catch {}
           }
+          const canonicalRes = mergeCanonicalEcosystemBrands(coreBrands, studioList, salesList, { includeQa });
+          const brands = canonicalRes.brands;
           const payload = wantFull ? brands : stripLargeInlineStrings(brands);
-          const body = { success: true, count: brands.length, brands: payload };
+          const body = {
+              success: true,
+              count: brands.length,
+              qaHiddenCount: canonicalRes.qaHiddenCount,
+              rawMergedCount: canonicalRes.rawMergedCount,
+              brands: payload,
+          };
           await setCachedJson(adminCacheKey, body, 15);
           res.json(body);
       } catch (err: any) {
@@ -5631,13 +5598,51 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
       const voiceParam = reqUrl.searchParams.get("voice") || "male";
       const userName = reqUrl.searchParams.get("user") || liveTicket?.email?.split("@")[0] || "";
+      const brandIdParam = reqUrl.searchParams.get("brandId") || liveTicket?.brandId || "";
       const brandName = reqUrl.searchParams.get("brandName") || liveTicket?.brandName || "";
       const persona = reqUrl.searchParams.get("persona") || liveTicket?.persona || "visitor";
+      const resumeHandle = reqUrl.searchParams.get("resumeHandle") || "";
       const voiceName = voiceParam === "female" ? "Kore" : "Puck";
+
+      const resolveLiveBrandSnapshot = () => {
+          try {
+              const all = getUnifiedGrowthBrands();
+              const needleId = String(brandIdParam || "").trim().toLowerCase();
+              const needleName = String(brandName || "").trim().toLowerCase();
+              const found = all.find((b: any) =>
+                  (needleId && (String(b?.id || "").toLowerCase() === needleId || String(b?.slug || "").toLowerCase() === needleId)) ||
+                  (needleName && String(b?.name || "").trim().toLowerCase() === needleName)
+              );
+              if (!found) return null;
+              const catalog = Array.isArray(found.productsCatalog) ? found.productsCatalog : [];
+              const topItems = catalog.slice(0, 4).map((p: any) => `${p?.name || "منتج"} (${p?.price || p?.numericPrice || "متاح"})`).join("، ");
+              return {
+                  id: found.id,
+                  slug: found.slug,
+                  name: found.name,
+                  businessType: found.businessType || "نشاط تجاري",
+                  catalogCount: catalog.length,
+                  topItems,
+                  whatsappConnected: Boolean((found as any).whatsappConnected),
+                  metaConnected: Boolean((found as any).metaConnected),
+                  youtubeConnected: Boolean((found as any).youtubeConnected),
+                  studioPostsCount: Array.isArray(found.weekContentPlan) ? found.weekContentPlan.length : 0,
+                  liveUrl: (found as any).appUrl || (found as any).liveUrl || "",
+              };
+          } catch {
+              return null;
+          }
+      };
+
+      const activeBrandSnap = resolveLiveBrandSnapshot();
 
       try {
           const ai = getServerAI();
-          const brandLine = brandName ? `البراند النشط حالياً هو "${brandName}". ` : "";
+          const brandLine = activeBrandSnap
+              ? `البراند النشط حالياً هو "${activeBrandSnap.name}" (${activeBrandSnap.businessType}) — الكتالوج: ${activeBrandSnap.catalogCount} عناصر${activeBrandSnap.topItems ? ` (أبرزها: ${activeBrandSnap.topItems})` : ""}، منشورات الاستوديو: ${activeBrandSnap.studioPostsCount}، واتساب: ${activeBrandSnap.whatsappConnected ? "متصل" : "غير مربوط بعد"}، ميتا: ${activeBrandSnap.metaConnected ? "متصل" : "غير مربوط بعد"}. `
+              : brandName
+              ? `البراند النشط حالياً هو "${brandName}". `
+              : "";
           const personaLine =
               persona === "tito"
                   ? "أنت تخاطب القائد المؤسس (ماستر تيتو) مباشرة."
@@ -5648,6 +5653,20 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const liveTools = [
               {
                   functionDeclarations: [
+                      {
+                          name: "get_brand_live_stats",
+                          description: "Returns live real-time metrics for the user's active brand (catalog items count, connected channels, studio posts count, and WhatsApp/Meta status).",
+                          behavior: "NON_BLOCKING",
+                          parameters: {
+                              type: "OBJECT",
+                              properties: {
+                                  scope: {
+                                      type: "STRING",
+                                      description: "Optional scope: summary, catalog, or channels",
+                                  },
+                              },
+                          },
+                      },
                       {
                           name: "open_t2os_workspace",
                           description: "Opens one of the T2OS Jarvis workspace panels (brand_hub, catalog, studio, sales, meta_ads, or pricing) immediately on the user's screen.",
@@ -5691,11 +5710,16 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               },
               inputAudioTranscription: {},
               outputAudioTranscription: {},
+              contextWindowCompression: { slidingWindow: {} },
+              sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
+              realtimeInputConfig: {
+                  automaticActivityDetection: { disabled: false },
+              },
               tools: liveTools,
               systemInstruction: {
                   parts: [
                       {
-                          text: `أنت "جارفس" (العقل التنفيذي لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والطبيعية بإيجاز ووضوح (جملة أو جملتان سريعتان). إذا طلب المستخدم فتح قسم (مثل الاستوديو أو الكتالوج أو وكيل المبيعات أو الإعلانات أو الباقات) استخدم open_t2os_workspace فوراً، وإذا طلب تنفيذ مهمة على البراند استخدم execute_jarvis_action.`,
+                          text: `أنت "جارفس" (العقل التنفيذي لمنظومة T2OS من تيتو ديجيتال)، مساعد ذكي مصري سريع البديهة وعملي${userName ? ` يتحدث مع ${userName}` : ""}. ${brandLine}${personaLine} تحدث باللهجة المصرية الودودة والطبيعية بإيجاز ووضوح (جملة أو جملتان سريعتان). إذا سُئلت عن إحصائيات أو أرقام البراند استخدم get_brand_live_stats، وإذا طُلب فتح قسم (مثل الاستوديو أو الكتالوج أو وكيل المبيعات أو الإعلانات أو الباقات) استخدم open_t2os_workspace فوراً، وإذا طُلب تنفيذ مهمة استخدم execute_jarvis_action.`,
                       },
                   ],
               },
@@ -5709,6 +5733,13 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
               },
               onmessage: (message: any) => {
                   if (ws.readyState !== WebSocket.OPEN) return;
+
+                  if (message.sessionResumptionUpdate?.newHandle) {
+                      ws.send(JSON.stringify({ sessionResumptionHandle: message.sessionResumptionUpdate.newHandle }));
+                  }
+                  if (message.goAway) {
+                      ws.send(JSON.stringify({ goAway: true }));
+                  }
 
                   if (message.serverContent?.interrupted) {
                       ws.send(JSON.stringify({ interrupted: true }));
@@ -5728,7 +5759,33 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
                       ws.send(JSON.stringify({ outputTranscript: message.serverContent.outputTranscription.text }));
                   }
                   if (message.toolCall) {
-                      ws.send(JSON.stringify({ toolCall: message.toolCall }));
+                      const incomingCalls = Array.isArray(message.toolCall?.functionCalls) ? message.toolCall.functionCalls : [];
+                      const serverResponses: any[] = [];
+                      const browserCalls: any[] = [];
+                      for (const call of incomingCalls) {
+                          if (call?.name === "get_brand_live_stats") {
+                              const latestSnap = resolveLiveBrandSnapshot();
+                              serverResponses.push({
+                                  id: call.id,
+                                  name: call.name,
+                                  response: latestSnap || {
+                                      found: false,
+                                      message: "لا يوجد براند محدد حالياً",
+                                      totalVaultBrands: getUnifiedGrowthBrands().length,
+                                  },
+                              });
+                          } else {
+                              browserCalls.push(call);
+                          }
+                      }
+                      if (serverResponses.length > 0 && liveSession) {
+                          try {
+                              liveSession.sendToolResponse({ functionResponses: serverResponses });
+                          } catch {}
+                      }
+                      if (browserCalls.length > 0) {
+                          ws.send(JSON.stringify({ toolCall: { ...message.toolCall, functionCalls: browserCalls } }));
+                      }
                   }
                   if (message.serverContent?.turnComplete) {
                       ws.send(JSON.stringify({ turnComplete: true }));

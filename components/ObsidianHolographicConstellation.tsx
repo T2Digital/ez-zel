@@ -174,9 +174,9 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
       const phi = Math.acos(1 - 2 * (idx + 0.5) / Math.max(total, 1));
       const theta = Math.PI * (1 + Math.sqrt(5)) * idx;
 
-      // Wide separation outside inner pillars (r = 205): brand shells at 310 and 420
+      // Wide separation outside inner pillars (r = 205) so center core stays clear
       const isInner = idx % 2 === 0;
-      const radius = isInner ? 310 : 420;
+      const radius = isInner ? 350 : 460;
 
       const x = radius * Math.sin(phi) * Math.cos(theta);
       const y = (radius * 0.78) * Math.cos(phi);
@@ -668,15 +668,25 @@ export const ObsidianHolographicConstellation: React.FC<ObsidianHolographicConst
         ctx.restore();
       });
 
-      // 2. Project Nodes and Sort by Z-depth
+      // 2. Project Nodes, keep clear 115px radius around central orb, and Sort by Z-depth
       const projectedNodes = node3DPositions.map((item, idx) => {
         const p = project3D(item.x, item.y, item.z);
+        const dxCenter = p.px - cx;
+        const dyCenter = p.py - cy;
+        const distCenter = Math.hypot(dxCenter, dyCenter);
+        let px = p.px;
+        let py = p.py;
+        if (distCenter < 115) {
+          const angle = Math.atan2(dyCenter, dxCenter || 0.001);
+          px = cx + Math.cos(angle) * 115;
+          py = cy + Math.sin(angle) * 115;
+        }
         const isSelected = item.brand.id === selectedBrandId || item.brand.slug === selectedBrandId;
         return {
           ...item,
           idx,
-          px: p.px,
-          py: p.py,
+          px,
+          py,
           scale: p.scale,
           z: p.z,
           isSelected
