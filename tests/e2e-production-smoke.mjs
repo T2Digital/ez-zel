@@ -401,7 +401,7 @@ async function runLayerCAuthAndActivationGates() {
   const adminProbes = [
     { name: "GET /api/payments/paymob/subscriptions", url: `${BASE_URL}/api/payments/paymob/subscriptions`, method: "GET" },
     { name: "POST /api/payments/manual-receipt/FAKE_ORDER/decision", url: `${BASE_URL}/api/payments/manual-receipt/FAKE_ORDER/decision`, method: "POST", body: JSON.stringify({ decision: "approve" }) },
-    { name: "POST /api/trading/analyze", url: `${BASE_URL}/api/trading/analyze`, method: "POST", body: JSON.stringify({ symbol: "BTCUSDT", interval: "1h" }) },
+    { name: "GET /api/trading/analyze", url: `${BASE_URL}/api/trading/analyze?symbol=BTCUSDT&interval=1h`, method: "GET" },
   ];
   for (const probe of adminProbes) {
     const pr = await fetch(probe.url, {
