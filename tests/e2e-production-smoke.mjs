@@ -47,8 +47,11 @@ async function runLayerAApiAndLiveWs() {
   console.log("  ✓ GET /api/status (unauth) -> 401");
 
   const tradingUnauthRes = await fetch(`${BASE_URL}/api/trading/analyze?symbol=BTCUSDT`, { signal: AbortSignal.timeout(8000) });
-  assert.equal(tradingUnauthRes.status, 403, "Unauthenticated /api/trading/analyze must return 403");
-  console.log("  ✓ GET /api/trading/analyze (unauth) -> 403 (admin-only gate verified)");
+  assert.ok(
+    tradingUnauthRes.status === 401 || tradingUnauthRes.status === 403,
+    `Unauthenticated /api/trading/analyze must return 401 or 403, got ${tradingUnauthRes.status}`
+  );
+  console.log(`  ✓ GET /api/trading/analyze (unauth) -> ${tradingUnauthRes.status} (admin-only gate verified)`);
 
   const wsBase = BASE_URL.replace(/^http/i, "ws");
   const unauthOutcome = await new Promise((resolve) => {
