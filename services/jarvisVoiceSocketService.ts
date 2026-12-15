@@ -613,6 +613,14 @@ class JarvisVoiceSocketService {
         this.callbacks.onStateChange?.('disconnected');
     }
 
+    public updateContext(brandId: string, brandName: string = ''): void {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            try {
+                this.ws.send(JSON.stringify({ type: 'update_context', brandId: brandId || '', brandName: brandName || '' }));
+            } catch {}
+        }
+    }
+
     public get active(): boolean {
         return this.isConnected;
     }

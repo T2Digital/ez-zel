@@ -3,14 +3,11 @@ import {
   Sparkles, ArrowRight, ExternalLink, Layers,
 } from 'lucide-react';
 import { playShadowVoice, stopVoice } from '../services/speechService';
-const JarvisAutonomousAgencyDeck = React.lazy(() => import('./jarvis/JarvisAutonomousAgencyDeck').then(m => ({ default: m.JarvisAutonomousAgencyDeck })));
 const ClientOnboardingModal = React.lazy(() => import('./chat/ClientOnboardingModal').then(m => ({ default: m.ClientOnboardingModal })));
 const VisitorIntelligenceOnboarding = React.lazy(() => import('./chat/VisitorIntelligenceOnboarding').then(m => ({ default: m.VisitorIntelligenceOnboarding })));
 const SpaceCanvas = React.lazy(() => import('./SpaceCanvas'));
 const JarvisUnifiedCatalogModal = React.lazy(() => import('./jarvis/JarvisUnifiedCatalogModal').then(m => ({ default: m.JarvisUnifiedCatalogModal })));
-import { JarvisContentPostCard } from './jarvis/JarvisContentPostCard';
-const JarvisStudioCalendarDeck = React.lazy(() => import('./jarvis/JarvisStudioCalendarDeck').then(m => ({ default: m.JarvisStudioCalendarDeck })));
-const JarvisAgentFleetDeck = React.lazy(() => import('./jarvis/JarvisAgentFleetDeck').then(m => ({ default: m.JarvisAgentFleetDeck })));
+const JarvisContentPostCard_unused = null;
 import { resolveBrandWebUrl } from '../services/brandUrlResolver';
 const JarvisBrandCommandHub = React.lazy(() => import('./jarvis/JarvisBrandCommandHub').then(m => ({ default: m.JarvisBrandCommandHub })));
 const JarvisOperationsDecks = React.lazy(() => import('./jarvis/JarvisOperationsDecks').then(m => ({ default: m.JarvisOperationsDecks })));
@@ -143,6 +140,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
   const [graphZoom, setGraphZoom] = useState<number>(1);
   
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
+  const [allowedStudioViews, setAllowedStudioViews] = useState<string[] | null>(null);
+  const [allowedAgentWindows, setAllowedAgentWindows] = useState<string[] | null>(null);
   const [mobileActiveView, setMobileActiveView] = useState<'stage' | 'brands' | 'radar'>('stage');
   const [telemetryMode, setTelemetryMode] = useState<'human' | 'system'>('human');
   
@@ -1089,6 +1088,20 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     }
   }, [adminPreviewVisitor]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    if (
+      activeDeckTab === 'studio_calendar' ||
+      activeDeckTab === 'autonomous_agency' ||
+      activeDeckTab === 'content_qa_monitor' ||
+      activeDeckTab === 'content_post_card'
+    ) {
+      const targetView = activeDeckTab === 'content_qa_monitor' || activeDeckTab === 'content_post_card' ? 'showroom' : 'calendar';
+      setActiveDeckTab('brand_hub');
+      openRealStudioRef.current(targetView);
+    }
+  }, [isOpen, activeDeckTab]);
+
   // Fetch real database telemetry on open
   useEffect(() => {
     if (!isOpen) {
@@ -1323,8 +1336,18 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const instantEmbedUrl = `https://studio.t2os.app/?embed=1&view=${encodeURIComponent(view)}&hideSidebar=1&hideHeader=1&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
     const instantFullUrl = `https://studio.t2os.app/?view=${encodeURIComponent(view)}&clinicId=${encodeURIComponent(cId)}&brandId=${encodeURIComponent(cId)}&theme=dark`;
     setAgentEmbed((prev) => (prev ? { ...prev, open: false } : null));
-    setStudioEmbed({ open: true, view, clinicId: cId, embedUrl: instantEmbedUrl, fullUrl: instantFullUrl });
+    // Single-shot load: hold iframe src empty briefly while signing URL (avoids double reload!), fallback to instantEmbedUrl after 3.5s
+    setStudioEmbed({ open: true, view, clinicId: cId, embedUrl: '', fullUrl: instantFullUrl });
     scrollToWorkspace();
+    let settled = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setStudioEmbed((prev) =>
+          prev && prev.clinicId === cId && !prev.embedUrl ? { ...prev, embedUrl: instantEmbedUrl } : prev
+        );
+      }
+    }, 3500);
     try {
       const headers = await getAdminAuthHeaders();
       const res = await fetch(
@@ -1332,7 +1355,15 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         { credentials: 'include', headers }
       );
       const d = await res.json().catch(() => null);
+      if (d?.ok && Array.isArray(d?.allowedStudioViews)) {
+        setAllowedStudioViews(d.allowedStudioViews);
+      }
+      if (d?.ok && Array.isArray(d?.allowedAgentWindows)) {
+        setAllowedAgentWindows(d.allowedAgentWindows);
+      }
       if (res.ok && d?.ok && d?.studioEmbedUrl) {
+        settled = true;
+        clearTimeout(fallbackTimer);
         setStudioEmbed({
           open: true,
           view,
@@ -1340,8 +1371,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
           embedUrl: d.studioEmbedUrl,
           fullUrl: d.studioFullUrl || instantFullUrl,
         });
+        return;
       }
     } catch {}
+    settled = true;
+    clearTimeout(fallbackTimer);
+    setStudioEmbed({ open: true, view, clinicId: cId, embedUrl: instantEmbedUrl, fullUrl: instantFullUrl });
   };
 
   const openRealAgentUnderCore = async (windowName: string = 'crm', explicitBrandId?: string) => {
@@ -1369,6 +1404,12 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         { credentials: 'include', headers }
       );
       const d = await res.json().catch(() => null);
+      if (d?.ok && Array.isArray(d?.allowedStudioViews)) {
+        setAllowedStudioViews(d.allowedStudioViews);
+      }
+      if (d?.ok && Array.isArray(d?.allowedAgentWindows)) {
+        setAllowedAgentWindows(d.allowedAgentWindows);
+      }
       if (res.ok && d?.ok && d?.agentEmbedUrl) {
         setAgentEmbed({
           open: true,
@@ -2483,6 +2524,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
                     handleSendLiveCommand={handleSendLiveCommand}
                     handleStartTrialClick={handleStartTrialClick}
                     tradingDeskState={tradingDeskState}
+                    allowedStudioViews={allowedStudioViews}
+                    allowedAgentWindows={allowedAgentWindows}
                   />
                 </div>
 
@@ -2610,124 +2653,41 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
               </div>
             )}
 
-            {/* TAB 0C: AUTONOMOUS AGENCY DECK (1-MONTH CONTENT + UNIFIED CATALOG) */}
-            {activeDeckTab === 'autonomous_agency' && (
-              <JarvisAutonomousAgencyDeck
-                currentSelectedBrand={currentSelectedBrand}
-                autonomousAgencyData={autonomousAgencyData}
-                isExecutingAutonomousAgency={isExecutingAutonomousAgency}
-                isPublishingPost={isPublishingPost}
-                onExecuteCycle={(bId) => handleExecuteAutonomousAgency(bId, false)}
-                onPublishPost={handlePublishPost}
-                onOpenCalendar={() => setActiveDeckTab('studio_calendar')}
-                onOpenGraph={() => setActiveDeckTab('brand_hub')}
-                onOpenCatalog={() => setIsCatalogModalOpen(true)}
-              />
-            )}
-
-            {/* TAB 0D: CONTENT QA & VISION MONITOR (Lazy Modular Deck) */}
-            {activeDeckTab === 'content_qa_monitor' && (
-              <JarvisOperationsDecks
-                activeDeckTab={activeDeckTab}
-                currentSelectedBrand={currentSelectedBrand}
-                allBrandsList={allBrandsList}
-                realStats={realStats}
-                qaMonitorData={qaMonitorData}
-                loadQaMonitor={loadQaMonitor}
-                handleRunVisionQaCycle={handleRunVisionQaCycle}
-                isRunningQaCycle={isRunningQaCycle}
-                setActiveDeckTab={setActiveDeckTab}
-                handleApproveSchedule={handleApproveSchedule}
-                isApprovingSchedule={isApprovingSchedule}
-                setStudioEmbed={setStudioEmbed}
-                openRealStudioUnderCore={openRealStudioUnderCore}
-                selectedPost={selectedPost}
-                handleOptimizeAdsLoop={handleOptimizeAdsLoop}
-                isOptimizingAds={isOptimizingAds}
-                adPerfData={adPerfData}
-                adOptimizeResult={adOptimizeResult}
-                setIsCrmModalOpen={setIsCrmModalOpen}
-                setIsMetaReadinessOpen={setIsMetaReadinessOpen}
-                handleSelectBrand={handleSelectBrand}
-                playShadowVoice={playShadowVoice}
-              />
-            )}
-
-            {/* TAB 1: TITO STUDIO 7-DAY CONTENT CALENDAR (Modular Component) */}
-            {activeDeckTab === 'studio_calendar' && (
-              <JarvisStudioCalendarDeck
-                currentSelectedBrand={currentSelectedBrand}
-                activeBrandStrategy={activeBrandStrategy}
-                isBuildingStrategy={isBuildingStrategy}
-                isGeneratingWeekPlan={isGeneratingWeekPlan}
-                isApprovingSchedule={isApprovingSchedule}
-                isPublishingPost={isPublishingPost}
-                isGeneratingBriefing={isGeneratingBriefing}
-                briefingPreview={briefingPreview}
-                onDismissBriefingPreview={() => setBriefingPreview(null)}
-                handleBuildStudioStrategy={handleBuildStudioStrategy}
-                handleGenerateWeekPlan={handleGenerateWeekPlan}
-                handleApproveSchedule={handleApproveSchedule}
-                handlePublishPost={handlePublishPost}
-                handleCreatePaymobCheckout={handleCreatePaymobCheckout}
-                handleSendDailyBriefingNow={handleSendDailyBriefingNow}
-                onOpenPostCard={(postItem) => {
-                  setSelectedPost(postItem);
-                  setActiveDeckTab('content_post_card');
-                }}
-              />
-            )}
-
-            {/* TAB 2: PUBLISHED CONTENT SHOWCASE CARD (Modular Component) */}
-            {activeDeckTab === 'content_post_card' && (
-              <div className="relative z-20 w-full flex justify-center mt-2">
-                <JarvisContentPostCard
-                  selectedPost={selectedPost}
-                  currentSelectedBrand={currentSelectedBrand}
-                  setSelectedPost={setSelectedPost}
-                  handlePublishPost={handlePublishPost}
-                  isPublishingPost={isPublishingPost}
-                  handleApproveSchedule={handleApproveSchedule}
-                  isApprovingSchedule={isApprovingSchedule}
-                  handleLaunchAdForPost={handleLaunchAdForPost}
-                  isLaunchingCampaign={isLaunchingCampaign}
-                  onBackToCalendar={() => setActiveDeckTab('studio_calendar')}
-                  onClose={() => setActiveDeckTab('brand_hub')}
-                  onTransformResult={(widgetType, data) => setActiveDynamicWidget({ widgetType, data })}
-                />
+            {/* Thin Sovereign Shell: open Real Studio / Real Agent directly instead of rendering local clones */}
+            {activeDeckTab === 'agent_fleet' && (
+              <div className="p-6 rounded-3xl bg-[#04091a]/90 border border-emerald-500/35 text-center space-y-3">
+                <div className="text-sm font-black text-emerald-200">🤖 تيتو أجنت الحقيقي هو المرجع الوحيد لإدارة المبيعات والواتساب</div>
+                <button
+                  type="button"
+                  onClick={() => openRealAgentUnderCore('crm')}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  فتح تيتو أجنت الحقيقي الآن ↗
+                </button>
               </div>
             )}
 
-            {/* TAB 3: T2 AI AGENT REAL BRIDGE (Modular Component) */}
-            {activeDeckTab === 'agent_fleet' && (
-              <JarvisAgentFleetDeck
-                activeBrand={currentSelectedBrand}
-                isWhatsAppConnected={Boolean(activeBrandChannelsStatus?.whatsapp ?? (currentSelectedBrand as any)?.whatsappConnected)}
-                onOpenRealAgent={(win) => openRealAgentUnderCore(win)}
-                onOpenFullAgent={async () => {
-                  const bKey = String(currentSelectedBrand?.slug || currentSelectedBrand?.id || '');
-                  if (!bKey) return;
-                  try {
-                    const headers = await getAdminAuthHeaders();
-                    const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(bKey)}&window=crm`, { credentials: 'include', headers });
-                    const d = await res.json().catch(() => null);
-                    if (d?.ok && d?.agentFullUrl) {
-                      window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
-                      return;
-                    }
-                  } catch {}
-                  window.open(`https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`, '_blank', 'noopener,noreferrer');
-                }}
-                botStates={botStates}
-                setBotStates={setBotStates}
-                realStats={realStats}
-                setIsOnboardingOpen={setIsOnboardingOpen}
-                setIsCrmModalOpen={setIsCrmModalOpen}
-                setIsMetaReadinessOpen={setIsMetaReadinessOpen}
-                handleSendLiveCommand={async (cmd: string) => {
-                  await handleSendLiveCommand(cmd);
-                }}
-              />
+            {activeDeckTab === 'catalog' && (
+              <div className="p-6 rounded-3xl bg-[#04091a]/90 border border-sky-500/35 text-center space-y-3 font-['Cairo']">
+                <div className="text-sm font-black text-sky-200">📦 الكتالوج والأسعار الموحّد — {currentSelectedBrand?.name || 'اختر البراند'}</div>
+                <p className="text-xs text-slate-400">عرض وتعديل المنتجات والخدمات والأسعار الرسمية ومزامنتها مع المتجر والأيجنت</p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsCatalogModalOpen(true)}
+                    className="px-5 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-black cursor-pointer"
+                  >
+                    📦 فتح وإدارة الكتالوج الموحّد
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openRealAgentUnderCore('catalog')}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-black cursor-pointer"
+                  >
+                    🤖 كتالوج تيتو أجنت الحقيقي
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* TABS 4 & 5: ADS LAUNCHER, VAULT CRM & MICROSERVICES GATEWAY (Lazy Modular Deck) */}

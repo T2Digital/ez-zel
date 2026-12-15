@@ -446,7 +446,7 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
   {
     name: "t2_agent_enterprise_control",
     description:
-      "التحكم الكامل في منصة T2 AI Agent Enterprise (واتساب Baileys، الحجوزات، الحملات الجماعية، استعادة المبيعات المفقودة Re-engagement، روابط الدفع الفوري، والـ CRM الموحد).",
+      "التحكم الكامل في منصة T2 AI Agent Enterprise (واتساب Baileys، الحجوزات، الحملات الجماعية، استعادة المبيعات المفقودة Re-engagement، روابط الدفع الفوري، والـ CRM الموحد). عند action='pair_whatsapp' لبراند في الاستوديو بدون ملف في الأيجنت، يقوم تلقائياً بإنشاء ملفه من هوية الاستوديو والتحقق من رقم البراند المسجل قبل طلب الكود وإرساله لصفحة العميل.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -465,6 +465,10 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
         },
         brandNameOrId: { type: Type.STRING },
         phone: { type: Type.STRING },
+        confirmed: {
+          type: Type.BOOLEAN,
+          description: "true بعد تأكيد المستخدم لاستخدام رقم الاستوديو المسجل لطلب كود ربط واتساب",
+        },
         message: { type: Type.STRING },
         customerName: { type: Type.STRING },
         serviceName: { type: Type.STRING },

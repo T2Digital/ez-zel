@@ -35,6 +35,8 @@ export interface JarvisEmbeddedLiveDocksProps {
   handleSendLiveCommand: (cmd: string, opts?: any) => Promise<any>;
   handleStartTrialClick: () => void;
   tradingDeskState: { symbol: string; interval: string; analysis?: any };
+  allowedStudioViews?: string[] | null;
+  allowedAgentWindows?: string[] | null;
 }
 
 export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = ({
@@ -61,7 +63,33 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
   handleSendLiveCommand,
   handleStartTrialClick,
   tradingDeskState,
+  allowedStudioViews,
+  allowedAgentWindows,
 }) => {
+  const studioTabs = [
+    { id: 'calendar', label: 'التقويم والجدولة' },
+    { id: 'showroom', label: 'صالة الاعتماد' },
+    { id: 'ideas', label: 'بنك الأفكار' },
+    { id: 'generator', label: 'صانع المحتوى' },
+    { id: 'videoHub', label: 'مركز الفيديو' },
+    { id: 'dramaFilm', label: 'الفيلم الدرامي' },
+    { id: 'workflowStudio', label: 'الأوتوبايلوت' },
+    { id: 'marketResearch', label: 'أبحاث السوق' },
+    { id: 'metaAds', label: 'إعلانات ميتا' },
+    { id: 'settings', label: 'قنوات النشر' },
+    { id: 'analytics', label: 'التحليلات' },
+  ].filter((t) => !allowedStudioViews || (isMasterAdmin && !adminPreviewVisitor) || allowedStudioViews.includes(t.id));
+
+  const agentTabs = [
+    { id: 'crm', label: 'المحادثات CRM' },
+    { id: 'qr', label: 'واتساب QR' },
+    { id: 'calendar', label: 'الحجوزات' },
+    { id: 'catalog', label: 'الكتالوج والأسعار' },
+    { id: 'broadcast-whatsapp', label: 'حملات واتساب' },
+    { id: 'omnichannel', label: 'المنصات' },
+    { id: 'playground', label: 'تدريب البوت' },
+    ...(isMasterAdmin && !adminPreviewVisitor ? [{ id: 'brands', label: 'البراندات' }] : []),
+  ].filter((w) => !allowedAgentWindows || (isMasterAdmin && !adminPreviewVisitor) || allowedAgentWindows.includes(w.id));
   return (
     <>
       {/* IN-FLOW EMBEDDED TITO STUDIO LIVE DOCK (UNDER CORE) */}
@@ -73,30 +101,22 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
           <div className="px-3 py-2 bg-purple-950/50 border-b border-purple-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى ({currentSelectedBrand?.name}):</span>
-              {[
-                { id: 'calendar', label: 'التقويم والجدولة' },
-                { id: 'showroom', label: 'صالة الاعتماد' },
-                { id: 'ideas', label: 'بنك الأفكار' },
-                { id: 'generator', label: 'صانع المحتوى' },
-                { id: 'videoHub', label: 'مركز الفيديو' },
-                { id: 'dramaFilm', label: 'الفيلم الدرامي' },
-                { id: 'workflowStudio', label: 'الأوتوبايلوت' },
-                { id: 'marketResearch', label: 'أبحاث السوق' },
-                { id: 'metaAds', label: 'إعلانات ميتا' },
-                { id: 'settings', label: 'قنوات النشر' },
-                { id: 'analytics', label: 'التحليلات' },
-              ].map((v) => (
+              {studioTabs.map((v) => (
                 <button
                   key={v.id}
                   type="button"
                   onClick={() => {
-                    openRealStudioUnderCore(v.id);
-                    try {
-                      studioIframeRef.current?.contentWindow?.postMessage(
-                        { type: 'T2_REMOTE_COMMAND', command: 'SET_VIEW', view: v.id, clinicId: studioEmbed.clinicId },
-                        '*'
-                      );
-                    } catch {}
+                    if (studioEmbed.embedUrl) {
+                      setStudioEmbed((prev: any) => (prev ? { ...prev, view: v.id } : null));
+                      try {
+                        studioIframeRef.current?.contentWindow?.postMessage(
+                          { type: 'T2_REMOTE_COMMAND', command: 'SET_VIEW', view: v.id, clinicId: studioEmbed.clinicId },
+                          '*'
+                        );
+                      } catch {}
+                    } else {
+                      openRealStudioUnderCore(v.id);
+                    }
                   }}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                     studioEmbed.view === v.id
@@ -128,13 +148,20 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
               </button>
             </div>
           </div>
-          <iframe
-            ref={studioIframeRef}
-            src={studioEmbed.embedUrl}
-            title="T2OS Studio Embed"
-            className="w-full flex-1 border-0 bg-[#020617]"
-            allow="clipboard-write; microphone; camera"
-          />
+          {studioEmbed.embedUrl ? (
+            <iframe
+              ref={studioIframeRef}
+              src={studioEmbed.embedUrl}
+              title="T2OS Studio Embed"
+              className="w-full flex-1 border-0 bg-[#020617]"
+              allow="clipboard-write; microphone; camera"
+            />
+          ) : (
+            <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 bg-[#020617] text-purple-200/80 text-xs font-bold">
+              <div className="w-8 h-8 rounded-full border-2 border-purple-400 border-t-transparent animate-spin" />
+              <span>جاري فتح استوديو المحتوى مباشرة على براند {currentSelectedBrand?.name}...</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -147,27 +174,22 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
           <div className="px-3 py-2 bg-emerald-950/50 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-black text-emerald-200">🤖 تيتو أجنت ({currentSelectedBrand?.name}):</span>
-              {[
-                { id: 'crm', label: 'المحادثات CRM' },
-                { id: 'qr', label: 'واتساب QR' },
-                { id: 'calendar', label: 'الحجوزات' },
-                { id: 'catalog', label: 'الكتالوج والأسعار' },
-                { id: 'broadcast-whatsapp', label: 'حملات واتساب' },
-                { id: 'omnichannel', label: 'المنصات' },
-                { id: 'playground', label: 'تدريب البوت' },
-                ...(isMasterAdmin ? [{ id: 'brands', label: 'البراندات' }] : []),
-              ].map((w) => (
+              {agentTabs.map((w) => (
                 <button
                   key={w.id}
                   type="button"
                   onClick={() => {
-                    openRealAgentUnderCore(w.id);
-                    try {
-                      agentIframeRef.current?.contentWindow?.postMessage(
-                        { type: 'T2_NAVIGATE', payload: { window: w.id, brandId: agentEmbed.brandId } },
-                        '*'
-                      );
-                    } catch {}
+                    if (agentEmbed.embedUrl) {
+                      setAgentEmbed((prev: any) => (prev ? { ...prev, windowName: w.id } : null));
+                      try {
+                        agentIframeRef.current?.contentWindow?.postMessage(
+                          { type: 'T2_NAVIGATE', payload: { window: w.id, brandId: agentEmbed.brandId } },
+                          '*'
+                        );
+                      } catch {}
+                    } else {
+                      openRealAgentUnderCore(w.id);
+                    }
                   }}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                     agentEmbed.windowName === w.id

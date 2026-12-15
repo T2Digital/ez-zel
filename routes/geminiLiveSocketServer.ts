@@ -8,6 +8,7 @@ import { getUnifiedGrowthBrands } from "../services/obsidianVaultService";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
 import { analyzeMarketSymbol } from "../services/tradingAnalysisService";
 import { titoStudioApi } from "../services/titoStudioApiClient";
+import { pgGetBrandLink } from "../services/postgresService";
 
 export interface GeminiLiveSocketDeps {
   getServerAI: () => GoogleGenAI;
@@ -150,10 +151,87 @@ export function registerGeminiLiveSocketServer(
       } catch {}
     }, maxSessionMs);
 
+    const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+    const voiceParam = reqUrl.searchParams.get("voice") || "male";
+    const userName = reqUrl.searchParams.get("user") || liveTicket?.email?.split("@")[0] || "";
+    let liveBrandId = reqUrl.searchParams.get("brandId") || liveTicket?.brandId || "";
+    let liveBrandName = reqUrl.searchParams.get("brandName") || liveTicket?.brandName || "";
+    const persona = reqUrl.searchParams.get("persona") || liveTicket?.persona || "visitor";
+    const resumeHandle = reqUrl.searchParams.get("resumeHandle") || "";
+    const voiceName = voiceParam === "female" ? "Kore" : "Puck";
+
+    const normArBrand = (s: any) =>
+      String(s || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .replace(/[\s_-]+/g, "");
+
+    const resolveLiveBrandSnapshot = (overrideBrandQuery?: string) => {
+      try {
+        const all = getUnifiedGrowthBrands();
+        const needleRaw = String(overrideBrandQuery || liveBrandId || "").trim();
+        if (!overrideBrandQuery && (!needleRaw || needleRaw === "__ALL__")) {
+          if (liveTicket?.role === "admin") return null;
+        }
+        const needleId = needleRaw.toLowerCase();
+        const needleNorm = normArBrand(overrideBrandQuery || liveBrandId);
+        const needleNameNorm = normArBrand(overrideBrandQuery || liveBrandName);
+        const found = all.find((b: any) => {
+          const bId = String(b?.id || "").toLowerCase();
+          const bSlug = String(b?.slug || "").toLowerCase();
+          const bNormId = normArBrand(b?.id);
+          const bNormSlug = normArBrand(b?.slug);
+          const bNormName = normArBrand(b?.name || b?.englishName);
+          return (
+            (needleId &&
+              needleId !== "__all__" &&
+              (bId === needleId ||
+                bSlug === needleId ||
+                (needleNorm && (bNormId === needleNorm || bNormSlug === needleNorm || bNormName.includes(needleNorm))))) ||
+            (needleNameNorm && bNormName && (bNormName === needleNameNorm || bNormName.includes(needleNameNorm)))
+          );
+        });
+        if (!found) return null;
+        const catalog = Array.isArray(found.productsCatalog) ? found.productsCatalog : [];
+        const topItems = catalog
+          .slice(0, 4)
+          .map((p: any) => `${p?.name || "منتج"} (${p?.price || p?.numericPrice || "متاح"})`)
+          .join("، ");
+        return {
+          id: found.id,
+          slug: found.slug,
+          name: found.name,
+          titoStudioClinicId: (found as any).titoStudioClinicId || "",
+          businessType: found.businessType || "نشاط تجاري",
+          catalogCount: catalog.length,
+          topItems,
+          whatsappConnected: Boolean((found as any).whatsappConnected),
+          studioPostsCount: Array.isArray(found.weekContentPlan) ? found.weekContentPlan.length : 0,
+          liveUrl: (found as any).appUrl || (found as any).liveUrl || "",
+          socialChannelsNote:
+            "حالة وقنوات يوتيوب وفيسبوك وإنستجرام الفعلية تُقرأ حصراً عبر أداة get_brand_social_analytics — استدعِها دائماً قبل الإجابة عن السوشيال أو اليوتيوب.",
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const isAdminLiveSession = liveTicket?.role === "admin";
+    let activeBrandSnap = resolveLiveBrandSnapshot();
+
     const handleClientPayload = (rawStr: string) => {
       if (!liveSession) return;
       try {
         const data = JSON.parse(rawStr);
+        if (data.type === "update_context") {
+          if (typeof data.brandId === "string") liveBrandId = data.brandId.trim();
+          if (typeof data.brandName === "string") liveBrandName = data.brandName.trim();
+          activeBrandSnap = resolveLiveBrandSnapshot();
+          return;
+        }
         if (data.audio) {
           liveSession.sendRealtimeInput({
             audio: { data: data.audio, mimeType: "audio/pcm;rate=16000" },
@@ -196,57 +274,6 @@ export function registerGeminiLiveSocketServer(
       }
     });
 
-    const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
-    const voiceParam = reqUrl.searchParams.get("voice") || "male";
-    const userName = reqUrl.searchParams.get("user") || liveTicket?.email?.split("@")[0] || "";
-    const brandIdParam = reqUrl.searchParams.get("brandId") || liveTicket?.brandId || "";
-    const brandName = reqUrl.searchParams.get("brandName") || liveTicket?.brandName || "";
-    const persona = reqUrl.searchParams.get("persona") || liveTicket?.persona || "visitor";
-    const resumeHandle = reqUrl.searchParams.get("resumeHandle") || "";
-    const voiceName = voiceParam === "female" ? "Kore" : "Puck";
-
-    const resolveLiveBrandSnapshot = (overrideBrandQuery?: string) => {
-      try {
-        const all = getUnifiedGrowthBrands();
-        const needleRaw = String(overrideBrandQuery || brandIdParam || "").trim();
-        if (!overrideBrandQuery && (!needleRaw || needleRaw === "__ALL__")) {
-          if (liveTicket?.role === "admin") return null;
-        }
-        const needleId = needleRaw.toLowerCase();
-        const needleName = String(overrideBrandQuery || brandName || "").trim().toLowerCase();
-        const found = all.find(
-          (b: any) =>
-            (needleId && needleId !== "__all__" && (String(b?.id || "").toLowerCase() === needleId || String(b?.slug || "").toLowerCase() === needleId || String(b?.name || "").trim().toLowerCase().includes(needleId))) ||
-            (needleName && String(b?.name || "").trim().toLowerCase().includes(needleName))
-        );
-        if (!found) return null;
-        const catalog = Array.isArray(found.productsCatalog) ? found.productsCatalog : [];
-        const topItems = catalog
-          .slice(0, 4)
-          .map((p: any) => `${p?.name || "منتج"} (${p?.price || p?.numericPrice || "متاح"})`)
-          .join("، ");
-        return {
-          id: found.id,
-          slug: found.slug,
-          name: found.name,
-          titoStudioClinicId: (found as any).titoStudioClinicId || "",
-          businessType: found.businessType || "نشاط تجاري",
-          catalogCount: catalog.length,
-          topItems,
-          whatsappConnected: Boolean((found as any).whatsappConnected),
-          studioPostsCount: Array.isArray(found.weekContentPlan) ? found.weekContentPlan.length : 0,
-          liveUrl: (found as any).appUrl || (found as any).liveUrl || "",
-          socialChannelsNote:
-            "حالة وقنوات يوتيوب وفيسبوك وإنستجرام الفعلية تُقرأ حصراً عبر أداة get_brand_social_analytics — استدعِها دائماً قبل الإجابة عن السوشيال أو اليوتيوب.",
-        };
-      } catch {
-        return null;
-      }
-    };
-
-    const isAdminLiveSession = liveTicket?.role === "admin";
-    const activeBrandSnap = resolveLiveBrandSnapshot();
-
     try {
       const ai = getServerAI();
       const totalBrandsCount = isAdminLiveSession ? getUnifiedGrowthBrands().length : 0;
@@ -254,8 +281,8 @@ export function registerGeminiLiveSocketServer(
         ? `البراند النشط حالياً هو "${activeBrandSnap.name}" (${activeBrandSnap.businessType}) — الكتالوج: ${activeBrandSnap.catalogCount} عناصر${activeBrandSnap.topItems ? ` (أبرزها: ${activeBrandSnap.topItems})` : ""}، منشورات الاستوديو: ${activeBrandSnap.studioPostsCount}، واتساب: ${activeBrandSnap.whatsappConnected ? "متصل" : "غير مربوط بعد"}. `
         : isAdminLiveSession
         ? `أنت حالياً في وضع "القيادة الشاملة" على مستوى منظومة T2OS بالكامل (${totalBrandsCount} براند مسجل في المنظومة). `
-        : brandName
-        ? `البراند النشط حالياً هو "${brandName}". `
+        : liveBrandName
+        ? `البراند النشط حالياً هو "${liveBrandName}". `
         : "";
       const personaLine =
         isAdminLiveSession
@@ -545,91 +572,151 @@ ${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظو
                 try {
                   const targetQuery = String(call?.args?.brandNameOrId || "").trim();
                   const snap = resolveLiveBrandSnapshot(targetQuery || undefined) || activeBrandSnap;
-                  if (!snap && !isAdminLiveSession) {
+                  if (!snap && !isAdminLiveSession && !targetQuery && !liveBrandId) {
                     serverResponses.push({
                       id: call.id,
                       name: call.name,
                       response: { ok: false, error: "يرجى تحديد البراند أولاً لجلب إحصائيات منصاته" },
                     });
                   } else {
-                    const clinicCandidates = [
-                      snap?.titoStudioClinicId,
-                      snap?.slug,
-                      snap?.id,
-                      "1",
-                    ].filter(Boolean);
-                    let clinicId = String(clinicCandidates[0] || "1");
-                    try {
-                      const listed: any = await Promise.race([
-                        titoStudioApi.listBrands(),
-                        new Promise((r) => setTimeout(() => r(null), 2500)),
-                      ]);
-                      const listArr = Array.isArray(listed?.brands) ? listed.brands : Array.isArray(listed) ? listed : [];
-                      const needle = String(snap?.name || targetQuery || snap?.slug || "").toLowerCase();
-                      const matchStudio = listArr.find(
-                        (s: any) =>
-                          String(s?.id) === clinicId ||
-                          (needle && String(s?.name || "").toLowerCase().includes(needle))
-                      );
-                      if (matchStudio?.id) clinicId = String(matchStudio.id);
-                    } catch {}
+                    const lookupKey = String(snap?.slug || snap?.id || targetQuery || liveBrandId || "").trim();
+                    const pgLink = lookupKey ? await pgGetBrandLink(lookupKey).catch(() => null) : null;
+                    let clinicId = String(pgLink?.studioClinicId || snap?.titoStudioClinicId || "").trim();
+                    const studioTimeoutSent = { __timedOut: true } as const;
+                    if (!clinicId || clinicId === "1") {
+                      try {
+                        const listed: any = await Promise.race([
+                          titoStudioApi.listBrands(),
+                          new Promise((r) => setTimeout(() => r(null), 4500)),
+                        ]);
+                        const listArr = Array.isArray(listed?.brands) ? listed.brands : Array.isArray(listed) ? listed : [];
+                        const candNorms = [
+                          normArBrand(snap?.titoStudioClinicId),
+                          normArBrand(snap?.id),
+                          normArBrand(snap?.slug),
+                          normArBrand(snap?.name),
+                          normArBrand(targetQuery),
+                          normArBrand(liveBrandName),
+                          normArBrand(liveBrandId),
+                        ].filter(Boolean);
+                        const matchStudio = listArr.find((s: any) => {
+                          const sId = normArBrand(s?.id);
+                          const sSlug = normArBrand(s?.slug || s?.landingPageConfig?.brandSlug);
+                          const sName = normArBrand(s?.name || s?.englishName);
+                          return candNorms.some(
+                            (cn) =>
+                              (sId && sId === cn) ||
+                              (sSlug && sSlug === cn) ||
+                              (sName && cn.length >= 2 && (sName === cn || sName.includes(cn) || cn.includes(sName)))
+                          );
+                        });
+                        if (matchStudio?.id) clinicId = String(matchStudio.id);
+                      } catch {}
+                    }
+                    if (!clinicId) {
+                      clinicId = String(snap?.slug || snap?.id || targetQuery || liveBrandId || "").trim();
+                    }
 
-                    const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
-                      titoStudioApi.getBrandConnectionsStatus(clinicId).catch(() => null),
-                      titoStudioApi.getYouTubeAnalytics(clinicId).catch(() => null),
-                      titoStudioApi.getMetaPageInsights(clinicId).catch(() => null),
-                    ]);
-
-                    const fbPosts = Array.isArray(metaInsights?.facebook?.recentPosts) ? metaInsights.facebook.recentPosts : [];
-                    const igMedia = Array.isArray(metaInsights?.instagram?.recentMedia) ? metaInsights.instagram.recentMedia : [];
-                    const totalRecentImpressions = fbPosts.reduce((s: number, p: any) => s + (Number(p?.impressions) || Number(p?.views) || 0), 0);
-                    const totalRecentReach = fbPosts.reduce((s: number, p: any) => s + (Number(p?.reach) || 0), 0);
-                    const viewsAvailable = fbPosts.some((p: any) => Number(p?.impressions || p?.views || p?.reach || 0) > 0);
-                    serverResponses.push({
-                      id: call.id,
-                      name: call.name,
-                      response: {
-                        ok: true,
-                        brandName: snap?.name || targetQuery || clinicId,
-                        studioClinicId: clinicId,
-                        facebook: metaInsights?.facebook
-                          ? {
-                              connected: Boolean(metaInsights.facebook.connected ?? connStatus?.facebook),
-                              pageName: metaInsights.facebook.pageName || connStatus?.accounts?.metaPageName || "",
-                              fans: Number(metaInsights.facebook.fans || 0),
-                              followers: Number(metaInsights.facebook.followers || 0),
-                              recentPostsCount: fbPosts.length,
-                              totalRecentLikes: fbPosts.reduce((s: number, p: any) => s + (Number(p?.likes) || 0), 0),
-                              totalRecentComments: fbPosts.reduce((s: number, p: any) => s + (Number(p?.comments) || 0), 0),
-                              totalRecentShares: fbPosts.reduce((s: number, p: any) => s + (Number(p?.shares) || 0), 0),
-                              totalRecentImpressions,
-                              totalRecentReach,
-                              topPost: metaInsights.facebook.topPost || null,
-                              recentPosts: fbPosts.slice(0, 5),
-                              viewsAvailable,
-                              postsNote: metaInsights.facebook.postsNote || null,
-                              note: metaInsights.facebook.note || (viewsAvailable ? undefined : "إحصائيات المشاهدات (read_insights) غير متوفرة لهذه الصفحة — يُرجى إعادة ربط صفحة ميتا لتفعيل صلاحية read_insights."),
-                            }
-                          : { connected: Boolean(connStatus?.facebook), viewsAvailable: false },
-                        instagram: metaInsights?.instagram
-                          ? {
-                              connected: Boolean(metaInsights.instagram.connected ?? connStatus?.instagram),
-                              username: metaInsights.instagram.username || connStatus?.accounts?.instagramUsername || "",
-                              followers: Number(metaInsights.instagram.followers || 0),
-                              mediaCount: Number(metaInsights.instagram.mediaCount || 0),
-                              recentMediaCount: igMedia.length,
-                              totalRecentLikes: igMedia.reduce((s: number, m: any) => s + (Number(m?.likes) || 0), 0),
-                              totalRecentComments: igMedia.reduce((s: number, m: any) => s + (Number(m?.comments) || 0), 0),
-                              topMedia: metaInsights.instagram.topMedia || null,
-                              recentMedia: igMedia.slice(0, 5),
-                            }
-                          : { connected: Boolean(connStatus?.instagram) },
-                        youtube: {
-                          channelsCount: Array.isArray(ytAnalytics?.channels) ? ytAnalytics.channels.length : 0,
-                          channels: Array.isArray(ytAnalytics?.channels) ? ytAnalytics.channels.slice(0, 4) : [],
+                    if (!clinicId) {
+                      serverResponses.push({
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          status: "brand_not_linked",
+                          error: "لم يتم العثور على معرّف البراند في الاستوديو — تأكد من اختيار البراند أولاً.",
                         },
-                      },
-                    });
+                      });
+                    } else {
+                      const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+                        Promise.race([
+                          p.catch(() => studioTimeoutSent as any),
+                          new Promise<any>((r) => setTimeout(() => r(studioTimeoutSent), ms)),
+                        ]);
+                      const [connRaw, ytRaw, metaRaw]: [any, any, any] = await Promise.all([
+                        withTimeout(titoStudioApi.getBrandConnectionsStatus(clinicId), 4500),
+                        withTimeout(titoStudioApi.getYouTubeAnalytics(clinicId), 6000),
+                        withTimeout(titoStudioApi.getMetaPageInsights(clinicId), 6000),
+                      ]);
+                      const connTimedOut = Boolean(connRaw?.__timedOut);
+                      const ytTimedOut = Boolean(ytRaw?.__timedOut);
+                      const metaTimedOut = Boolean(metaRaw?.__timedOut);
+                      const connStatus = connTimedOut ? null : connRaw;
+                      const ytAnalytics = ytTimedOut ? null : ytRaw;
+                      const metaInsights = metaTimedOut ? null : metaRaw;
+
+                      const ytChannelsFallback =
+                        Array.isArray(ytAnalytics?.channels) && ytAnalytics.channels.length > 0
+                          ? ytAnalytics.channels
+                          : Array.isArray(connStatus?.youtubeChannels)
+                            ? connStatus.youtubeChannels
+                            : [];
+
+                      const fbPosts = Array.isArray(metaInsights?.facebook?.recentPosts) ? metaInsights.facebook.recentPosts : [];
+                      const igMedia = Array.isArray(metaInsights?.instagram?.recentMedia) ? metaInsights.instagram.recentMedia : [];
+                      const totalRecentImpressions = fbPosts.reduce((s: number, p: any) => s + (Number(p?.impressions) || Number(p?.views) || 0), 0);
+                      const totalRecentReach = fbPosts.reduce((s: number, p: any) => s + (Number(p?.reach) || 0), 0);
+                      const viewsAvailable = fbPosts.some((p: any) => Number(p?.impressions || p?.views || p?.reach || 0) > 0);
+                      const allTimedOut = connTimedOut && ytTimedOut && metaTimedOut;
+                      const anyTimedOut = connTimedOut || ytTimedOut || metaTimedOut;
+                      serverResponses.push({
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: !allTimedOut,
+                          fetchStatus: allTimedOut ? "timeout" : anyTimedOut ? "partial_timeout" : "ok",
+                          ...(anyTimedOut
+                            ? {
+                                warning:
+                                  "تعذر جلب بعض البيانات بسبب مهلة اتصال لحظية بالاستوديو — أخبر المستخدم أن الاتصال بالاستوديو تأخر لحظياً ولا تدّعِ أن القناة غير مربوطة!",
+                              }
+                            : {}),
+                          brandName: snap?.name || targetQuery || liveBrandName || clinicId,
+                          studioClinicId: clinicId,
+                          facebook: metaInsights?.facebook
+                            ? {
+                                connected: Boolean(metaInsights.facebook.connected ?? connStatus?.facebook),
+                                pageName: metaInsights.facebook.pageName || connStatus?.accounts?.metaPageName || "",
+                                fans: Number(metaInsights.facebook.fans || 0),
+                                followers: Number(metaInsights.facebook.followers || 0),
+                                recentPostsCount: fbPosts.length,
+                                totalRecentLikes: fbPosts.reduce((s: number, p: any) => s + (Number(p?.likes) || 0), 0),
+                                totalRecentComments: fbPosts.reduce((s: number, p: any) => s + (Number(p?.comments) || 0), 0),
+                                totalRecentShares: fbPosts.reduce((s: number, p: any) => s + (Number(p?.shares) || 0), 0),
+                                totalRecentImpressions,
+                                totalRecentReach,
+                                topPost: metaInsights.facebook.topPost || null,
+                                recentPosts: fbPosts.slice(0, 5),
+                                viewsAvailable,
+                                postsNote: metaInsights.facebook.postsNote || null,
+                                note: metaInsights.facebook.note || (viewsAvailable ? undefined : "إحصائيات المشاهدات (read_insights) غير متوفرة لهذه الصفحة — يُرجى إعادة ربط صفحة ميتا لتفعيل صلاحية read_insights."),
+                              }
+                            : connTimedOut || metaTimedOut
+                              ? { status: "timeout_unavailable", note: "انتهت مهلة الاتصال بالاستوديو لصفحة فيسبوك — أعد المحاولة لحظة." }
+                              : { connected: Boolean(connStatus?.facebook), viewsAvailable: false },
+                          instagram: metaInsights?.instagram
+                            ? {
+                                connected: Boolean(metaInsights.instagram.connected ?? connStatus?.instagram),
+                                username: metaInsights.instagram.username || connStatus?.accounts?.instagramUsername || "",
+                                followers: Number(metaInsights.instagram.followers || 0),
+                                mediaCount: Number(metaInsights.instagram.mediaCount || 0),
+                                recentMediaCount: igMedia.length,
+                                totalRecentLikes: igMedia.reduce((s: number, m: any) => s + (Number(m?.likes) || 0), 0),
+                                totalRecentComments: igMedia.reduce((s: number, m: any) => s + (Number(m?.comments) || 0), 0),
+                                topMedia: metaInsights.instagram.topMedia || null,
+                                recentMedia: igMedia.slice(0, 5),
+                              }
+                            : connTimedOut || metaTimedOut
+                              ? { status: "timeout_unavailable", note: "انتهت مهلة الاتصال بالاستوديو لحساب إنستجرام." }
+                              : { connected: Boolean(connStatus?.instagram) },
+                          youtube: {
+                            status: ytTimedOut && ytChannelsFallback.length === 0 ? "timeout_unavailable" : "ok",
+                            channelsCount: ytChannelsFallback.length,
+                            channels: ytChannelsFallback.slice(0, 6),
+                          },
+                        },
+                      });
+                    }
                   }
                 } catch (socialErr: any) {
                   serverResponses.push({

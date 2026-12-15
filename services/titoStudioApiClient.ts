@@ -303,7 +303,7 @@ export const titoStudioApi = {
     studioRequest("POST", "/api/v1/execute", { action, clinicId, payload }),
   sendUiCommand: (command: string, view: string, clinicId: string, payload?: Record<string, any>) =>
     studioRequest("POST", "/api/v1/ui/command", { command, view, clinicId, payload }),
-  buildStudioEmbedUrl: (view: string, clinicId: string, apiKey?: string) => {
+  buildStudioEmbedUrl: (view: string, clinicId: string, apiKey?: string, allowedViews?: string[]) => {
     const base = getTitoStudioBaseUrl();
     const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
     const aliasMap: Record<string, string> = {
@@ -332,6 +332,9 @@ export const titoStudioApi = {
       brandId: safeClinicId,
       theme: "dark",
     });
+    if (Array.isArray(allowedViews) && allowedViews.length > 0) {
+      qs.set("allowedViews", allowedViews.join(","));
+    }
     const resolvedKey = (apiKey || process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || "").trim();
     if (resolvedKey && !isPublicClientView) qs.set("apiKey", resolvedKey);
     return `${base}/?${qs.toString()}`;

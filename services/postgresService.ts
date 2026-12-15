@@ -118,6 +118,29 @@ export async function initPostgresSchema(): Promise<boolean> {
 
         CREATE INDEX IF NOT EXISTS idx_t2_mindmap_notes_scope_brand
           ON t2_mindmap_notes (owner_scope, brand_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS t2_brand_links (
+          canonical_slug TEXT PRIMARY KEY,
+          studio_clinic_id TEXT DEFAULT '',
+          agent_brand_id TEXT DEFAULT '',
+          owner_group TEXT NOT NULL DEFAULT 'tito_managed',
+          operational_status TEXT NOT NULL DEFAULT 'active',
+          owner_email TEXT DEFAULT '',
+          owner_name TEXT DEFAULT '',
+          owner_phone TEXT DEFAULT '',
+          palette JSONB NOT NULL DEFAULT '{}'::jsonb,
+          visibility_overrides JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_brand_links_group_status
+          ON t2_brand_links (owner_group, operational_status);
+
+        CREATE TABLE IF NOT EXISTS t2_workspace_visibility (
+          scope_key TEXT PRIMARY KEY,
+          config JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
       `);
       schemaReady = true;
       return true;
@@ -433,13 +456,15 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
   const p = getPgPool();
   if (!p) return null;
   try {
-    const [kv, tenants, erp, aiRecent, subs, notes] = await Promise.all([
+    const [kv, tenants, erp, aiRecent, subs, notes, brandLinks, vis] = await Promise.all([
       p.query("SELECT doc_key, filename, payload, updated_at FROM t2_kv_store"),
       p.query("SELECT * FROM t2_tenants"),
       p.query("SELECT slug, state, auth_record, updated_at FROM t2_tenant_erp_states"),
       p.query("SELECT * FROM t2_ai_cost_ledger ORDER BY id DESC LIMIT 5000"),
       p.query("SELECT * FROM t2_subscriptions ORDER BY updated_at DESC LIMIT 1000"),
       p.query("SELECT * FROM t2_mindmap_notes ORDER BY created_at DESC LIMIT 1000"),
+      p.query("SELECT * FROM t2_brand_links ORDER BY updated_at DESC LIMIT 2000"),
+      p.query("SELECT * FROM t2_workspace_visibility"),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -449,6 +474,8 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
       t2_ai_cost_ledger_recent: aiRecent.rows,
       t2_subscriptions: subs.rows,
       t2_mindmap_notes: notes.rows,
+      t2_brand_links: brandLinks.rows,
+      t2_workspace_visibility: vis.rows,
     };
   } catch {
     return null;
@@ -805,4 +832,182 @@ export async function pgSeedMindMapNotesIfMissing(notes: any[]): Promise<number>
     } catch {}
   }
   return inserted;
+}
+
+export interface PgBrandLinkRecord {
+  canonicalSlug: string;
+  studioClinicId?: string;
+  agentBrandId?: string;
+  ownerGroup?: "tito_managed" | "client";
+  operationalStatus?: "active" | "suspended";
+  ownerEmail?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  palette?: Record<string, any>;
+  visibilityOverrides?: Record<string, any>;
+  updatedAt?: string;
+}
+
+function normalizePgBrandLinkRow(row: any): PgBrandLinkRecord {
+  return {
+    canonicalSlug: String(row?.canonical_slug || ""),
+    studioClinicId: String(row?.studio_clinic_id || ""),
+    agentBrandId: String(row?.agent_brand_id || ""),
+    ownerGroup: row?.owner_group === "client" ? "client" : "tito_managed",
+    operationalStatus: row?.operational_status === "suspended" ? "suspended" : "active",
+    ownerEmail: String(row?.owner_email || ""),
+    ownerName: String(row?.owner_name || ""),
+    ownerPhone: String(row?.owner_phone || ""),
+    palette: row?.palette && typeof row.palette === "object" ? row.palette : {},
+    visibilityOverrides:
+      row?.visibility_overrides && typeof row.visibility_overrides === "object" ? row.visibility_overrides : {},
+    updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : undefined,
+  };
+}
+
+export async function pgUpsertBrandLink(record: PgBrandLinkRecord): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const slug = String(record?.canonicalSlug || "").trim().toLowerCase();
+  if (!slug) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_brand_links (
+        canonical_slug, studio_clinic_id, agent_brand_id, owner_group, operational_status,
+        owner_email, owner_name, owner_phone, palette, visibility_overrides, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,NOW())
+      ON CONFLICT (canonical_slug) DO UPDATE SET
+        studio_clinic_id = COALESCE(NULLIF(EXCLUDED.studio_clinic_id, ''), t2_brand_links.studio_clinic_id),
+        agent_brand_id = COALESCE(NULLIF(EXCLUDED.agent_brand_id, ''), t2_brand_links.agent_brand_id),
+        owner_group = COALESCE(NULLIF($11, ''), t2_brand_links.owner_group),
+        operational_status = COALESCE(NULLIF($12, ''), t2_brand_links.operational_status),
+        owner_email = CASE WHEN $13 <> '' THEN EXCLUDED.owner_email ELSE t2_brand_links.owner_email END,
+        owner_name = CASE WHEN $14 <> '' THEN EXCLUDED.owner_name ELSE t2_brand_links.owner_name END,
+        owner_phone = CASE WHEN $15 <> '' THEN EXCLUDED.owner_phone ELSE t2_brand_links.owner_phone END,
+        palette = CASE WHEN $16 THEN EXCLUDED.palette ELSE t2_brand_links.palette END,
+        visibility_overrides = CASE WHEN $17 THEN EXCLUDED.visibility_overrides ELSE t2_brand_links.visibility_overrides END,
+        updated_at = NOW()`,
+      [
+        slug,
+        String(record.studioClinicId || "").trim(),
+        String(record.agentBrandId || "").trim(),
+        record.ownerGroup === "client" ? "client" : "tito_managed",
+        record.operationalStatus === "suspended" ? "suspended" : "active",
+        String(record.ownerEmail || "").trim().toLowerCase(),
+        String(record.ownerName || "").trim(),
+        String(record.ownerPhone || "").trim(),
+        JSON.stringify(record.palette || {}),
+        JSON.stringify(record.visibilityOverrides || {}),
+        record.ownerGroup || "",
+        record.operationalStatus || "",
+        String(record.ownerEmail || "").trim(),
+        String(record.ownerName || "").trim(),
+        String(record.ownerPhone || "").trim(),
+        Boolean(record.palette && Object.keys(record.palette).length > 0),
+        Boolean(record.visibilityOverrides !== undefined),
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn(`[Postgres] pgUpsertBrandLink(${slug}) failed:`, err?.message);
+    return false;
+  }
+}
+
+export async function pgGetBrandLink(canonicalSlug: string): Promise<PgBrandLinkRecord | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  const clean = String(canonicalSlug || "").trim().toLowerCase();
+  if (!clean) return null;
+  try {
+    const res = await p.query(
+      `SELECT * FROM t2_brand_links
+       WHERE LOWER(canonical_slug) = $1 OR LOWER(studio_clinic_id) = $1 OR LOWER(agent_brand_id) = $1
+       LIMIT 1`,
+      [clean]
+    );
+    return res.rows[0] ? normalizePgBrandLinkRow(res.rows[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pgListBrandLinks(): Promise<PgBrandLinkRecord[]> {
+  if (!(await initPostgresSchema())) return [];
+  const p = getPgPool();
+  if (!p) return [];
+  try {
+    const res = await p.query("SELECT * FROM t2_brand_links ORDER BY updated_at DESC LIMIT 2000");
+    return (res.rows || []).map(normalizePgBrandLinkRow);
+  } catch {
+    return [];
+  }
+}
+
+export async function pgDeleteBrandLink(canonicalSlug: string): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const clean = String(canonicalSlug || "").trim().toLowerCase();
+  if (!clean) return false;
+  try {
+    const res = await p.query("DELETE FROM t2_brand_links WHERE LOWER(canonical_slug) = $1", [clean]);
+    return Boolean(res.rowCount && res.rowCount > 0);
+  } catch {
+    return false;
+  }
+}
+
+export async function pgGetWorkspaceVisibility(scopeKey: string): Promise<Record<string, any> | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  const key = String(scopeKey || "").trim();
+  if (!key) return null;
+  try {
+    const res = await p.query("SELECT config FROM t2_workspace_visibility WHERE scope_key = $1 LIMIT 1", [key]);
+    return res.rows[0]?.config ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pgUpsertWorkspaceVisibility(scopeKey: string, config: Record<string, any>): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const key = String(scopeKey || "").trim();
+  if (!key) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_workspace_visibility (scope_key, config, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (scope_key) DO UPDATE SET
+         config = EXCLUDED.config,
+         updated_at = NOW()`,
+      [key, JSON.stringify(config || {})]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn(`[Postgres] pgUpsertWorkspaceVisibility(${key}) failed:`, err?.message);
+    return false;
+  }
+}
+
+export async function pgListWorkspaceVisibility(): Promise<Record<string, any>> {
+  if (!(await initPostgresSchema())) return {};
+  const p = getPgPool();
+  if (!p) return {};
+  try {
+    const res = await p.query("SELECT scope_key, config FROM t2_workspace_visibility");
+    const out: Record<string, any> = {};
+    for (const r of res.rows || []) {
+      if (r?.scope_key) out[String(r.scope_key)] = r.config || {};
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }

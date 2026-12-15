@@ -141,7 +141,7 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
                 : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
             }`}
           >
-            🏢 غرفة البراند والـ 8 منصات
+            🏢 بطاقة البراند
           </button>
           <button
             type="button"
@@ -184,17 +184,6 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
                 className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer bg-indigo-500/15 text-indigo-200 border-indigo-400/35 hover:border-indigo-300 hover:text-white"
               >
                 🖥️ Matrix Wall
-              </button>
-              <button
-                type="button"
-                onClick={() => closeEmbedsAndSwitch('studio_calendar')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
-                  activeDeckTab === 'studio_calendar' && !studioEmbed?.open && !agentEmbed?.open
-                    ? 'bg-sky-400 text-slate-950 border-sky-300'
-                    : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
-                }`}
-              >
-                📅 ملخص الخطة
               </button>
             </>
           )}

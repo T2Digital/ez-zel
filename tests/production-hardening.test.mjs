@@ -2607,7 +2607,7 @@ test("Test 65: Smart TTS 20m cooldown & Arabic fallback, enriched Ecosystem Heal
   const modalSrc = readModularJarvisModalSource();
   const chatSrc = fs.readFileSync(path.join(process.cwd(), "components", "ChatInterface.tsx"), "utf8");
   assert.ok(
-    modalSrc.includes("const JarvisAutonomousAgencyDeck = React.lazy") &&
+    modalSrc.includes("const JarvisBrandCommandHub = React.lazy") &&
       modalSrc.includes("const SpaceCanvas = React.lazy") &&
       chatSrc.includes("const JarvisBattleStationModal = React.lazy") &&
       chatSrc.includes("const SovereignOSArchitectureHub = React.lazy"),
@@ -3297,6 +3297,119 @@ test("79) Relational PostgreSQL Persistence (Subscriptions & Mind-Map Notes), De
       e2eSrc.includes("portalAuthValid"),
     "tests/e2e-production-smoke.mjs must run authenticated Firebase client, PostgreSQL CRUD, and cross-tenant isolation tests"
   );
+});
+
+test("80) Jarvis Channel Bugs, Agent SSO & Studio Fast Boot, Thin Shell, Visibility Matrix, Brand Genesis, Lifecycle/Handover & Smart WhatsApp Auto-Provision", () => {
+  const pgSrc = fs.readFileSync(path.join(process.cwd(), "services", "postgresService.ts"), "utf8");
+  for (const sym of [
+    "t2_brand_links",
+    "t2_workspace_visibility",
+    "export async function pgUpsertBrandLink",
+    "export async function pgGetBrandLink",
+    "export async function pgListBrandLinks",
+    "export async function pgGetWorkspaceVisibility",
+    "export async function pgUpsertWorkspaceVisibility",
+  ]) {
+    assert.ok(pgSrc.includes(sym), `postgresService.ts must define ${sym}`);
+  }
+
+  const fmtSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "metaAnalyticsFormatter.ts"), "utf8");
+  assert.ok(
+    fmtSrc.includes("timeouts?:") && fmtSrc.includes("conn?: boolean"),
+    "metaAnalyticsFormatter.ts must distinguish timeouts from disconnected channels"
+  );
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("TIMEOUT_SENTINEL") && brainSrc.includes("pgGetBrandLink"),
+    "jarvisBrainEngine.ts must prevent 90s negative cache poisoning on timeouts and consult pgGetBrandLink"
+  );
+
+  const liveSocketSrc = fs.readFileSync(path.join(process.cwd(), "routes", "geminiLiveSocketServer.ts"), "utf8");
+  assert.ok(
+    liveSocketSrc.includes("update_context") &&
+      liveSocketSrc.includes("youtubeChannels") &&
+      liveSocketSrc.includes("pgGetBrandLink"),
+    "geminiLiveSocketServer.ts must support update_context, connStatus.youtubeChannels fallback, and pgGetBrandLink"
+  );
+
+  const navSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "JarvisWorkspaceNavBar.tsx"), "utf8");
+  assert.ok(
+    navSrc.includes("بطاقة البراند") && !navSrc.includes("غرفة البراند والـ 8 منصات"),
+    "JarvisWorkspaceNavBar.tsx must rename brand hub tab to بطاقة البراند"
+  );
+
+  const visSrc = fs.readFileSync(path.join(process.cwd(), "services", "workspaceVisibilityService.ts"), "utf8");
+  assert.ok(
+    visSrc.includes("ALL_STUDIO_VIEWS") &&
+      visSrc.includes("ALL_AGENT_WINDOWS") &&
+      visSrc.includes("resolveEffectiveVisibility"),
+    "workspaceVisibilityService.ts must export studio/agent visibility resolvers"
+  );
+
+  const genesisSrc = fs.readFileSync(path.join(process.cwd(), "services", "brandGenesisService.ts"), "utf8");
+  assert.ok(
+    genesisSrc.includes("buildDynamicBrandPalette") &&
+      genesisSrc.includes("buildFallbackBrandedLogoSvgDataUri") &&
+      genesisSrc.includes("buildAgentPersonaPackage") &&
+      genesisSrc.includes("runBrandGenesisHydration"),
+    "brandGenesisService.ts must synthesize dynamic palettes, SVG logos, and Agent personas"
+  );
+
+  const hubRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  for (const ep of [
+    "/api/workspace/visibility",
+    "/api/admin/workspace/visibility",
+    "/api/admin/brands/:idOrSlug/lifecycle",
+    "/api/admin/brands/:idOrSlug/handover",
+    "sync_meta_from_studio",
+  ]) {
+    assert.ok(hubRoutesSrc.includes(ep), `brandHubRoutes.ts must include ${ep}`);
+  }
+
+  const regUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminBrandRegistryPanel.tsx"), "utf8");
+  assert.ok(
+    regUiSrc.includes("تحديث") &&
+      regUiSrc.includes("تسليم للمالك") &&
+      regUiSrc.includes("إيقاف رسمي") &&
+      regUiSrc.includes("/lifecycle") &&
+      regUiSrc.includes("/handover"),
+    "AdminBrandRegistryPanel.tsx must render ownership filters, lifecycle pause/resume, and handover modal"
+  );
+
+  const saasUiSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminSaaSAndBrainPanel.tsx"), "utf8");
+  assert.ok(
+    saasUiSrc.includes("/api/admin/workspace/visibility") &&
+      saasUiSrc.includes("studioViews") &&
+      saasUiSrc.includes("agentWindows"),
+    "AdminSaaSAndBrainPanel.tsx must render Workspace Visibility Matrix controls"
+  );
+
+  const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
+  assert.ok(
+    vaultSrc.includes("needsPhoneConfirmation") &&
+      vaultSrc.includes("deliveredViaPlatformWhatsapp") &&
+      vaultSrc.includes("studio_auto_provision"),
+    "obsidianVaultService.ts CONNECT_WHATSAPP_PAIRING must auto-provision Studio brands to Agent and confirm phone"
+  );
+
+  const khedrRoot = path.resolve(process.cwd(), "..", "khedr-bot");
+  if (fs.existsSync(khedrRoot)) {
+    const swSrc = fs.readFileSync(path.join(khedrRoot, "public", "sw.js"), "utf8");
+    const dashSrc = fs.readFileSync(path.join(khedrRoot, "public", "js", "dashboard.js"), "utf8");
+    const authSrc = fs.readFileSync(path.join(khedrRoot, "middlewares", "authMiddleware.js"), "utf8");
+    assert.ok(swSrc.includes("t2-agent-cache-v3"), "khedr-bot sw.js must bump cache to v3");
+    assert.ok(dashSrc.includes("allowedWindows") && dashSrc.includes("EMBED_STATE.ssoToken"), "khedr-bot dashboard.js must handle ssoToken & allowedWindows");
+    assert.ok(authSrc.includes("T2_AGENT_ADMIN_KEY") && authSrc.includes("allowedWindows"), "khedr-bot authMiddleware.js must verify T2_AGENT_ADMIN_KEY & allowedWindows");
+  }
+
+  const studioRoot = path.resolve(process.cwd(), "..", "t2-studio");
+  if (fs.existsSync(studioRoot)) {
+    const fbHookSrc = fs.readFileSync(path.join(studioRoot, "src", "hooks", "useFirebaseData.ts"), "utf8");
+    const appSrc = fs.readFileSync(path.join(studioRoot, "src", "App.tsx"), "utf8");
+    assert.ok(fbHookSrc.includes("isFastEmbed") || fbHookSrc.includes("embed"), "t2-studio useFirebaseData.ts must support fast embed boot");
+    assert.ok(appSrc.includes("allowedViews"), "t2-studio App.tsx must enforce allowedViews");
+  }
 });
 
 

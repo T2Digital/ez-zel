@@ -863,6 +863,7 @@ async function startServer() {
           }
           const wantFull = req.query.full === "1";
           const wantIncludeAll = req.query.includeAll === "1";
+          const wantIncludeSuspended = req.query.includeSuspended === "1";
           const forceRefresh = req.query.refresh === "1";
           const now = Date.now();
           let snapshot: any;
@@ -874,8 +875,8 @@ async function startServer() {
           }
           const allBrands = Array.isArray(snapshot.growthAgencyBrands) ? snapshot.growthAgencyBrands : [];
           let activeBrands = wantIncludeAll && auth.ok && !requestedBrandId
-              ? allBrands
-              : allBrands.filter((b: any) => b?.lifecycleStage !== "paused_archive");
+              ? (wantIncludeSuspended ? allBrands : allBrands.filter((b: any) => b?.operationalStatus !== "suspended"))
+              : allBrands.filter((b: any) => b?.lifecycleStage !== "paused_archive" && b?.operationalStatus !== "suspended");
           let nodes = snapshot.nodes || [];
           let edges = snapshot.edges || [];
 
@@ -1058,6 +1059,9 @@ async function startServer() {
           const auth = await verifyAdminRequest(req);
           if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
           const brands = getUnifiedGrowthBrands();
+          const { pgListBrandLinks } = await import("./services/postgresService");
+          const pgLinks = await pgListBrandLinks().catch(() => []);
+          const pgLinkMap = new Map<string, any>(pgLinks.map((l) => [l.canonicalSlug.toLowerCase(), l] as [string, any]));
           let agentBrands: any[] = [];
           try {
               const { t2AgentApi } = await import("./services/t2AgentApiClient");
@@ -1115,14 +1119,22 @@ async function startServer() {
                   else if (agentStatus === "DISCONNECTED") missingItems.push("واتساب مفصول (QR)");
                   if (!planReady) missingItems.push("الباقة");
 
+                  const pgRec = pgLinkMap.get(String(b.slug || b.id || "").toLowerCase());
+                  const ownerGroup = pgRec?.ownerGroup || b.ownerGroup || (b.accountOrigin === "public_signup" || b.accountOrigin === "admin_handover" ? "client" : "tito_managed");
+                  const operationalStatus = pgRec?.operationalStatus || b.operationalStatus || (b.lifecycleStage === "paused_archive" ? "suspended" : "active");
+
                   return {
                       id: b.id,
                       canonicalId: b.canonicalId || b.id,
                       slug: b.slug || b.id,
                       name: b.name || b.id,
                       businessType: b.businessType || "",
-                      phone: b.phone || "",
-                      lifecycleStage: b.lifecycleStage || "paused_archive",
+                      phone: pgRec?.ownerPhone || b.phone || "",
+                      ownerGroup,
+                      operationalStatus,
+                      ownerEmail: pgRec?.ownerEmail || b.ownerEmail || "",
+                      ownerName: pgRec?.ownerName || b.clientName || "",
+                      lifecycleStage: operationalStatus === "suspended" ? "paused_archive" : (b.lifecycleStage || "paused_archive"),
                       accountOrigin: b.accountOrigin || "public_signup",
                       appTemplate: classifyBrandArchetype(b),
                       titoStudioClinicId: b.titoStudioClinicId || b.id,
@@ -2612,20 +2624,45 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
           const { titoStudioApi } = await import("./services/titoStudioApiClient");
           const { t2AgentApi, signT2AgentSsoToken } = await import("./services/t2AgentApiClient");
           const { t2TechApi } = await import("./services/t2TechApiClient");
+          const { resolveEffectiveVisibility } = await import("./services/workspaceVisibilityService");
+
+          const matchedBrand = getUnifiedGrowthBrands().find(
+              (b: any) => String(b?.slug || "").toLowerCase() === brandId.toLowerCase() || String(b?.id || "").toLowerCase() === brandId.toLowerCase()
+          );
+          const vis = await resolveEffectiveVisibility({
+              isMasterAdmin: Boolean(authCheck.ok),
+              planId: String(matchedBrand?.planId || matchedBrand?.subscriptionStatus || "trial"),
+              brandSlug: String(matchedBrand?.slug || brandId),
+          });
 
           const ssoToken = signT2AgentSsoToken({
               brandId,
               email: authCheck.email || bearerEmail || (authCheck.ok ? "ahm.atya@gmail.com" : ""),
               isMaster: Boolean(authCheck.ok),
+              allowedWindows: authCheck.ok ? undefined : vis.agentWindows,
           });
 
-          const studioEmbedUrl = titoStudioApi.buildStudioEmbedUrl(view, clinicId);
-          const studioFullUrl = titoStudioApi.buildStudioFullUrl(view, clinicId);
-          const agentEmbedUrl = t2AgentApi.buildAgentEmbedUrl(windowName, brandId, undefined, ssoToken || undefined);
+          const safeView = authCheck.ok || vis.studioViews.includes(view) ? view : vis.studioViews[0] || "calendar";
+          const safeWin = authCheck.ok || vis.agentWindows.includes(windowName) ? windowName : vis.agentWindows[0] || "crm";
+
+          const studioEmbedUrl = titoStudioApi.buildStudioEmbedUrl(safeView, clinicId, undefined, authCheck.ok ? undefined : vis.studioViews);
+          const studioFullUrl = titoStudioApi.buildStudioFullUrl(safeView, clinicId);
+          const agentEmbedUrl = t2AgentApi.buildAgentEmbedUrl(safeWin, brandId, undefined, ssoToken || undefined);
           const agentFullUrl = t2AgentApi.buildAgentFullDashboardUrl(brandId, ssoToken || undefined);
           const techEmbedUrl = t2TechApi.buildTechEmbedUrl(brandId);
           const techFullUrl = t2TechApi.buildTechFullUrl(brandId);
-          res.json({ ok: true, studioEmbedUrl, studioFullUrl, agentEmbedUrl, agentFullUrl, techEmbedUrl, techFullUrl });
+          res.json({
+              ok: true,
+              studioEmbedUrl,
+              studioFullUrl,
+              agentEmbedUrl,
+              agentFullUrl,
+              techEmbedUrl,
+              techFullUrl,
+              allowedStudioViews: vis.studioViews,
+              allowedAgentWindows: vis.agentWindows,
+              visibilitySource: vis.source,
+          });
       } catch (err: any) {
           res.status(500).json({ ok: false, error: err?.message });
       }

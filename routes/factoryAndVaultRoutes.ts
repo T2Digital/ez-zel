@@ -749,6 +749,12 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
       );
       const { saveTenantErpState } = await import("../services/tenantErpStoreService");
       const { saveCustomBrandOverride } = await import("../services/obsidianVaultService");
+      const {
+        buildDynamicBrandPalette,
+        buildFallbackBrandedLogoSvgDataUri,
+        buildAgentPersonaPackage,
+      } = await import("../services/brandGenesisService");
+      const { pgUpsertBrandLink } = await import("../services/postgresService");
 
       const existingBrands = getUnifiedGrowthBrands();
       const baseSlug = transliterateArabicToSlug(String(subdomain || rawBrandName), `brand-${Date.now().toString(36)}`);
@@ -798,6 +804,35 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
               appTemplate,
             });
 
+      const genesisPalette = buildDynamicBrandPalette(resolvedCategory, rawBrandName);
+      if (primaryColor && String(primaryColor).trim() && primaryColor !== "#06b6d4" && primaryColor !== "#10b981") {
+        genesisPalette.primaryColor = String(primaryColor).trim();
+      }
+      const resolvedLogoUrl =
+        logoUrl && String(logoUrl).trim()
+          ? String(logoUrl).trim()
+          : buildFallbackBrandedLogoSvgDataUri(rawBrandName, genesisPalette);
+      const agentPersonaPkg = buildAgentPersonaPackage({
+        brandName: rawBrandName,
+        businessType: resolvedCategory,
+        appTemplate,
+        catalog: fallbackCatalog,
+        phone: cleanPhone,
+        palette: genesisPalette,
+      });
+
+      await pgUpsertBrandLink({
+        canonicalSlug: slug,
+        studioClinicId: brandId,
+        agentBrandId: slug,
+        ownerGroup: isAdmin ? "tito_managed" : "client",
+        operationalStatus: "active",
+        ownerEmail: String(req.body?.ownerEmail || req.body?.email || "").trim().toLowerCase(),
+        ownerName: String(clientName || rawBrandName).trim(),
+        ownerPhone: cleanPhone,
+        palette: genesisPalette,
+      }).catch(() => {});
+
       if (isBookingBiz) {
         const serviceDefs = mapCatalogItemsToServiceDefinitions(fallbackCatalog, resolvedCategory, rawBrandName);
         await saveTenantErpState(slug, {
@@ -812,7 +847,11 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           storefrontSettings: {
             companyName: rawBrandName,
             contactPhone: cleanPhone,
-            primaryColor: primaryColor || "#10b981",
+            logoUrl: resolvedLogoUrl,
+            primaryColor: genesisPalette.primaryColor,
+            secondaryColor: genesisPalette.secondaryColor,
+            accentColor: genesisPalette.accentColor,
+            gradientCss: genesisPalette.gradientCss,
             slogan: slogan || `أفضل خدمات ${rawBrandName}`,
           },
         }).catch(() => {});
@@ -824,7 +863,11 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           storefrontSettings: {
             companyName: rawBrandName,
             contactPhone: cleanPhone,
-            primaryColor: primaryColor || "#06b6d4",
+            logoUrl: resolvedLogoUrl,
+            primaryColor: genesisPalette.primaryColor,
+            secondaryColor: genesisPalette.secondaryColor,
+            accentColor: genesisPalette.accentColor,
+            gradientCss: genesisPalette.gradientCss,
             slogan: slogan || `أفضل منتجات ${rawBrandName}`,
           },
         }).catch(() => {});
@@ -843,7 +886,19 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           websiteUrl: websiteUrl || liveUrl,
           appUrl: liveUrl,
           vercelUrl: liveUrl,
-          primaryColor: primaryColor || "#06b6d4",
+          logoUrl: resolvedLogoUrl,
+          primaryColor: genesisPalette.primaryColor,
+          secondaryColor: genesisPalette.secondaryColor,
+          accentColor: genesisPalette.accentColor,
+          gradientCss: genesisPalette.gradientCss,
+          systemPrompt: agentPersonaPkg.systemPrompt,
+          welcomeMessage: agentPersonaPkg.welcomeMessage,
+          voiceGender: agentPersonaPkg.voiceGender,
+          voiceMode: agentPersonaPkg.voiceMode,
+          bookingPolicy: agentPersonaPkg.bookingPolicy,
+          paymentMethods: agentPersonaPkg.paymentMethods,
+          prohibitedRules: agentPersonaPkg.prohibitedRules,
+          ownerEmail: String(req.body?.ownerEmail || req.body?.email || "").trim().toLowerCase(),
           slogan: slogan || undefined,
           metaPageId: metaPageId || "",
           planType: totalAmount,
@@ -864,6 +919,9 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           whatsapp: cleanPhone,
           appUrl: liveUrl,
           vercelUrl: liveUrl,
+          logoUrl: resolvedLogoUrl,
+          primaryColor: genesisPalette.primaryColor,
+          gradientCss: genesisPalette.gradientCss,
           productsCatalog: fallbackCatalog,
         },
       }));
@@ -881,8 +939,18 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
         appTemplate,
         phone: cleanPhone,
         whatsapp: cleanPhone,
-        logoUrl: logoUrl || "",
-        primaryColor: primaryColor || "#06b6d4",
+        logoUrl: resolvedLogoUrl,
+        primaryColor: genesisPalette.primaryColor,
+        secondaryColor: genesisPalette.secondaryColor,
+        accentColor: genesisPalette.accentColor,
+        gradientCss: genesisPalette.gradientCss,
+        systemPrompt: agentPersonaPkg.systemPrompt,
+        welcomeMessage: agentPersonaPkg.welcomeMessage,
+        voiceGender: agentPersonaPkg.voiceGender,
+        voiceMode: agentPersonaPkg.voiceMode,
+        ownerGroup: isAdmin ? "tito_managed" : "client",
+        operationalStatus: "active",
+        ownerEmail: String(req.body?.ownerEmail || req.body?.email || "").trim().toLowerCase(),
         slogan: slogan || "",
         seoKeywords: seoKeywordsVal || `${rawBrandName}, ${resolvedCategory}`,
         metaAutoReply: Boolean(metaAutoReply),
@@ -908,7 +976,7 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           slug,
           name: rawBrandName,
           businessType: resolvedCategory,
-          primaryColor: primaryColor || "#06b6d4",
+          primaryColor: genesisPalette.primaryColor,
           appTemplate,
           planAmount: totalAmount,
           titoStudioClinicId: brandId,

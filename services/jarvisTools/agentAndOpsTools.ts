@@ -147,8 +147,16 @@ export async function executeAgentAndOpsTool(ctx: JarvisToolExecutionContext): P
     const targetId = brandId || targetBrand?.id || "tito_media";
     let backendExecutionResult: any = null;
     try {
-      if (t2Action === "pair_whatsapp" && args.phone) {
-        backendExecutionResult = await t2AgentApi.requestPairingCode(targetId, String(args.phone));
+      if (t2Action === "pair_whatsapp") {
+        backendExecutionResult = await executeRealJarvisEcosystemAction({
+          actionType: "CONNECT_WHATSAPP_PAIRING",
+          brandId: targetId,
+          data: {
+            brandNameOrId: String(args.brandNameOrId || targetBrand?.name || targetId),
+            phone: String(args.phone || ""),
+            confirmed: args.confirmed === true || args.confirmed === "true",
+          },
+        });
       } else if (t2Action === "toggle_pause") {
         backendExecutionResult = await t2AgentApi.togglePauseBot(targetId);
       } else if (t2Action === "send_reply" && args.phone && args.message) {
@@ -299,7 +307,21 @@ export async function executeAgentAndOpsTool(ctx: JarvisToolExecutionContext): P
       }
 
       let remoteRes: any;
-      if (actionName === "generate_payment_link" && (parsedPayload.phone || parsedPayload.customerPhone)) {
+      if (
+        (section === "whatsapp" && ["pair_whatsapp", "connect_whatsapp", "request_pairing_code", "pair_phone"].includes(actionName)) ||
+        actionName === "pair_whatsapp" ||
+        actionName === "connect_whatsapp"
+      ) {
+        remoteRes = await executeRealJarvisEcosystemAction({
+          actionType: "CONNECT_WHATSAPP_PAIRING",
+          brandId: agentBrandId,
+          data: {
+            brandNameOrId: String(args.brandNameOrId || targetBrand?.name || agentBrandId),
+            phone: String(parsedPayload.phone || parsedPayload.phoneNumber || args.phone || ""),
+            confirmed: parsedPayload.confirmed === true || parsedPayload.confirmed === "true",
+          },
+        });
+      } else if (actionName === "generate_payment_link" && (parsedPayload.phone || parsedPayload.customerPhone)) {
         const customerPhone = String(parsedPayload.phone || parsedPayload.customerPhone);
         const serviceLabel = String(parsedPayload.serviceName || "باقة خدمات");
         const amountVal = Number(parsedPayload.amount) || 1000;

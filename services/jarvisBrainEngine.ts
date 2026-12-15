@@ -16,6 +16,7 @@ import { readPersistentJson, savePersistentJson } from "./persistentStorage";
 import { getDynamicSaasPlans } from "./saasPlansService";
 import { readPaymobSubscriptions } from "./paymobService";
 import { ACTIVE_GEMINI_TEXT_MODELS } from "./geminiKeyPool";
+import { pgGetBrandLink } from "./postgresService";
 import { formatLiveSocialAndYouTubeContext } from "./jarvisTools/metaAnalyticsFormatter";
 import { executeTradingOrWallTool } from "./jarvisTools/tradingAndWallTools";
 import { executeNavigateJarvisUiTool, resolveFallbackUiAction } from "./jarvisTools/navigationTools";
@@ -657,12 +658,14 @@ export async function runJarvisBrainConversation(
       const quickTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
         Promise.race([p.catch(() => fallback), new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 
+      const pgLink = await quickTimeout<any>(pgGetBrandLink(activeBrandKeyForLive), 1200, null);
       let studioClinicId = String(
-        (resolvedBrand as any)?.titoStudioClinicId ||
+        pgLink?.studioClinicId ||
+          (resolvedBrand as any)?.titoStudioClinicId ||
           (activeBrandKeyForLive === "tito_media" ? "brand_1779847291377" : activeBrandKeyForLive)
       ).trim();
 
-      const liveBrandsRes: any = await quickTimeout(titoStudioApi.listBrands(), 2200, null);
+      const liveBrandsRes: any = await quickTimeout(titoStudioApi.listBrands(), 4000, null);
       const liveList = Array.isArray(liveBrandsRes?.brands)
         ? liveBrandsRes.brands
         : Array.isArray(liveBrandsRes)
@@ -691,34 +694,44 @@ export async function runJarvisBrainConversation(
       if (cachedCtx && cachedCtx.expiresAt > Date.now()) {
         liveSocialAndYouTubeContext = cachedCtx.value;
       } else {
-        const [connStatus, ytAnalytics, metaInsights]: [any, any, any] = await Promise.all([
-          quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 2500, null),
+        const TIMEOUT_SENTINEL = { __timedOut: true } as const;
+        const [connRaw, ytRaw, metaRaw]: [any, any, any] = await Promise.all([
+          quickTimeout<any>(titoStudioApi.getBrandConnectionsStatus(studioClinicId), 4500, TIMEOUT_SENTINEL),
           wantsYoutubeDetails
-            ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 3500, null)
+            ? quickTimeout<any>(titoStudioApi.getYouTubeAnalytics(studioClinicId), 6000, TIMEOUT_SENTINEL)
             : Promise.resolve(null),
           wantsMetaDetails
-            ? quickTimeout<any>(titoStudioApi.getMetaPageInsights(studioClinicId), 3500, null)
+            ? quickTimeout<any>(titoStudioApi.getMetaPageInsights(studioClinicId), 6000, TIMEOUT_SENTINEL)
             : Promise.resolve(null),
         ]);
+        const connTimedOut = Boolean(connRaw?.__timedOut);
+        const ytTimedOut = Boolean(ytRaw?.__timedOut);
+        const metaTimedOut = Boolean(metaRaw?.__timedOut);
+        const connStatus = connTimedOut ? null : connRaw;
+        const ytAnalytics = ytTimedOut ? null : ytRaw;
+        const metaInsights = metaTimedOut ? null : metaRaw;
 
-      const formattedSocial = formatLiveSocialAndYouTubeContext({
-        brandName: mentionedOrSelectedBrand?.name || activeBrandKeyForLive,
-        studioClinicId,
-        connStatus,
-        ytAnalytics,
-        metaInsights,
-      });
-      if (formattedSocial) {
-        liveSocialAndYouTubeContext = formattedSocial;
-        if (brandLiveContextCache.size >= 60) {
-          const oldestKey = brandLiveContextCache.keys().next().value;
-          if (oldestKey) brandLiveContextCache.delete(oldestKey);
-        }
-        brandLiveContextCache.set(cacheKey, {
-          value: liveSocialAndYouTubeContext,
-          expiresAt: Date.now() + BRAND_CONTEXT_CACHE_TTL_MS,
+        const formattedSocial = formatLiveSocialAndYouTubeContext({
+          brandName: mentionedOrSelectedBrand?.name || activeBrandKeyForLive,
+          studioClinicId,
+          connStatus,
+          ytAnalytics,
+          metaInsights,
+          timeouts: { conn: connTimedOut, yt: ytTimedOut, meta: metaTimedOut },
         });
-      }
+        if (formattedSocial) {
+          liveSocialAndYouTubeContext = formattedSocial;
+          if (!connTimedOut && !ytTimedOut && !metaTimedOut) {
+            if (brandLiveContextCache.size >= 60) {
+              const oldestKey = brandLiveContextCache.keys().next().value;
+              if (oldestKey) brandLiveContextCache.delete(oldestKey);
+            }
+            brandLiveContextCache.set(cacheKey, {
+              value: liveSocialAndYouTubeContext,
+              expiresAt: Date.now() + BRAND_CONTEXT_CACHE_TTL_MS,
+            });
+          }
+        }
       }
     } catch {}
   }

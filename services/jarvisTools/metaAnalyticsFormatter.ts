@@ -4,9 +4,20 @@ export function formatLiveSocialAndYouTubeContext(opts: {
   connStatus: any;
   ytAnalytics: any;
   metaInsights: any;
+  timeouts?: { conn?: boolean; yt?: boolean; meta?: boolean };
 }): string {
-  const { brandName, studioClinicId, connStatus, ytAnalytics, metaInsights } = opts;
-  if (!connStatus && !ytAnalytics && !metaInsights) return "";
+  const { brandName, studioClinicId, connStatus, ytAnalytics, metaInsights, timeouts } = opts;
+  const hasAnyTimeout = Boolean(timeouts?.conn || timeouts?.yt || timeouts?.meta);
+  if (!connStatus && !ytAnalytics && !metaInsights && !hasAnyTimeout) return "";
+
+  const timedOutParts: string[] = [];
+  if (timeouts?.conn) timedOutParts.push("حالة القنوات");
+  if (timeouts?.yt) timedOutParts.push("تحليلات يوتيوب");
+  if (timeouts?.meta) timedOutParts.push("تحليلات فيسبوك وإنستجرام");
+  const timeoutWarningLine =
+    timedOutParts.length > 0
+      ? `⚠️ تعذر مؤقت (مهلة شبكة) في جلب [${timedOutParts.join("، ")}] من الاستوديو للبراند "${brandName}" — أخبر المستخدم بصراحة أن الاتصال بالاستوديو تأخر لحظياً ولا تقل أبداً إنها غير مربوطة!`
+      : "";
 
   const accts: Record<string, any> = (connStatus?.accounts as Record<string, any>) || {};
   const ytList: any[] =
@@ -18,9 +29,10 @@ export function formatLiveSocialAndYouTubeContext(opts: {
   const quota = ytAnalytics?.quota;
   const lines: string[] = [
     `[بيانات القنوات والحسابات الحية الموثقة للبراند النشط الآن (${brandName}, studioId=${studioClinicId})]:`,
-    `- فيسبوك: ${connStatus?.facebook ? `متصل (${accts.metaPageName || "صفحة مربوطة"})` : "غير متصل"} | إنستجرام: ${connStatus?.instagram ? `متصل (${accts.instagramUsername || accts.metaPageName || "حساب مربوط"})` : "غير متصل"}`,
-    `- سناب شات: ${connStatus?.snapchat ? `متصل (${accts.snapchatDisplayName || "مربوط"})` : "غير متصل"} | تيك توك: ${connStatus?.tiktok ? `متصل (${accts.tiktokAccountName || "مربوط"})` : "غير متصل"} | X: ${connStatus?.x ? `متصل (${accts.xAccountName || "مربوط"})` : "غير متصل"} | جوجل بزنس: ${connStatus?.google_business ? `متصل (${accts.googleBusinessTitle || "مربوط"})` : "غير متصل"}`,
-    `- إجمالي قنوات يوتيوب المربوطة: ${ytList.length}`,
+    ...(timeoutWarningLine ? [timeoutWarningLine] : []),
+    `- فيسبوك: ${connStatus?.facebook ? `متصل (${accts.metaPageName || "صفحة مربوطة"})` : timeouts?.conn ? "غير محسم (تأخر استجابة الاستوديو)" : "غير متصل"} | إنستجرام: ${connStatus?.instagram ? `متصل (${accts.instagramUsername || accts.metaPageName || "حساب مربوط"})` : timeouts?.conn ? "غير محسم (تأخر استجابة الاستوديو)" : "غير متصل"}`,
+    `- سناب شات: ${connStatus?.snapchat ? `متصل (${accts.snapchatDisplayName || "مربوط"})` : timeouts?.conn ? "تأخر استجابة" : "غير متصل"} | تيك توك: ${connStatus?.tiktok ? `متصل (${accts.tiktokAccountName || "مربوط"})` : timeouts?.conn ? "تأخر استجابة" : "غير متصل"} | X: ${connStatus?.x ? `متصل (${accts.xAccountName || "مربوط"})` : timeouts?.conn ? "تأخر استجابة" : "غير متصل"} | جوجل بزنس: ${connStatus?.google_business ? `متصل (${accts.googleBusinessTitle || "مربوط"})` : timeouts?.conn ? "تأخر استجابة" : "غير متصل"}`,
+    `- إجمالي قنوات يوتيوب المربوطة: ${ytList.length}${timeouts?.yt && ytList.length === 0 ? " (تأخر جلب تفاصيل يوتيوب لحظياً)" : ""}`,
   ];
 
   for (const ch of ytList) {

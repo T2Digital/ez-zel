@@ -10,6 +10,7 @@ export function signT2AgentSsoToken(params: {
   brandId: string;
   email?: string;
   isMaster?: boolean;
+  allowedWindows?: string[];
   ttlMs?: number;
 }): string {
   const secret = (process.env.T2_AGENT_ADMIN_KEY || process.env.ADMIN_SECRET_KEY || process.env.ADMIN_API_SECRET || "").trim();
@@ -20,7 +21,10 @@ export function signT2AgentSsoToken(params: {
       brandId: params.brandId || "clean_master",
       email: (params.email || (params.isMaster ? "ahm.atya@gmail.com" : "")).trim().toLowerCase(),
       isMaster: Boolean(params.isMaster),
-      exp: Date.now() + (params.ttlMs || 10 * 60 * 1000),
+      ...(Array.isArray(params.allowedWindows) && params.allowedWindows.length > 0
+        ? { allowedWindows: params.allowedWindows }
+        : {}),
+      exp: Date.now() + (params.ttlMs || 2 * 60 * 60 * 1000),
     }),
     "utf8"
   ).toString("base64url");
@@ -30,7 +34,7 @@ export function signT2AgentSsoToken(params: {
 
 export function getT2AgentBaseUrl(): string {
   return (
-    process.env.T2_SALES_URL || process.env.T2_AGENT_API_URL || DEFAULT_T2_AGENT_URL
+    process.env.T2_AGENT_API_URL || process.env.T2_SALES_URL || DEFAULT_T2_AGENT_URL
   ).replace(/\/+$/, "");
 }
 

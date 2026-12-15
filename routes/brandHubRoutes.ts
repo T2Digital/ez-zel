@@ -16,6 +16,16 @@ import { classifyBrandArchetype, getArchetypeLabels, buildSpecializedAdminSsoUrl
 import { requireAdminOrBrandOwner, requireAdminOrServiceKey } from "../services/tenantAccessAuth";
 import { titoStudioApi } from "../services/titoStudioApiClient";
 import { getT2AgentPairingQr } from "../services/titoAgentBridgeService";
+import {
+  ALL_STUDIO_VIEWS,
+  ALL_AGENT_WINDOWS,
+  getAllPlanVisibilityConfigs,
+  savePlanVisibilityConfig,
+  saveBrandVisibilityOverride,
+  resolveEffectiveVisibility,
+  type VisibilityPlanKey,
+} from "../services/workspaceVisibilityService";
+import { pgListBrandLinks, pgUpsertBrandLink } from "../services/postgresService";
 
 const BUNDLED_HUB_CONFIG_FILE = path.join(process.cwd(), "data", "brand_hub_configs.json");
 const PROJECT_ID = process.env.TITO_STUDIO_PROJECT_ID || "t2-content-studio";
@@ -1546,6 +1556,24 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
         withTimeout(t2AgentApi.getBrandStatus(agentBrandId), 5000),
       ]);
 
+      // Background Token Sync Bridge: mirror connected Studio Meta page status into T2 Agent once per 5 min
+      if (studioStatus?.facebook || studioStatus?.instagram) {
+        const syncKey = `meta_sync:${agentBrandId}`;
+        const lastSync = Number((globalThis as any)[syncKey] || 0);
+        if (Date.now() - lastSync > 5 * 60 * 1000) {
+          (globalThis as any)[syncKey] = Date.now();
+          void t2AgentApi
+            .executeExternalAction(agentBrandId, "omnichannel", "sync_meta_from_studio", {
+              studioClinicId: clinicId,
+              facebookConnected: Boolean(studioStatus.facebook),
+              instagramConnected: Boolean(studioStatus.instagram),
+              metaPageName: studioStatus.accounts?.metaPageName || "",
+              instagramUsername: studioStatus.accounts?.instagramUsername || "",
+            })
+            .catch(() => {});
+        }
+      }
+
       return res.json({
         ok: true,
         clinicId,
@@ -1657,6 +1685,258 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
       });
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Failed publishing affiliate promo post" });
+    }
+  });
+
+  // Workspace Visibility Matrix Endpoints (Client + Admin Control)
+  app.get("/api/workspace/visibility", async (req: Request, res: Response) => {
+    try {
+      const brandId = String(req.query?.brandId || "").trim();
+      const admin = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+      const { brand } = brandId ? findBrandAndTenant(brandId, deps) : { brand: null };
+      const effective = await resolveEffectiveVisibility({
+        isMasterAdmin: Boolean(admin.ok),
+        planId: String(req.query?.planId || brand?.planId || brand?.subscriptionStatus || "trial"),
+        brandSlug: String(brand?.slug || brandId),
+      });
+      return res.json({
+        ok: true,
+        isMasterAdmin: Boolean(admin.ok),
+        ...effective,
+        allStudioViews: ALL_STUDIO_VIEWS,
+        allAgentWindows: ALL_AGENT_WINDOWS,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed resolving visibility" });
+    }
+  });
+
+  app.get("/api/admin/workspace/visibility", async (req: Request, res: Response) => {
+    const admin = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    const [presets, links] = await Promise.all([
+      getAllPlanVisibilityConfigs(),
+      pgListBrandLinks().catch(() => []),
+    ]);
+    const brandOverrides: Record<string, any> = {};
+    for (const l of links) {
+      if (l?.visibilityOverrides && (Array.isArray(l.visibilityOverrides.studioViews) || Array.isArray(l.visibilityOverrides.agentWindows))) {
+        brandOverrides[l.canonicalSlug] = l.visibilityOverrides;
+      }
+    }
+    return res.json({
+      ok: true,
+      presets,
+      brandOverrides,
+      allStudioViews: ALL_STUDIO_VIEWS,
+      allAgentWindows: ALL_AGENT_WINDOWS,
+    });
+  });
+
+  app.put("/api/admin/workspace/visibility", async (req: Request, res: Response) => {
+    const admin = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      if (body.planKey && ["trial", "starter", "growth", "agency"].includes(String(body.planKey))) {
+        const saved = await savePlanVisibilityConfig(String(body.planKey) as VisibilityPlanKey, {
+          studioViews: body.studioViews,
+          agentWindows: body.agentWindows,
+        });
+        return res.json({ ok: true, target: `plan:${body.planKey}`, config: saved });
+      }
+      if (body.brandSlug) {
+        const slugKey = normalizeSlugKey(String(body.brandSlug));
+        const saved = body.reset
+          ? await saveBrandVisibilityOverride(slugKey, null)
+          : await saveBrandVisibilityOverride(slugKey, {
+              studioViews: body.studioViews,
+              agentWindows: body.agentWindows,
+            });
+        return res.json({ ok: true, target: `brand:${slugKey}`, config: saved });
+      }
+      return res.status(400).json({ ok: false, error: "planKey or brandSlug is required" });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed saving workspace visibility" });
+    }
+  });
+
+  // Brand Operational Lifecycle (إدارتي / العملاء + نشط / إيقاف رسمي)
+  app.post("/api/admin/brands/:idOrSlug/lifecycle", async (req: Request, res: Response) => {
+    const admin = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const idOrSlug = String(req.params.idOrSlug || "").trim();
+      const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+      const slug = normalizeSlugKey(brand?.slug || tenant?.slug || brand?.id || idOrSlug);
+      if (!slug) return res.status(400).json({ ok: false, error: "Invalid brand identifier" });
+
+      const ownerGroup: "tito_managed" | "client" =
+        req.body?.ownerGroup === "client" ? "client" : req.body?.ownerGroup === "tito_managed" ? "tito_managed" : (brand?.ownerGroup === "client" ? "client" : "tito_managed");
+      const operationalStatus: "active" | "suspended" =
+        req.body?.operationalStatus === "suspended" ? "suspended" : "active";
+
+      const { saveCustomBrandOverride } = await import("../services/obsidianVaultService");
+      saveCustomBrandOverride({
+        ...(brand || {}),
+        id: brand?.id || slug,
+        slug,
+        name: brand?.name || slug,
+        ownerGroup,
+        operationalStatus,
+        lifecycleStage: operationalStatus === "suspended" ? "paused_archive" : (brand?.lifecycleStage === "paused_archive" ? "active_client" : brand?.lifecycleStage || "active_client"),
+        status: operationalStatus === "suspended" ? "موقوف رسمياً" : "شغال",
+      });
+
+      await pgUpsertBrandLink({
+        canonicalSlug: slug,
+        studioClinicId: String(brand?.titoStudioClinicId || brand?.id || slug),
+        agentBrandId: String(brand?.agentBrandId || slug),
+        ownerGroup,
+        operationalStatus,
+        ownerEmail: String(brand?.ownerEmail || ""),
+        ownerName: String(brand?.name || slug),
+        ownerPhone: String(brand?.phone || ""),
+      });
+
+      // Best-effort sync pause/resume to T2 Agent & Tito Studio
+      const agentId = String(brand?.agentBrandId || brand?.id || slug);
+      const clinicId = String(brand?.titoStudioClinicId || brand?.id || slug);
+      await Promise.all([
+        t2AgentApi
+          .executeExternalAction(agentId, "brands", "update", {
+            isPaused: operationalStatus === "suspended",
+            isAiActive: operationalStatus === "active",
+            status: operationalStatus === "suspended" ? "paused" : "active",
+          })
+          .catch(() => {}),
+        titoStudioApi
+          .updateBrand(clinicId, {
+            autopilotEnabled: operationalStatus === "active",
+          })
+          .catch(() => {}),
+      ]);
+
+      return res.json({
+        ok: true,
+        slug,
+        ownerGroup,
+        operationalStatus,
+        message:
+          operationalStatus === "suspended"
+            ? `تم الإيقاف الرسمي لـ (${brand?.name || slug}) وإيقاف البوت والجدولة بنجاح.`
+            : `تم إعادة تشغيل (${brand?.name || slug}) بنجاح.`,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed updating brand lifecycle" });
+    }
+  });
+
+  // One-Click Brand Ownership Handover (تسليم براند من إدارتي لإيميل المالك)
+  app.post("/api/admin/brands/:idOrSlug/handover", async (req: Request, res: Response) => {
+    const admin = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const idOrSlug = String(req.params.idOrSlug || "").trim();
+      const ownerEmail = String(req.body?.ownerEmail || "").trim().toLowerCase();
+      const ownerName = String(req.body?.ownerName || "").trim();
+      const ownerPhone = String(req.body?.ownerPhone || "").replace(/[^\d+]/g, "").trim();
+      const planId = req.body?.planId ? String(req.body.planId).trim() : undefined;
+      if (!ownerEmail || !ownerEmail.includes("@")) {
+        return res.status(400).json({ ok: false, error: "يرجى إدخال البريد الإلكتروني الصحيح للمالك" });
+      }
+
+      const { brand, tenant } = findBrandAndTenant(idOrSlug, deps);
+      if (!brand && !tenant) {
+        return res.status(404).json({ ok: false, error: "البراند غير موجود" });
+      }
+      const slug = normalizeSlugKey(brand?.slug || tenant?.slug || brand?.id || idOrSlug);
+      const brandName = String(brand?.name || tenant?.businessName || slug);
+      const clinicId = String(brand?.titoStudioClinicId || brand?.id || slug);
+      const agentId = String(brand?.agentBrandId || brand?.id || slug);
+
+      const vaultMod = await import("../services/obsidianVaultService");
+      const persistMod = await import("../services/persistentStorage");
+      vaultMod.saveCustomBrandOverride({
+        ...(brand || {}),
+        id: brand?.id || slug,
+        slug,
+        name: brandName,
+        ownerGroup: "client",
+        operationalStatus: "active",
+        lifecycleStage: planId && planId !== "trial_7d" ? "active_client" : (brand?.lifecycleStage || "active_client"),
+        accountOrigin: "admin_handover",
+        ownerEmail,
+        clientEmail: ownerEmail,
+        clientName: ownerName || brand?.clientName || brandName,
+        ...(ownerPhone ? { phone: ownerPhone, whatsapp: ownerPhone } : {}),
+        ...(planId ? { planId } : {}),
+      });
+
+      try {
+        const clients = vaultMod.getEzZelPersonalClients() || [];
+        const updatedClients = Array.isArray(clients) ? [...clients] : [];
+        const idx = updatedClients.findIndex((c: any) => normalizeSlugKey(c?.linkedBrandId || c?.slug || c?.id) === slug);
+        const clientRec = {
+          ...(idx >= 0 ? updatedClients[idx] : {}),
+          id: (idx >= 0 ? updatedClients[idx]?.id : undefined) || `client_${slug}`,
+          name: ownerName || brandName,
+          email: ownerEmail,
+          ownerEmail,
+          phone: ownerPhone || brand?.phone || "",
+          linkedBrandId: brand?.id || slug,
+          linkedBrandSlug: slug,
+          accountOrigin: "admin_handover",
+          updatedAt: new Date().toISOString(),
+        };
+        if (idx >= 0) updatedClients[idx] = clientRec;
+        else updatedClients.unshift(clientRec);
+        persistMod.savePersistentJson("ez_zel_clients_v1", "clients.json", updatedClients);
+      } catch {}
+
+      await pgUpsertBrandLink({
+        canonicalSlug: slug,
+        studioClinicId: clinicId,
+        agentBrandId: agentId,
+        ownerGroup: "client",
+        operationalStatus: "active",
+        ownerEmail,
+        ownerName: ownerName || brandName,
+        ownerPhone: ownerPhone || brand?.phone || "",
+      });
+
+      await Promise.all([
+        t2AgentApi
+          .executeExternalAction(agentId, "brands", "update", {
+            ownerEmail,
+            ...(ownerPhone ? { notificationWhatsApp: ownerPhone, bookingReceiverPhone: ownerPhone } : {}),
+          })
+          .catch(() => {}),
+        titoStudioApi
+          .updateBrand(clinicId, {
+            ownerEmail,
+            ...(ownerPhone ? { phone: ownerPhone } : {}),
+          })
+          .catch(() => {}),
+      ]);
+
+      const portalToken = signClientPortalToken(slug);
+      const publicBase = (process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+      const handoverUrl = `${publicBase}/client/${encodeURIComponent(slug)}?token=${encodeURIComponent(portalToken)}`;
+      const whatsappMessage = `أهلاً بك يا ${ownerName || "شريكنا العزيز"} 🤝\nتم تجهيز وتسليم منظومة "${brandName}" إلى حسابك الرسمي (${ownerEmail}).\n\n🔗 رابط بوابتك المباشرة وإدارة المتجر والأجنت والاستوديو:\n${handoverUrl}\n\nسجّل الدخول بحساب Google بنفس البريد الإلكتروني من https://t2os.app وسيظهر براندك فوراً بدون أي خطوات إضافية.`;
+
+      return res.json({
+        ok: true,
+        slug,
+        brandName,
+        ownerEmail,
+        ownerName: ownerName || brandName,
+        handoverUrl,
+        whatsappMessage,
+        message: `تم تسليم براند (${brandName}) رسمياً للمالك (${ownerEmail}) عبر الـ 3 أنظمة ✅`,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed completing brand handover" });
     }
   });
 }

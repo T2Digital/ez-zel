@@ -1149,14 +1149,174 @@ export async function executeRealJarvisEcosystemAction(input: {
 
     switch (actionType) {
         case 'CONNECT_WHATSAPP_PAIRING': {
-            const rawPhone = String(data.phone || '01013373634').replace(/[^0-9]/g, '');
-            const intlPhone = rawPhone.startsWith('0') ? `2${rawPhone}` : rawPhone;
+            const queryBrand = String(data.brandNameOrId || brandId || '').trim();
+            const normQuery = queryBrand
+                .toLowerCase()
+                .replace(/[\u064B-\u065F\u0670]/g, '')
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ة/g, 'ه')
+                .replace(/ى/g, 'ي')
+                .replace(/\s+/g, ' ')
+                .trim();
 
-            // 1. Ensure the brand is registered in T2-Agent's database first
-            persistBrandUpdateAcrossEcosystem(brandId, { phone: rawPhone });
+            const localBrands = getUnifiedGrowthBrands();
+            let localBrand = localBrands.find((b: any) => {
+                const nName = String(b?.name || '').toLowerCase().replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+                return (
+                    String(b?.id || '').toLowerCase() === queryBrand.toLowerCase() ||
+                    String(b?.slug || '').toLowerCase() === queryBrand.toLowerCase() ||
+                    String(b?.titoStudioClinicId || '').toLowerCase() === queryBrand.toLowerCase() ||
+                    String(b?.agentBrandId || '').toLowerCase() === queryBrand.toLowerCase() ||
+                    (normQuery && (nName === normQuery || nName.includes(normQuery)))
+                );
+            }) || null;
+
+            const { titoStudioApi } = await import('./titoStudioApiClient');
+            const { t2AgentApi, getT2AgentBaseUrl } = await import('./t2AgentApiClient');
+            const { pgUpsertBrandLink } = await import('./postgresService');
+            const { buildAgentPersonaPackage, buildDynamicBrandPalette } = await import('./brandGenesisService');
+
+            let studioBrand: any = null;
+            try {
+                const clinicLookupId = String(localBrand?.titoStudioClinicId || localBrand?.id || brandId || '').trim();
+                if (clinicLookupId) {
+                    studioBrand = await titoStudioApi.getBrand(clinicLookupId).catch(() => null);
+                }
+                if (!studioBrand) {
+                    const allStudio = await titoStudioApi.listBrands().catch(() => []);
+                    studioBrand = (Array.isArray(allStudio) ? allStudio : []).find((sb: any) => {
+                        const sName = String(sb?.name || '').toLowerCase().replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+                        return (
+                            String(sb?.id || '').toLowerCase() === queryBrand.toLowerCase() ||
+                            String(sb?.slug || '').toLowerCase() === queryBrand.toLowerCase() ||
+                            (normQuery && (sName === normQuery || sName.includes(normQuery) || normQuery.includes(sName)))
+                        );
+                    }) || null;
+                }
+            } catch {}
+
+            const resolvedName = String(studioBrand?.name || localBrand?.name || queryBrand || brandId).trim();
+            const canonicalSlug = String(
+                localBrand?.slug ||
+                transliterateArabicToSlug(resolvedName) ||
+                brandId
+            ).toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || brandId;
+            const clinicId = String(studioBrand?.id || localBrand?.titoStudioClinicId || localBrand?.id || canonicalSlug).trim();
+            const agentBrandId = String(localBrand?.agentBrandId || canonicalSlug).trim();
+            const studioPhoneRaw = String(studioBrand?.phone || studioBrand?.whatsapp || localBrand?.phone || '').replace(/[^0-9]/g, '');
+            const businessType = String(studioBrand?.specialty || studioBrand?.businessType || localBrand?.businessType || 'خدمات وأعمال').trim();
+            const catalogItems = Array.isArray(studioBrand?.services)
+                ? studioBrand.services.map((s: any) => (typeof s === 'string' ? { name: s } : s))
+                : Array.isArray(localBrand?.catalog)
+                ? localBrand.catalog
+                : [];
+
+            let studioProvisioned = false;
+            const agentStatusBefore = await t2AgentApi.getBrandStatus(agentBrandId).catch(() => null);
+            if (!localBrand || !agentStatusBefore || agentStatusBefore?.error) {
+                const palette = buildDynamicBrandPalette(businessType, resolvedName);
+                const personaPkg = buildAgentPersonaPackage({
+                    brandName: resolvedName,
+                    businessType,
+                    appTemplate: String(studioBrand?.appTemplate || localBrand?.appTemplate || 'services_booking'),
+                    catalog: catalogItems,
+                    phone: studioPhoneRaw || undefined,
+                    palette,
+                });
+                if (!localBrand) {
+                    saveCustomBrandOverride({
+                        id: canonicalSlug,
+                        slug: canonicalSlug,
+                        name: resolvedName,
+                        businessType,
+                        phone: studioPhoneRaw || '',
+                        whatsapp: studioPhoneRaw || '',
+                        titoStudioClinicId: clinicId,
+                        agentBrandId,
+                        ownerGroup: 'client',
+                        operationalStatus: 'active',
+                        lifecycleStage: 'active_client',
+                        systemPrompt: personaPkg.systemPrompt,
+                        welcomeMessage: personaPkg.welcomeMessage,
+                        source: 'studio_auto_provision',
+                    });
+                }
+                await pgUpsertBrandLink({
+                    canonicalSlug,
+                    studioClinicId: clinicId,
+                    agentBrandId,
+                    ownerGroup: localBrand?.ownerGroup || 'client',
+                    operationalStatus: 'active',
+                    ownerName: resolvedName,
+                    ownerPhone: studioPhoneRaw || '',
+                }).catch(() => {});
+
+                await t2AgentApi.executeExternalAction(agentBrandId, 'brands', 'create', {
+                    brandId: agentBrandId,
+                    name: resolvedName,
+                    businessType,
+                    systemPrompt: personaPkg.systemPrompt,
+                    welcomeMessage: personaPkg.welcomeMessage,
+                    bookingPolicy: personaPkg.bookingPolicy,
+                    phone: studioPhoneRaw || '',
+                    notificationWhatsApp: studioPhoneRaw || '',
+                    bookingReceiverPhone: studioPhoneRaw || '',
+                }).catch(() => {});
+                studioProvisioned = true;
+            }
+
+            const explicitPhone = String(data.phone || '').replace(/[^0-9]/g, '');
+            const isConfirmed = data.confirmed === true || data.confirmed === 'true';
+
+            // Confirm phone from Tito Studio before triggering pairing unless explicitly provided or confirmed
+            if (!explicitPhone && !isConfirmed) {
+                if (studioPhoneRaw) {
+                    return {
+                        success: true,
+                        needsPhoneConfirmation: true,
+                        brandId: canonicalSlug,
+                        agentBrandId,
+                        clinicId,
+                        brandName: resolvedName,
+                        studioPhone: studioPhoneRaw,
+                        studioProvisioned,
+                        message: `${studioProvisioned ? `تم إنشاء ملف (${resolvedName}) في تيتو أجنت من هوية تيتو ستوديو بنجاح. ` : ''}الرقم المسجّل لـ (${resolvedName}) في الإعدادات هو (${studioPhoneRaw}). هل أطلب كود ربط واتساب على نفس الرقم ده ولا حابب تبعت رقم تاني؟`,
+                    };
+                }
+                return {
+                    success: false,
+                    needsPhoneInput: true,
+                    brandId: canonicalSlug,
+                    agentBrandId,
+                    clinicId,
+                    brandName: resolvedName,
+                    studioProvisioned,
+                    message: `تم تجهيز ملف (${resolvedName}) في تيتو أجنت، لكن لم نجد رقم واتساب مسجّلاً له في تيتو ستوديو. ما هو رقم الواتساب المطلوب ربطه؟`,
+                };
+            }
+
+            const rawPhone = (explicitPhone || studioPhoneRaw).replace(/[^0-9]/g, '');
+            if (!rawPhone || rawPhone.length < 10) {
+                return {
+                    success: false,
+                    needsPhoneInput: true,
+                    brandId: canonicalSlug,
+                    agentBrandId,
+                    brandName: resolvedName,
+                    message: `يرجى تزويد رقم واتساب صحيح لبراند (${resolvedName}) لإصدار كود الاقتران.`,
+                };
+            }
+            const intlPhone = rawPhone.startsWith('0') && rawPhone.length === 11 ? `2${rawPhone}` : rawPhone;
+
+            // 1. Ensure the brand & phone are synced across T2OS + T2 Agent
+            persistBrandUpdateAcrossEcosystem(canonicalSlug, { phone: rawPhone, agentBrandId, titoStudioClinicId: clinicId });
+            await t2AgentApi.executeExternalAction(agentBrandId, 'brands', 'update', {
+                phone: rawPhone,
+                notificationWhatsApp: rawPhone,
+                bookingReceiverPhone: rawPhone,
+            }).catch(() => {});
 
             // 2. Attempt live Baileys Pairing Code & QR retrieval from T2-Agent server
-            const { getT2AgentBaseUrl } = await import('./t2AgentApiClient');
             const candidateAgentUrls = [
                 getT2AgentBaseUrl(),
                 process.env.T2_AGENT_URL,
@@ -1171,31 +1331,41 @@ export async function executeRealJarvisEcosystemAction(input: {
             const agentHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
             if (adminKey) agentHeaders['x-admin-key'] = adminKey;
 
+            try {
+                const sdkPair: any = await t2AgentApi.requestPairingCode(agentBrandId, intlPhone);
+                if (sdkPair?.pairingCode || sdkPair?.code) {
+                    livePairingCode = sdkPair.pairingCode || sdkPair.code;
+                    liveBaileysConnected = true;
+                }
+            } catch {}
+
             for (const baseUrl of candidateAgentUrls) {
                 try {
                     const cleanBase = baseUrl.replace(/\/$/, '');
-                    const pairResp = await fetch(`${cleanBase}/api/brands/${encodeURIComponent(brandId)}/pair-phone`, {
-                        method: 'POST',
-                        headers: agentHeaders,
-                        body: JSON.stringify({ phoneNumber: intlPhone }),
-                        signal: AbortSignal.timeout(7000)
-                    });
-                    if (pairResp.ok) {
-                        const pairJson: any = await pairResp.json();
-                        if (pairJson?.pairingCode) {
-                            livePairingCode = pairJson.pairingCode;
-                            liveBaileysConnected = true;
+                    if (!livePairingCode) {
+                        const pairResp = await fetch(`${cleanBase}/api/brands/${encodeURIComponent(agentBrandId)}/pair-phone`, {
+                            method: 'POST',
+                            headers: agentHeaders,
+                            body: JSON.stringify({ phoneNumber: intlPhone }),
+                            signal: AbortSignal.timeout(7000)
+                        });
+                        if (pairResp.ok) {
+                            const pairJson: any = await pairResp.json();
+                            if (pairJson?.pairingCode || pairJson?.code) {
+                                livePairingCode = pairJson.pairingCode || pairJson.code;
+                                liveBaileysConnected = true;
+                            }
                         }
                     }
-                    const qrResp = await fetch(`${cleanBase}/api/brands/${encodeURIComponent(brandId)}/qr`, {
+                    const qrResp = await fetch(`${cleanBase}/api/brands/${encodeURIComponent(agentBrandId)}/qr`, {
                         method: 'GET',
                         headers: agentHeaders,
                         signal: AbortSignal.timeout(4000)
                     });
                     if (qrResp.ok) {
                         const qrJson: any = await qrResp.json();
-                        if (qrJson?.pairingCode && !livePairingCode) {
-                            livePairingCode = qrJson.pairingCode;
+                        if ((qrJson?.pairingCode || qrJson?.code) && !livePairingCode) {
+                            livePairingCode = qrJson.pairingCode || qrJson.code;
                             liveBaileysConnected = true;
                         }
                         if (qrJson?.qr) liveQrDataUrl = qrJson.qr;
@@ -1207,36 +1377,59 @@ export async function executeRealJarvisEcosystemAction(input: {
             if (!livePairingCode && !liveQrDataUrl) {
                 return {
                     success: false,
-                    brandId,
+                    brandId: canonicalSlug,
+                    agentBrandId,
                     phone: rawPhone,
                     pairingCode: '',
                     liveBaileysConnected: false,
                     qrDataUrl: '',
-                    message: `تعذر استخراج كود اقتران واتساب الحي من خادم T2 Agent لرقم (${rawPhone}) حالياً. يرجى التأكد من صيغة الرقم أو المحاولة بعد ثوانٍ.`
+                    message: `تعذر استخراج كود اقتران واتساب الحي من خادم T2 Agent لبراند (${resolvedName}) برقم (${rawPhone}) حالياً. يرجى التأكد من صيغة الرقم أو المحاولة بعد ثوانٍ.`
                 };
             }
 
             const pairingCode = livePairingCode || '';
             const qrDataUrl = liveQrDataUrl || '';
 
+            const { signClientPortalToken } = await import('../routes/tenantErpRoutes');
+            const portalToken = signClientPortalToken(canonicalSlug);
+            const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
+            const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(canonicalSlug)}?token=${encodeURIComponent(portalToken)}&tab=whatsapp`;
+
+            let deliveredViaPlatformWhatsapp = false;
+            try {
+                const waNotifyMsg = pairingCode
+                    ? `أهلاً بك من منظومة T2OS 🤝\nكود ربط واتساب لبراند (${resolvedName}) هو: *${pairingCode}*\n\nافتح واتساب > الأجهزة المرتبطة > الربط برقم الهاتف وأدخل الكود.\nأو افتح صفحة الربط المباشرة في حسابك:\n${clientPortalUrl}`
+                    : `أهلاً بك من منظومة T2OS 🤝\nتم تجهيز جلسة ربط واتساب لبراند (${resolvedName}).\nافتح صفحة العميل لمسح رمز QR فوراً:\n${clientPortalUrl}`;
+                const sent = await t2AgentApi.sendManualReply('t2_digital_os', intlPhone, waNotifyMsg);
+                deliveredViaPlatformWhatsapp = Boolean(sent && !sent?.error);
+            } catch {}
+
             broadcastGatewayEvent('WHATSAPP_PAIRING_READY', {
-                brandId,
+                brandId: canonicalSlug,
+                agentBrandId,
                 phone: rawPhone,
                 pairingCode,
+                clientPortalUrl,
+                deliveredViaPlatformWhatsapp,
                 liveBaileysConnected,
                 timestamp: new Date().toISOString()
             });
 
             return {
                 success: true,
-                brandId,
+                brandId: canonicalSlug,
+                agentBrandId,
+                brandName: resolvedName,
                 phone: rawPhone,
                 pairingCode,
                 liveBaileysConnected,
                 qrDataUrl,
+                clientPortalUrl,
+                deliveredViaPlatformWhatsapp,
+                studioProvisioned,
                 message: pairingCode
-                    ? `تم استخراج كود اقتران واتساب الرسمي الحي (${pairingCode}) من محرك Baileys لرقم (${rawPhone})! افتح واتساب > الأجهزة المرتبطة > الربط برقم الهاتف وأدخل الكود فوراً.`
-                    : `تم تجهيز رمز QR الحي من محرك Baileys لرقم (${rawPhone})! امسحه من واتساب > الأجهزة المرتبطة.`
+                    ? `تم استخراج كود اقتران واتساب الحي (${pairingCode}) لبراند (${resolvedName}) على رقم (${rawPhone})${deliveredViaPlatformWhatsapp ? ' وإرساله مباشرة عبر واتساب المنظومة' : ''}. رابط صفحة العميل للربط: ${clientPortalUrl}`
+                    : `تم تجهيز رمز QR الحي لبراند (${resolvedName}) على رقم (${rawPhone}). رابط صفحة العميل: ${clientPortalUrl}`
             };
         }
 

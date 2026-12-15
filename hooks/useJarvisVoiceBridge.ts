@@ -109,6 +109,7 @@ export function useJarvisVoiceBridge(params: UseJarvisVoiceBridgeParams) {
     setIsPlayingVoice,
     setIsThinking,
     liveVoiceMode,
+    isLiveApiConnected,
     setIsLiveApiConnected,
     voicePhaseRef,
     setVoicePhaseSync,
@@ -1041,6 +1042,13 @@ export function useJarvisVoiceBridge(params: UseJarvisVoiceBridgeParams) {
     return ok;
   };
   startGeminiLiveVoiceRef.current = startGeminiLiveVoice;
+
+  useEffect(() => {
+    if (!isLiveApiConnected) return;
+    const nextBrandId = String(currentSelectedBrand?.slug || currentSelectedBrand?.id || selectedBrandId || '');
+    const nextBrandName = String(currentSelectedBrand?.name || '');
+    jarvisVoiceSocket.updateContext(nextBrandId, nextBrandName);
+  }, [isLiveApiConnected, selectedBrandId, currentSelectedBrand?.id, currentSelectedBrand?.slug, currentSelectedBrand?.name]);
 
   const handleToggleListening = async () => {
     try {

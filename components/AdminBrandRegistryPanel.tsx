@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Database, ExternalLink, PauseCircle, RefreshCw, Rocket, Save, Search, Sliders, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Copy, Database, ExternalLink, PauseCircle, PlayCircle, RefreshCw, Rocket, Save, Search, Sliders, Sparkles, UserCheck, X } from 'lucide-react';
 import { getAdminAuthHeaders } from '../services/adminIdentity';
 
 const JarvisBrandCommandHub = React.lazy(() =>
@@ -35,6 +35,10 @@ interface RegistryBrand {
   planId?: string;
   planAmount?: number;
   subscriptionPlan?: string;
+  ownerGroup?: 'tito_managed' | 'client';
+  operationalStatus?: 'active' | 'suspended';
+  ownerEmail?: string;
+  ownerName?: string;
   readiness?: BrandReadiness;
 }
 
@@ -54,9 +58,16 @@ export const AdminBrandRegistryPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filterStage, setFilterStage] = useState<'all' | LifecycleStage>('all');
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'tito_managed' | 'client' | 'suspended'>('all');
   const [search, setSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [controllingBrand, setControllingBrand] = useState<RegistryBrand | null>(null);
+  const [handoverBrand, setHandoverBrand] = useState<RegistryBrand | null>(null);
+  const [handoverEmail, setHandoverEmail] = useState('');
+  const [handoverName, setHandoverName] = useState('');
+  const [handoverPhone, setHandoverPhone] = useState('');
+  const [handoverBusy, setHandoverBusy] = useState(false);
+  const [handoverResult, setHandoverResult] = useState<{ handoverUrl: string; whatsappMessage: string; message: string } | null>(null);
 
   const loadRegistry = useCallback(async () => {
     setLoading(true);
@@ -265,6 +276,138 @@ export const AdminBrandRegistryPanel: React.FC = () => {
     }
   };
 
+  const handleToggleOperationalStatus = async (brand: RegistryBrand) => {
+    setBusyId(brand.id);
+    setStatusMsg(null);
+    const nextOp: 'active' | 'suspended' = brand.operationalStatus === 'suspended' ? 'active' : 'suspended';
+    try {
+      const headers = await getAdminHeaders();
+      const targetId = encodeURIComponent(brand.canonicalId || brand.slug || brand.id);
+      const res = await fetch(`/api/admin/brands/${targetId}/lifecycle`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ownerGroup: brand.ownerGroup || 'tito_managed',
+          operationalStatus: nextOp,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        setBrands((prev) =>
+          prev.map((x) =>
+            x.id === brand.id
+              ? {
+                  ...x,
+                  operationalStatus: nextOp,
+                  lifecycleStage: nextOp === 'suspended' ? 'paused_archive' : (x.lifecycleStage === 'paused_archive' ? 'active_client' : x.lifecycleStage),
+                }
+              : x
+          )
+        );
+        setStatusMsg({ type: 'ok', text: data.message || `تم تحديث حالة التشغيل لـ (${brand.name})` });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تغيير حالة التشغيل' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تحديث حالة التشغيل' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSwitchOwnerGroup = async (brand: RegistryBrand, ownerGroup: 'tito_managed' | 'client') => {
+    setBusyId(brand.id);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminHeaders();
+      const targetId = encodeURIComponent(brand.canonicalId || brand.slug || brand.id);
+      const res = await fetch(`/api/admin/brands/${targetId}/lifecycle`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ownerGroup,
+          operationalStatus: brand.operationalStatus || 'active',
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        setBrands((prev) => prev.map((x) => (x.id === brand.id ? { ...x, ownerGroup } : x)));
+        setStatusMsg({
+          type: 'ok',
+          text: `تم تصنيف (${brand.name}) تحت: ${ownerGroup === 'client' ? '👤 حسابات العملاء' : '👑 إدارتي (تيتو)'}`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تغيير تصنيف الملكية' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تحديث تصنيف الملكية' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openHandoverModal = (brand: RegistryBrand) => {
+    setHandoverBrand(brand);
+    setHandoverEmail(brand.ownerEmail || '');
+    setHandoverName(brand.ownerName || '');
+    setHandoverPhone(brand.phone || '');
+    setHandoverResult(null);
+  };
+
+  const submitHandover = async () => {
+    if (!handoverBrand) return;
+    setHandoverBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminHeaders();
+      const targetId = encodeURIComponent(handoverBrand.canonicalId || handoverBrand.slug || handoverBrand.id);
+      const res = await fetch(`/api/admin/brands/${targetId}/handover`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ownerEmail: handoverEmail.trim(),
+          ownerName: handoverName.trim(),
+          ownerPhone: handoverPhone.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        setHandoverResult({
+          handoverUrl: data.handoverUrl || '',
+          whatsappMessage: data.whatsappMessage || '',
+          message: data.message || 'تم تسليم البراند بنجاح ✅',
+        });
+        setBrands((prev) =>
+          prev.map((x) =>
+            x.id === handoverBrand.id
+              ? {
+                  ...x,
+                  ownerGroup: 'client',
+                  operationalStatus: 'active',
+                  ownerEmail: data.ownerEmail || handoverEmail.trim(),
+                  ownerName: data.ownerName || handoverName.trim(),
+                }
+              : x
+          )
+        );
+        setStatusMsg({ type: 'ok', text: data.message || 'تم تسليم البراند للمالك بنجاح' });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تسليم البراند' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء تسليم البراند' });
+    } finally {
+      setHandoverBusy(false);
+    }
+  };
+
+  const ownerCounts = {
+    all: brands.length,
+    tito_managed: brands.filter((b) => (b.ownerGroup || 'tito_managed') === 'tito_managed' && b.operationalStatus !== 'suspended').length,
+    client: brands.filter((b) => b.ownerGroup === 'client' && b.operationalStatus !== 'suspended').length,
+    suspended: brands.filter((b) => b.operationalStatus === 'suspended').length,
+  };
+
   const counts = {
     all: brands.length,
     active_client: brands.filter((b) => b.lifecycleStage === 'active_client').length,
@@ -275,9 +418,12 @@ export const AdminBrandRegistryPanel: React.FC = () => {
 
   const filtered = brands.filter((b) => {
     if (filterStage !== 'all' && b.lifecycleStage !== filterStage) return false;
+    if (ownerFilter === 'tito_managed' && ((b.ownerGroup || 'tito_managed') !== 'tito_managed' || b.operationalStatus === 'suspended')) return false;
+    if (ownerFilter === 'client' && (b.ownerGroup !== 'client' || b.operationalStatus === 'suspended')) return false;
+    if (ownerFilter === 'suspended' && b.operationalStatus !== 'suspended') return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return `${b.name} ${b.id} ${b.slug} ${b.businessType}`.toLowerCase().includes(q);
+    return `${b.name} ${b.id} ${b.slug} ${b.businessType} ${b.ownerEmail || ''}`.toLowerCase().includes(q);
   });
 
   return (
@@ -334,6 +480,31 @@ export const AdminBrandRegistryPanel: React.FC = () => {
         </div>
       )}
 
+      {/* Ownership & Operational Status Filter Bar */}
+      <div className="flex flex-wrap items-center gap-2 bg-[#0c1220] border border-cyan-500/20 rounded-2xl p-2.5">
+        <span className="text-[11px] font-black text-cyan-300 px-2">فصل الحسابات:</span>
+        {(
+          [
+            ['all', `الكل (${ownerCounts.all})`],
+            ['tito_managed', `👑 إدارتي (${ownerCounts.tito_managed})`],
+            ['client', `👤 العملاء (${ownerCounts.client})`],
+            ['suspended', `⏸️ الموقوفة رسمياً (${ownerCounts.suspended})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setOwnerFilter(key)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black border transition ${
+              ownerFilter === key
+                ? 'bg-emerald-500 text-black border-emerald-400'
+                : 'bg-[#111] text-white/75 border-white/10 hover:border-white/30'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -389,6 +560,25 @@ export const AdminBrandRegistryPanel: React.FC = () => {
                       <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${meta.badgeClass}`}>
                         {meta.label}
                       </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${
+                          b.ownerGroup === 'client'
+                            ? 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40'
+                            : 'bg-cyan-500/15 text-cyan-200 border-cyan-500/35'
+                        }`}
+                      >
+                        {b.ownerGroup === 'client' ? '👤 عميل' : '👑 إدارتي'}
+                      </span>
+                      {b.operationalStatus === 'suspended' && (
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-rose-500/25 text-rose-200 border border-rose-500/50">
+                          ⏸️ موقوف رسمياً
+                        </span>
+                      )}
+                      {b.ownerEmail && (
+                        <span className="text-[10px] font-mono text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-md">
+                          {b.ownerEmail}
+                        </span>
+                      )}
                       {(b.planAmount || b.lifecycleStage === 'active_client') && (
                         <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
                           👑 باقة {(b.planAmount || 5000).toLocaleString()} ج.م (50/50)
@@ -553,6 +743,36 @@ export const AdminBrandRegistryPanel: React.FC = () => {
                       <span>🤖 واتساب وميتا</span>
                     </button>
                     <button
+                      onClick={() => handleSwitchOwnerGroup(b, b.ownerGroup === 'client' ? 'tito_managed' : 'client')}
+                      disabled={isBusy}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-indigo-500/20 border border-indigo-500/40 hover:bg-indigo-500/30 text-indigo-200 text-xs font-black disabled:opacity-50"
+                      title="نقل التصنيف بين إدارتي والعملاء"
+                    >
+                      <span>{b.ownerGroup === 'client' ? '👑 نقل لإدارتي' : '👤 نقل للعملاء'}</span>
+                    </button>
+                    <button
+                      onClick={() => handleToggleOperationalStatus(b)}
+                      disabled={isBusy}
+                      className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl border text-xs font-black disabled:opacity-50 ${
+                        b.operationalStatus === 'suspended'
+                          ? 'bg-emerald-500/25 border-emerald-500/50 text-emerald-200 hover:bg-emerald-500/35'
+                          : 'bg-rose-500/20 border-rose-500/40 text-rose-200 hover:bg-rose-500/30'
+                      }`}
+                      title="تبديل حالة التشغيل الرسمية وإيقاف/تفعيل البوت والجدولة"
+                    >
+                      {b.operationalStatus === 'suspended' ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
+                      <span>{b.operationalStatus === 'suspended' ? 'إعادة تشغيل' : 'إيقاف رسمي'}</span>
+                    </button>
+                    <button
+                      onClick={() => openHandoverModal(b)}
+                      disabled={isBusy}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-teal-500/20 border border-teal-400/50 hover:bg-teal-500/30 text-teal-200 text-xs font-black disabled:opacity-50"
+                      title="تسليم ملكية البراند لإيميل المالك الحقيقي وإصدار رابط البوابة الفوري"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>🤝 تسليم للمالك</span>
+                    </button>
+                    <button
                       onClick={() => saveBrandEntry(b)}
                       disabled={isBusy}
                       className="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-black disabled:opacity-50"
@@ -565,6 +785,112 @@ export const AdminBrandRegistryPanel: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* One-Click Brand Ownership Handover Modal */}
+      {handoverBrand && (
+        <div className="fixed inset-0 z-[245] bg-black/85 backdrop-blur-md flex items-center justify-center p-4" dir="rtl">
+          <div className="w-full max-w-lg bg-[#040b18] border border-teal-500/45 rounded-3xl p-5 space-y-4 shadow-[0_0_50px_rgba(20,184,166,0.22)]">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="text-sm font-black text-white">🤝 تسليم ملكية البراند للمالك: {handoverBrand.name}</h3>
+                <p className="text-[11px] text-white/55 mt-0.5">يحدّث المالك في الظل + الاستوديو + الأيجنت + PostgreSQL ويصدر رابط دخول مباشر</p>
+              </div>
+              <button
+                onClick={() => setHandoverBrand(null)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-rose-500/25 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-white/75 mb-1">البريد الإلكتروني للمالك (Google / Login Email) *</label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={handoverEmail}
+                  onChange={(e) => setHandoverEmail(e.target.value)}
+                  placeholder="owner@company.com"
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:border-teal-400 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-white/75 mb-1">اسم المالك (اختياري)</label>
+                  <input
+                    type="text"
+                    value={handoverName}
+                    onChange={(e) => setHandoverName(e.target.value)}
+                    placeholder="أحمد محمد"
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:border-teal-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-white/75 mb-1">رقم واتساب المالك (اختياري)</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={handoverPhone}
+                    onChange={(e) => setHandoverPhone(e.target.value)}
+                    placeholder="2010..."
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:border-teal-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {handoverResult && (
+              <div className="bg-emerald-500/10 border border-emerald-500/35 rounded-2xl p-3 space-y-2.5 text-xs">
+                <p className="font-black text-emerald-300">{handoverResult.message}</p>
+                <div className="bg-black/50 border border-white/10 rounded-xl p-2 flex items-center justify-between gap-2">
+                  <span dir="ltr" className="text-[11px] text-cyan-300 truncate">{handoverResult.handoverUrl}</span>
+                  <button
+                    onClick={() => navigator.clipboard?.writeText(handoverResult.handoverUrl)}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-200 font-bold hover:bg-cyan-500/30 flex items-center gap-1"
+                  >
+                    <Copy className="w-3 h-3" /> نسخ الرابط
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => navigator.clipboard?.writeText(handoverResult.whatsappMessage)}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px]"
+                  >
+                    📋 نسخ رسالة التسليم الكاملة
+                  </button>
+                  {handoverPhone && (
+                    <a
+                      href={`https://wa.me/${encodeURIComponent(handoverPhone.replace(/[^\d]/g, ''))}?text=${encodeURIComponent(handoverResult.whatsappMessage)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-bold text-[11px]"
+                    >
+                      💬 إرسال للمالك عبر واتساب
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setHandoverBrand(null)}
+                className="px-4 py-2 rounded-xl bg-white/10 text-white/80 text-xs font-bold hover:bg-white/20"
+              >
+                إغلاق
+              </button>
+              <button
+                onClick={submitHandover}
+                disabled={handoverBusy || !handoverEmail.trim().includes('@')}
+                className="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-black text-xs font-black disabled:opacity-50"
+              >
+                {handoverBusy ? 'جاري التسليم...' : '✅ تأكيد التسليم وتوليد الرابط'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

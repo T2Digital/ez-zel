@@ -990,9 +990,9 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
           {[
             { id: 'app', label: 'التطبيق والهوية', icon: Smartphone },
-            { id: 'social', label: 'السوشيال والاستوديو', icon: Share2 },
-            { id: 'agent', label: 'الأجنت وشات العملاء', icon: Bot },
-            { id: 'brain', label: 'تغذية المعرفة', icon: Brain },
+            { id: 'social', label: 'القنوات والاستوديو الحقيقي', icon: Share2 },
+            { id: 'agent', label: 'تيتو أجنت الحقيقي', icon: Bot },
+            { id: 'brain', label: 'بيانات البراند الموحدة', icon: Brain },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = section === tab.id;
@@ -1215,180 +1215,60 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
           </div>
         )}
 
-        {/* PILLAR 3: SALES AGENT TRAINING & LIVE INBOX */}
+        {/* PILLAR 3: REAL T2 AGENT LAUNCHPAD (ZERO DUPLICATE FORMS) */}
         {section === 'agent' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <div className="p-4 rounded-2xl bg-[#04091a]/90 border border-white/10 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black text-purple-300 flex items-center gap-1.5">
+          <div className="p-5 rounded-2xl bg-[#04091a]/90 border border-emerald-500/30 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-black text-emerald-300 flex items-center gap-2">
                   <Bot className="w-4 h-4" />
-                  تدريب وكيل المبيعات للبراند
+                  إدارة وكيل المبيعات والواتساب من التطبيق الحقيقي مباشرة (T2 Agent)
                 </h4>
-                {onOpenWhatsAppModal && (
-                  <button
-                    onClick={() => onOpenWhatsAppModal(activeBrandId)}
-                    className="text-[11px] font-bold text-emerald-300 hover:underline cursor-pointer"
-                  >
-                    إعدادات ربط الواتساب ↗
-                  </button>
-                )}
+                <p className="text-xs text-white/60 mt-1">
+                  بدلاً من تكرار الإعدادات، افتح لوحة T2 Agent الأصلية لتعديل النبرة والأصوات (Gemini Puck/Kore)، قواعد الرد، واتساب QR، وصندوق المحادثات.
+                </p>
               </div>
-
-              <div>
-                <label className="text-[10px] text-white/60 block mb-1">أسلوب ونبرة الرد</label>
-                <input
-                  value={tone}
-                  onChange={(e) => setTone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-white text-xs focus:border-purple-400 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-white/60 block mb-1">
-                  {scopedBrandData?.appTemplate === 'services_booking'
-                    ? 'سياسة المواعيد والتنفيذ والعربون'
-                    : 'سياسة الشحن والضمان والدفع'}
-                </label>
-                <textarea
-                  rows={2}
-                  value={shippingPolicy}
-                  onChange={(e) => setShippingPolicy(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-white text-xs focus:border-purple-400 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-white/60 block mb-1">قواعد ممنوعة / تنبيهات للأجنت</label>
-                <textarea
-                  rows={2}
-                  value={forbiddenTopics}
-                  onChange={(e) => setForbiddenTopics(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-white text-xs focus:border-purple-400 focus:outline-none"
-                />
-              </div>
-
               <button
-                onClick={() => handleSaveChanges('تم حفظ تدريب الأجنت وتفعيله فوراً ✅')}
-                disabled={saving}
-                className="px-4 py-2 rounded-xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                type="button"
+                onClick={async () => {
+                  try {
+                    const headers = await getAuthHeaders();
+                    const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(activeBrandId)}&window=crm`, { headers });
+                    const d = await res.json().catch(() => null);
+                    if (d?.ok && d?.agentFullUrl) {
+                      window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+                  } catch {}
+                  window.open(brandData?.agentPortalUrl || `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(activeBrandId)}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer flex items-center gap-1.5"
               >
-                <Save className="w-3.5 h-3.5" />
-                <span>حفظ تدريب الأجنت</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>فتح شاشة T2 Agent الكاملة</span>
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#04091a]/90 border border-white/10 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h4 className="text-xs font-black text-cyan-300 flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4" />
-                  تجربة وتدريب T2 Agent + شات العملاء الفعلي
-                </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {[
+                { win: 'crm', title: '💬 صندوق المحادثات CRM', desc: 'الرد المباشر والاستلام اليدوي لواتساب وماسنجر' },
+                { win: 'playground', title: '🎙️ إعدادات النشاط والأصوات', desc: 'الشخصية، System Prompt، الأصوات والملفات' },
+                { win: 'qr', title: '📱 ربط واتساب QR / كود', desc: 'اقتران فوري أو ربط رقم إضافي للبراند' },
+                { win: 'calendar', title: '📅 الحجوزات والكتالوج', desc: 'جدول المواعيد ومزامنة أسعار المنتجات' },
+              ].map((card) => (
                 <button
-                  onClick={async () => {
-                    try {
-                      const headers = await getAuthHeaders();
-                      const res = await fetch(`/api/embed/signed-urls?brandId=${encodeURIComponent(activeBrandId)}&window=crm`, { headers });
-                      const d = await res.json().catch(() => null);
-                      if (d?.ok && d?.agentFullUrl) {
-                        window.open(d.agentFullUrl, '_blank', 'noopener,noreferrer');
-                        return;
-                      }
-                    } catch {}
-                    window.open(brandData?.agentPortalUrl || `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(activeBrandId)}`, '_blank', 'noopener,noreferrer');
+                  key={card.win}
+                  type="button"
+                  onClick={() => {
+                    if (onOpenRealAgent) onOpenRealAgent(activeBrandId, card.win);
+                    else if (card.win === 'qr' && onOpenWhatsAppModal) onOpenWhatsAppModal(activeBrandId);
                   }}
-                  className="text-[11px] font-bold text-purple-300 hover:underline cursor-pointer"
+                  className="p-3.5 rounded-2xl bg-black/50 hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-400/45 text-right space-y-1 transition cursor-pointer"
                 >
-                  فتح شاشة T2 Agent الكاملة ↗
+                  <div className="text-xs font-black text-white">{card.title}</div>
+                  <div className="text-[11px] text-white/55">{card.desc}</div>
                 </button>
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  value={testInput}
-                  onChange={(e) => setTestInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleTestAgent()}
-                  placeholder="اكتب سؤال عميل لتجربة رد الأجنت..."
-                  className="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-white text-xs focus:border-cyan-400 focus:outline-none"
-                />
-                <button
-                  onClick={handleTestAgent}
-                  disabled={testingAgent}
-                  className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-60 shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{testingAgent ? '...' : 'اختبر'}</span>
-                </button>
-              </div>
-
-              {testReply && (
-                <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/35 text-xs text-white space-y-2 leading-relaxed">
-                  <div className="text-[10px] font-bold text-cyan-300">رد وكيل المبيعات التجريبي:</div>
-                  <div>{testReply}</div>
-                  <div className="pt-2 border-t border-white/10 flex gap-2">
-                    <input
-                      value={correctedAnswer}
-                      onChange={(e) => setCorrectedAnswer(e.target.value)}
-                      placeholder="لو الرد محتاج تعديل: اكتب الإجابة الصح هنا لتدريب T2 Agent..."
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/60 border border-white/15 text-white text-[11px] focus:border-emerald-400 focus:outline-none"
-                    />
-                    <button
-                      onClick={handleSavePlaygroundCorrection}
-                      disabled={savingCorrection || !correctedAnswer.trim()}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-[11px] font-black cursor-pointer disabled:opacity-50 shrink-0"
-                    >
-                      {savingCorrection ? '...' : 'حفظ التدريب'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-white/10 space-y-2 max-h-56 overflow-y-auto">
-                <div className="flex items-center justify-between text-[10px] font-bold text-white/60">
-                  <span>
-                    محادثات العملاء ({brandData?.liveAgentSource === 't2_ai_agent_live' ? 'مربوط حياً مع T2 Agent ✅' : 'متصل عند تشغيل T2 Agent'})
-                  </span>
-                  <span>{(brandData?.recentConversations || []).length} محادثة</span>
-                </div>
-                {(brandData?.recentConversations || []).length === 0 ? (
-                  <p className="text-[11px] text-white/45 py-3 text-center">لا توجد محادثات مسجلة لهذا البراند في T2 Agent حالياً.</p>
-                ) : (
-                  (brandData?.recentConversations || []).map((c: any) => (
-                    <div key={c.id} className="p-2.5 rounded-xl bg-black/45 border border-white/10 space-y-1.5 text-[11px]">
-                      <div className="flex items-center justify-between text-white/60 text-[10px]">
-                        <span className="font-bold text-cyan-300">{c.customerName} ({c.channel})</span>
-                        <div className="flex items-center gap-2">
-                          <span>{c.time}</span>
-                          {c.phone && (
-                            <button
-                              onClick={() => setReplyTargetPhone(replyTargetPhone === c.phone ? null : c.phone)}
-                              className="text-emerald-300 hover:underline font-bold cursor-pointer"
-                            >
-                              رد يدوي
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {c.lastMessage && <div className="text-white/90">العميل: {c.lastMessage}</div>}
-                      {c.agentReply && <div className="text-emerald-300/90">الأجنت: {c.agentReply}</div>}
-                      {replyTargetPhone === c.phone && c.phone && (
-                        <div className="flex gap-1.5 pt-1">
-                          <input
-                            value={manualReplyText}
-                            onChange={(e) => setManualReplyText(e.target.value)}
-                            placeholder="اكتب ردك المباشر على واتساب/سوشيال العميل..."
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/70 border border-emerald-400/40 text-white text-[11px] focus:outline-none"
-                          />
-                          <button
-                            onClick={() => handleSendManualReply(c.phone)}
-                            disabled={sendingManualReply || !manualReplyText.trim()}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-[11px] font-black cursor-pointer disabled:opacity-50"
-                          >
-                            {sendingManualReply ? '...' : 'إرسال'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
+              ))}
             </div>
           </div>
         )}

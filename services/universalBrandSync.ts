@@ -60,8 +60,17 @@ export interface UniversalBrandPayload {
     ownerEmail?: string;
     systemPrompt?: string;
     slogan?: string;
+    logoUrl?: string;
     primaryColor?: string;
+    secondaryColor?: string;
     accentColor?: string;
+    gradientCss?: string;
+    welcomeMessage?: string;
+    voiceGender?: string;
+    voiceMode?: string;
+    bookingPolicy?: string;
+    paymentMethods?: string;
+    prohibitedRules?: string;
     planType?: string | number;
     adBudgetRatio?: number;
     productsCatalog?: any[];
@@ -188,8 +197,11 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
             ownerEmail: payload.ownerEmail ? String(payload.ownerEmail).trim().toLowerCase() : (ezBrands[brandId]?.ownerEmail || ''),
             slogan: payload.slogan || `أفضل خدمات ${businessType} بضمان كامل`,
             systemPrompt: defaultSystemPrompt,
-            primaryColor: payload.primaryColor || '#06b6d4',
-            accentColor: payload.accentColor || '#38bdf8',
+            logoUrl: payload.logoUrl || ezBrands[brandId]?.logoUrl || '',
+            primaryColor: payload.primaryColor || '#6366f1',
+            secondaryColor: payload.secondaryColor || ezBrands[brandId]?.secondaryColor || '#0f766e',
+            accentColor: payload.accentColor || '#22d3ee',
+            gradientCss: payload.gradientCss || ezBrands[brandId]?.gradientCss || '',
             status: payload.status || 'شغال',
             productsCatalog: catalog,
             weekContentPlan: payload.weekContentPlan || [],
@@ -288,6 +300,12 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
                 productsCatalog: catalog,
                 bookingReceiverPhone: cleanPhone,
                 notificationWhatsApp: cleanPhone,
+                ...(payload.welcomeMessage ? { welcomeMessage: payload.welcomeMessage } : {}),
+                ...(payload.voiceGender ? { voiceGender: payload.voiceGender } : {}),
+                ...(payload.voiceMode ? { voiceMode: payload.voiceMode } : {}),
+                ...(payload.bookingPolicy ? { bookingPolicy: payload.bookingPolicy } : {}),
+                ...(payload.paymentMethods ? { paymentMethods: payload.paymentMethods } : {}),
+                ...(payload.prohibitedRules ? { prohibitedRules: payload.prohibitedRules } : {}),
             }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('T2_AGENT_TIMEOUT')), 5000))
         ]);
@@ -307,6 +325,12 @@ export async function syncBrandToAllEcosystems(payload: UniversalBrandPayload): 
                     productsCatalog: catalog,
                     bookingReceiverPhone: cleanPhone,
                     notificationWhatsApp: cleanPhone,
+                    ...(payload.welcomeMessage ? { welcomeMessage: payload.welcomeMessage } : {}),
+                    ...(payload.voiceGender ? { voiceGender: payload.voiceGender } : {}),
+                    ...(payload.voiceMode ? { voiceMode: payload.voiceMode } : {}),
+                    ...(payload.bookingPolicy ? { bookingPolicy: payload.bookingPolicy } : {}),
+                    ...(payload.paymentMethods ? { paymentMethods: payload.paymentMethods } : {}),
+                    ...(payload.prohibitedRules ? { prohibitedRules: payload.prohibitedRules } : {}),
                 }),
                 new Promise((_, rej) => setTimeout(() => rej(new Error('T2_AGENT_CREATE_TIMEOUT')), 5000))
             ]);

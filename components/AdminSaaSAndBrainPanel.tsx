@@ -36,15 +36,24 @@ export const AdminSaaSAndBrainPanel: React.FC = () => {
   const [repairingAutoHouse, setRepairingAutoHouse] = useState(false);
   const [aiCostSummary, setAiCostSummary] = useState<any>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [visibilityPresets, setVisibilityPresets] = useState<Record<string, { studioViews: string[]; agentWindows: string[] }>>({});
+  const [brandOverrides, setBrandOverrides] = useState<Record<string, { studioViews?: string[]; agentWindows?: string[] }>>({});
+  const [allStudioViews, setAllStudioViews] = useState<{ key: string; label: string }[]>([]);
+  const [allAgentWindows, setAllAgentWindows] = useState<{ key: string; label: string }[]>([]);
+  const [visibilityTarget, setVisibilityTarget] = useState<string>('plan:trial');
+  const [brandOptions, setBrandOptions] = useState<{ slug: string; name: string }[]>([]);
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const headers = await getAdminHeaders();
-      const [plansRes, brainRes, aiCostRes] = await Promise.all([
+      const [plansRes, brainRes, aiCostRes, visRes, regRes] = await Promise.all([
         fetch('/api/saas/plans', { headers }),
         fetch('/api/jarvis/brain-config', { headers }),
         fetch('/api/admin/ai-costs/summary?days=30', { headers }),
+        fetch('/api/admin/workspace/visibility', { headers }),
+        fetch('/api/admin/brands/registry', { headers }),
       ]);
       const plansData = await plansRes.json().catch(() => null);
       if (plansData?.ok && plansData?.plans) {
@@ -58,6 +67,21 @@ export const AdminSaaSAndBrainPanel: React.FC = () => {
       const aiCostJson = await aiCostRes.json().catch(() => null);
       if (aiCostJson?.ok) {
         setAiCostSummary(aiCostJson);
+      }
+      const visJson = await visRes.json().catch(() => null);
+      if (visJson?.ok) {
+        if (visJson.presets) setVisibilityPresets(visJson.presets);
+        if (visJson.brandOverrides) setBrandOverrides(visJson.brandOverrides);
+        if (Array.isArray(visJson.allStudioViews)) setAllStudioViews(visJson.allStudioViews);
+        if (Array.isArray(visJson.allAgentWindows)) setAllAgentWindows(visJson.allAgentWindows);
+      }
+      const regJson = await regRes.json().catch(() => null);
+      if (regJson?.ok && Array.isArray(regJson.brands)) {
+        setBrandOptions(
+          regJson.brands
+            .filter((b: any) => b?.slug || b?.canonicalId)
+            .map((b: any) => ({ slug: String(b.slug || b.canonicalId), name: String(b.name || b.slug) }))
+        );
       }
     } catch (err: any) {
       setStatusMsg({ type: 'err', text: err?.message || 'تعذر تحميل البيانات الحية' });
@@ -405,6 +429,177 @@ export const AdminSaaSAndBrainPanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Workspace Visibility Matrix (التحكم في أقسام وشاشات الاستوديو والأيجنت) */}
+      {(() => {
+        const isPlan = visibilityTarget.startsWith('plan:');
+        const targetId = visibilityTarget.replace(/^(plan:|brand:)/, '');
+        const currentCfg = isPlan
+          ? visibilityPresets[targetId] || { studioViews: allStudioViews.map((v) => v.key), agentWindows: allAgentWindows.map((w) => w.key) }
+          : brandOverrides[targetId] || visibilityPresets.growth || { studioViews: allStudioViews.map((v) => v.key), agentWindows: allAgentWindows.map((w) => w.key) };
+        const activeStudio = new Set(currentCfg.studioViews || []);
+        const activeAgent = new Set(currentCfg.agentWindows || []);
+
+        const toggleVisItem = (kind: 'studioViews' | 'agentWindows', key: string) => {
+          const nextList = (() => {
+            const cur = new Set(kind === 'studioViews' ? currentCfg.studioViews || [] : currentCfg.agentWindows || []);
+            if (cur.has(key)) cur.delete(key);
+            else cur.add(key);
+            return Array.from(cur);
+          })();
+          if (isPlan) {
+            setVisibilityPresets((prev) => ({
+              ...prev,
+              [targetId]: {
+                studioViews: prev[targetId]?.studioViews || currentCfg.studioViews || [],
+                agentWindows: prev[targetId]?.agentWindows || currentCfg.agentWindows || [],
+                [kind]: nextList,
+              },
+            }));
+          } else {
+            setBrandOverrides((prev) => ({
+              ...prev,
+              [targetId]: { ...(prev[targetId] || currentCfg), [kind]: nextList },
+            }));
+          }
+        };
+
+        const saveVisibility = async (reset = false) => {
+          setSavingVisibility(true);
+          setStatusMsg(null);
+          try {
+            const headers = await getAdminHeaders();
+            const body = isPlan
+              ? { planKey: targetId, studioViews: Array.from(activeStudio), agentWindows: Array.from(activeAgent) }
+              : reset
+              ? { brandSlug: targetId, reset: true }
+              : { brandSlug: targetId, studioViews: Array.from(activeStudio), agentWindows: Array.from(activeAgent) };
+            const res = await fetch('/api/admin/workspace/visibility', {
+              method: 'PUT',
+              headers,
+              body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (data?.ok) {
+              if (!isPlan && reset) {
+                setBrandOverrides((prev) => {
+                  const copy = { ...prev };
+                  delete copy[targetId];
+                  return copy;
+                });
+              }
+              setStatusMsg({ type: 'ok', text: `تم حفظ مصفوفة ظهور الشاشات (${visibilityTarget}) في PostgreSQL ✅` });
+            } else {
+              setStatusMsg({ type: 'err', text: data?.error || 'تعذر حفظ صلاحيات الشاشات' });
+            }
+          } catch (err: any) {
+            setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء حفظ مصفوفة الشاشات' });
+          } finally {
+            setSavingVisibility(false);
+          }
+        };
+
+        return (
+          <div className="bg-[#0b1020] border border-cyan-500/30 rounded-3xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black text-white">🎛️ مصفوفة التحكم في أقسام وشاشات الاستوديو والأيجنت للمستخدم</h3>
+                <p className="text-xs text-white/55 mt-0.5">
+                  اختر الباقة أو براند مخصص لتحديد التبويبات المسموح بظهورها (الأدمن الماستر يرى كل شيء دائماً).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={visibilityTarget}
+                  onChange={(e) => setVisibilityTarget(e.target.value)}
+                  className="bg-black/60 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none"
+                >
+                  <optgroup label="الباقات (Plan Presets)">
+                    <option value="plan:trial">🟡 باقة التجربة (Trial)</option>
+                    <option value="plan:starter">🔹 باقة البداية (Starter)</option>
+                    <option value="plan:growth">🚀 باقة النمو (Growth)</option>
+                    <option value="plan:agency">👑 باقة الوكالة (Agency)</option>
+                  </optgroup>
+                  {brandOptions.length > 0 && (
+                    <optgroup label="تخصيص لبراند محدد (Brand Override)">
+                      {brandOptions.map((bo) => (
+                        <option key={bo.slug} value={`brand:${bo.slug}`}>
+                          {brandOverrides[bo.slug] ? '★ ' : ''}{bo.name} ({bo.slug})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {!isPlan && brandOverrides[targetId] && (
+                  <button
+                    onClick={() => saveVisibility(true)}
+                    disabled={savingVisibility}
+                    className="px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-black hover:bg-rose-500/30"
+                  >
+                    إلغاء التخصيص والعودة للباقة
+                  </button>
+                )}
+                <button
+                  onClick={() => saveVisibility(false)}
+                  disabled={savingVisibility}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-black disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingVisibility ? 'جاري الحفظ...' : 'حفظ الظهور'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-black/40 border border-white/10 rounded-2xl p-3.5 space-y-2.5">
+                <div className="text-xs font-black text-purple-300">🎨 أقسام تيتو ستوديو ({activeStudio.size}/{allStudioViews.length})</div>
+                <div className="flex flex-wrap gap-2">
+                  {allStudioViews.map((v) => {
+                    const enabled = activeStudio.has(v.key);
+                    return (
+                      <button
+                        key={v.key}
+                        type="button"
+                        onClick={() => toggleVisItem('studioViews', v.key)}
+                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                          enabled
+                            ? 'bg-purple-500/25 border-purple-400/60 text-purple-100'
+                            : 'bg-white/5 border-white/10 text-white/40 line-through'
+                        }`}
+                      >
+                        {enabled ? '✓ ' : '✕ '}{v.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-black/40 border border-white/10 rounded-2xl p-3.5 space-y-2.5">
+                <div className="text-xs font-black text-emerald-300">🤖 نوافذ تيتو أجنت ({activeAgent.size}/{allAgentWindows.length})</div>
+                <div className="flex flex-wrap gap-2">
+                  {allAgentWindows.map((w) => {
+                    const enabled = activeAgent.has(w.key);
+                    return (
+                      <button
+                        key={w.key}
+                        type="button"
+                        onClick={() => toggleVisItem('agentWindows', w.key)}
+                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                          enabled
+                            ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-100'
+                            : 'bg-white/5 border-white/10 text-white/40 line-through'
+                        }`}
+                      >
+                        {enabled ? '✓ ' : '✕ '}{w.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
