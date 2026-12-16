@@ -1,0 +1,398 @@
+import crypto from "crypto";
+import {
+  pgListFlowJobs,
+  pgListFlowTools,
+  pgUpsertFlowJob,
+  pgUpsertFlowTool,
+  type PgFlowJobRecord,
+  type PgFlowToolRecord,
+} from "./postgresService";
+import { readPersistentJson, savePersistentJson } from "./persistentStorage";
+import { titoStudioApi } from "./titoStudioApiClient";
+import { getUnifiedGrowthBrands } from "./obsidianVaultService";
+import { broadcastGatewayEvent } from "./microservicesGateway";
+
+export type FlowToolConfig = PgFlowToolRecord;
+export type FlowJobRecord = PgFlowJobRecord;
+
+const FLOW_TOOLS_FILE = "flow_tools.json";
+const FLOW_JOBS_FILE = "flow_jobs.json";
+
+const DEFAULT_FLOW_TOOLS: FlowToolConfig[] = [
+  {
+    id: "flow_tool_1",
+    name: "أداة فلو 1 — ريلز المنتجات والإعلانات السريعة",
+    description: "الأداة المخصّصة الأولى داخل Google Flow لتوليد فيديوهات الريلز القصيرة بضغطة واحدة ورفعها لصالة الاعتماد.",
+    toolUrl: "https://labs.google/fx/tools/flow",
+    inputSelector: 'textarea[placeholder], textarea, [contenteditable="true"]',
+    submitSelector: 'button:has-text("Generate"), button:has-text("Create"), button[type="submit"]',
+    downloadSelector: 'button:has-text("Download"), a[download]',
+    defaultAspectRatio: "9:16",
+    timeoutSec: 360,
+    enabled: true,
+  },
+  {
+    id: "flow_tool_2",
+    name: "أداة فلو 2 — فيديو تعريفي وقصة براند",
+    description: "الأداة المخصّصة الثانية داخل Google Flow لإنتاج فيديو برومو أو عرض خدمات احترافي ورفعه تلقائياً لتيتو ستوديو.",
+    toolUrl: "https://labs.google/fx/tools/flow",
+    inputSelector: 'textarea[placeholder], textarea, [contenteditable="true"]',
+    submitSelector: 'button:has-text("Generate"), button:has-text("Run"), button[type="submit"]',
+    downloadSelector: 'button:has-text("Download"), a[download]',
+    defaultAspectRatio: "16:9",
+    timeoutSec: 420,
+    enabled: true,
+  },
+];
+
+export function getVirtualComputerConfig() {
+  const url = String(process.env.VIRTUAL_COMPUTER_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const secret =
+    String(
+      process.env.VIRTUAL_COMPUTER_SECRET ||
+        process.env.ADMIN_API_SECRET ||
+        process.env.TENANT_AUTH_SECRET ||
+        ""
+    ).trim() || "dev_vc_ephemeral_secret";
+  return {
+    configured: Boolean(url),
+    url,
+    secret,
+  };
+}
+
+export function signVncToken(ttlMs = 15 * 60 * 1000): string {
+  const { secret } = getVirtualComputerConfig();
+  const payload = {
+    role: "admin",
+    nonce: crypto.randomBytes(8).toString("hex"),
+    exp: Date.now() + ttlMs,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyVncToken(token: string): boolean {
+  if (!token) return false;
+  const { secret } = getVirtualComputerConfig();
+  try {
+    const parts = String(token).split(".");
+    if (parts.length !== 2) return false;
+    const [encoded, sig] = parts;
+    const expected = crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    return Boolean(parsed && typeof parsed.exp === "number" && Date.now() <= parsed.exp);
+  } catch {
+    return false;
+  }
+}
+
+export async function listFlowTools(): Promise<FlowToolConfig[]> {
+  const pgList = await pgListFlowTools().catch(() => null);
+  if (Array.isArray(pgList) && pgList.length > 0) {
+    return pgList;
+  }
+  const local = readPersistentJson<FlowToolConfig[]>(FLOW_TOOLS_FILE, []);
+  if (Array.isArray(local) && local.length > 0) {
+    return local;
+  }
+  for (const t of DEFAULT_FLOW_TOOLS) {
+    await pgUpsertFlowTool(t).catch(() => false);
+  }
+  savePersistentJson("t2_flow_tools_v1", FLOW_TOOLS_FILE, DEFAULT_FLOW_TOOLS);
+  return DEFAULT_FLOW_TOOLS;
+}
+
+export async function saveFlowTool(toolId: string, patch: Partial<FlowToolConfig>): Promise<FlowToolConfig> {
+  const existing = await listFlowTools();
+  const cur = existing.find((t) => t.id === toolId) ||
+    DEFAULT_FLOW_TOOLS.find((t) => t.id === toolId) || {
+      id: toolId,
+      name: patch.name || toolId,
+      toolUrl: patch.toolUrl || "https://labs.google/fx/tools/flow",
+    };
+  const updated: FlowToolConfig = {
+    ...cur,
+    ...patch,
+    id: toolId,
+    name: String(patch.name ?? cur.name ?? toolId).trim(),
+    toolUrl: String(patch.toolUrl ?? cur.toolUrl ?? "https://labs.google/fx/tools/flow").trim(),
+    updatedAt: new Date().toISOString(),
+  };
+  await pgUpsertFlowTool(updated).catch(() => false);
+  const merged = existing.some((t) => t.id === toolId)
+    ? existing.map((t) => (t.id === toolId ? updated : t))
+    : [...existing, updated];
+  savePersistentJson("t2_flow_tools_v1", FLOW_TOOLS_FILE, merged);
+  return updated;
+}
+
+export async function listFlowJobs(limit = 40): Promise<FlowJobRecord[]> {
+  const pgJobs = await pgListFlowJobs(limit).catch(() => null);
+  if (Array.isArray(pgJobs) && pgJobs.length > 0) {
+    return pgJobs;
+  }
+  const local = readPersistentJson<FlowJobRecord[]>(FLOW_JOBS_FILE, []);
+  return Array.isArray(local) ? local.slice(0, limit) : [];
+}
+
+async function saveFlowJobRecord(job: FlowJobRecord): Promise<void> {
+  await pgUpsertFlowJob(job).catch(() => false);
+  const local = readPersistentJson<FlowJobRecord[]>(FLOW_JOBS_FILE, []);
+  const arr = Array.isArray(local) ? local : [];
+  const next = [job, ...arr.filter((x) => x.id !== job.id)].slice(0, 100);
+  savePersistentJson("t2_flow_jobs_v1", FLOW_JOBS_FILE, next);
+}
+
+export async function getVirtualComputerStatus() {
+  const cfg = getVirtualComputerConfig();
+  const [tools, recentJobs] = await Promise.all([listFlowTools(), listFlowJobs(25)]);
+
+  let online = false;
+  let workerHealth: any = null;
+  if (cfg.configured) {
+    try {
+      const resp = await fetch(`${cfg.url}/health`, {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (resp.ok) {
+        workerHealth = await resp.json().catch(() => null);
+        online = Boolean(workerHealth?.ok);
+      }
+    } catch {
+      online = false;
+    }
+  }
+
+  const vncToken = signVncToken(20 * 60 * 1000);
+  return {
+    configured: cfg.configured,
+    online,
+    workerUrl: cfg.url || null,
+    workerHealth,
+    vncToken,
+    vncProxyPath: `/api/admin/virtual-computer/vnc/vnc.html?autoconnect=true&resize=scale&path=${encodeURIComponent(
+      `api/admin/virtual-computer/websockify?vncToken=${vncToken}`
+    )}&vncToken=${encodeURIComponent(vncToken)}`,
+    tools,
+    recentJobs,
+  };
+}
+
+export async function navigateVirtualComputer(url: string) {
+  const cfg = getVirtualComputerConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      status: "awaiting_worker_setup",
+      message: "حاوية الحاسوب الافتراضي غير مربوطة بعد (يرجى ضبط VIRTUAL_COMPUTER_URL).",
+    };
+  }
+  const resp = await fetch(`${cfg.url}/api/navigate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-worker-secret": cfg.secret,
+    },
+    body: JSON.stringify({ url }),
+    signal: AbortSignal.timeout(45000),
+  });
+  return await resp.json();
+}
+
+export async function captureVirtualComputerScreenshot() {
+  const cfg = getVirtualComputerConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      status: "awaiting_worker_setup",
+      message: "حاوية الحاسوب الافتراضي غير مربوطة بعد.",
+    };
+  }
+  const resp = await fetch(`${cfg.url}/api/screenshot`, {
+    headers: { "x-worker-secret": cfg.secret },
+    signal: AbortSignal.timeout(15000),
+  });
+  return await resp.json();
+}
+
+export async function inspectUrlWithVirtualComputer(url: string) {
+  const cfg = getVirtualComputerConfig();
+  if (!cfg.configured) return null;
+  try {
+    const resp = await fetch(`${cfg.url}/api/ux/inspect`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-worker-secret": cfg.secret,
+      },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(35000),
+    });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function runGoogleFlowVideoJob(input: {
+  toolId: string;
+  brandId?: string;
+  prompt: string;
+  title?: string;
+  autoUploadToShowroom?: boolean;
+}) {
+  const tools = await listFlowTools();
+  const tool = tools.find((t) => t.id === input.toolId) || tools[0];
+  const jobId = `flow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const targetQuery = String(input.brandId || "").trim();
+  const brands = getUnifiedGrowthBrands();
+  const matchedBrand = brands.find(
+    (b: any) =>
+      String(b?.id || "").toLowerCase() === targetQuery.toLowerCase() ||
+      String(b?.slug || "").toLowerCase() === targetQuery.toLowerCase()
+  );
+  const brandId = String(matchedBrand?.slug || matchedBrand?.id || targetQuery || "t2_digital_os").trim();
+  const clinicId = String(matchedBrand?.titoStudioClinicId || matchedBrand?.id || brandId).trim();
+
+  const initialJob: FlowJobRecord = {
+    id: jobId,
+    toolId: tool?.id || input.toolId || "flow_tool_1",
+    brandId,
+    clinicId,
+    prompt: String(input.prompt || "").trim(),
+    status: "running",
+    logs: [`Started Flow job for tool (${tool?.name || input.toolId}) and brand (${brandId})`],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  await saveFlowJobRecord(initialJob);
+
+  const cfg = getVirtualComputerConfig();
+  if (!cfg.configured) {
+    const waitingJob: FlowJobRecord = {
+      ...initialJob,
+      status: "awaiting_worker_setup",
+      errorMessage: "لم يتم ربط خادم الحاسوب الافتراضي VIRTUAL_COMPUTER_URL بعد.",
+      updatedAt: new Date().toISOString(),
+    };
+    await saveFlowJobRecord(waitingJob);
+    return {
+      ok: false,
+      job: waitingJob,
+      message: "تم تسجيل المهمة، لكن يلزم تشغيل حاوية الحاسوب الافتراضي (t2os-virtual-computer) وضبط VIRTUAL_COMPUTER_URL للتنفيذ الحي.",
+    };
+  }
+
+  try {
+    const workerResp = await fetch(`${cfg.url}/api/flow/run`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-worker-secret": cfg.secret,
+      },
+      body: JSON.stringify({
+        jobId,
+        toolUrl: tool.toolUrl,
+        prompt: input.prompt,
+        inputSelector: tool.inputSelector || "",
+        submitSelector: tool.submitSelector || "",
+        downloadSelector: tool.downloadSelector || "",
+        timeoutSec: tool.timeoutSec || 360,
+      }),
+      signal: AbortSignal.timeout((Number(tool.timeoutSec || 360) + 30) * 1000),
+    });
+
+    const data: any = await workerResp.json().catch(() => null);
+    if (!workerResp.ok || !data?.ok) {
+      const pausedJob: FlowJobRecord = {
+        ...initialJob,
+        status: String(data?.status || "failed"),
+        screenshotDataUrl: String(data?.screenshotDataUrl || ""),
+        errorMessage: String(data?.message || data?.error || "تعذر تشغيل أداة Google Flow"),
+        logs: [...(initialJob.logs || []), ...(Array.isArray(data?.logs) ? data.logs : [])],
+        updatedAt: new Date().toISOString(),
+      };
+      await saveFlowJobRecord(pausedJob);
+      return {
+        ok: false,
+        job: pausedJob,
+        message: pausedJob.errorMessage,
+      };
+    }
+
+    const publicBase = String(process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+    const rawDownload = String(data.downloadUrl || "");
+    const proxiedMediaUrl = rawDownload
+      ? `${publicBase}/api/admin/virtual-computer/downloads/${encodeURIComponent(rawDownload.split("/").pop() || `${jobId}.mp4`)}?dlToken=${encodeURIComponent(
+          signVncToken(7 * 24 * 3600 * 1000)
+        )}`
+      : "";
+
+    let studioContentId = "";
+    if (input.autoUploadToShowroom !== false && proxiedMediaUrl) {
+      try {
+        const created: any = await titoStudioApi.createContent({
+          clinicId,
+          title: String(input.title || `فيديو Google Flow (${tool.name})`),
+          type: "video",
+          caption: input.prompt,
+          visualUrl: proxiedMediaUrl,
+          status: "pending_approval",
+          date: new Date().toISOString().slice(0, 10),
+          scheduledPlatforms: ["instagram", "tiktok", "facebook", "youtube"],
+        });
+        studioContentId = String(created?.id || created?.content?.id || created?.data?.id || "");
+      } catch {}
+    }
+
+    const completedJob: FlowJobRecord = {
+      ...initialJob,
+      status: "completed",
+      videoUrl: proxiedMediaUrl,
+      studioContentId,
+      screenshotDataUrl: String(data?.screenshotDataUrl || ""),
+      logs: [...(initialJob.logs || []), ...(Array.isArray(data?.logs) ? data.logs : []), studioContentId ? `Uploaded to Studio Showroom (${studioContentId})` : "Video captured cleanly"],
+      updatedAt: new Date().toISOString(),
+    };
+    await saveFlowJobRecord(completedJob);
+
+    broadcastGatewayEvent("GOOGLE_FLOW_VIDEO_READY", {
+      jobId,
+      brandId,
+      clinicId,
+      studioContentId,
+      videoUrl: proxiedMediaUrl,
+      timestamp: new Date().toISOString(),
+    });
+
+    return {
+      ok: true,
+      job: completedJob,
+      message: studioContentId
+        ? `تم توليد الفيديو عبر (${tool.name}) ورفعه تلقائياً لصالة الاعتماد في تيتو ستوديو (${studioContentId}) ✅`
+        : `تم توليد الفيديو عبر (${tool.name}) بنجاح ✅`,
+    };
+  } catch (err: any) {
+    const failedJob: FlowJobRecord = {
+      ...initialJob,
+      status: "failed",
+      errorMessage: err?.message || "خطأ أثناء الاتصال بخادم الحاسوب الافتراضي",
+      updatedAt: new Date().toISOString(),
+    };
+    await saveFlowJobRecord(failedJob);
+    return {
+      ok: false,
+      job: failedJob,
+      message: failedJob.errorMessage,
+    };
+  }
+}

@@ -1,0 +1,290 @@
+import type { Express, Request, Response } from "express";
+import type http from "http";
+import path from "path";
+import { WebSocketServer, WebSocket } from "ws";
+import { verifyAdminRequest } from "../services/serverAdminAuth";
+import {
+  captureVirtualComputerScreenshot,
+  getVirtualComputerConfig,
+  getVirtualComputerStatus,
+  navigateVirtualComputer,
+  runGoogleFlowVideoJob,
+  saveFlowTool,
+  verifyVncToken,
+} from "../services/virtualComputerService";
+import { listPainRadarLeads, runPainRadarScan } from "../services/painRadarService";
+import {
+  dispatchProspectOutreach,
+  listMysteryShopperAudits,
+  provisionProspectIntoReadyBrand,
+  runMysteryShopperSwarm,
+} from "../services/mysteryShopperSwarmService";
+
+export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Server): void {
+  const vcWss = new WebSocketServer({ noServer: true });
+
+  // WebSocket upgrade bridge for authenticated noVNC live desktop inside Admin panel
+  httpServer.on("upgrade", (request, socket, head) => {
+    try {
+      const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+      if (!reqUrl.pathname.startsWith("/api/admin/virtual-computer/")) return;
+
+      if (reqUrl.pathname === "/api/admin/virtual-computer/websockify") {
+        const tok = reqUrl.searchParams.get("vncToken") || "";
+        if (!verifyVncToken(tok)) {
+          socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+          socket.destroy();
+          return;
+        }
+        const cfg = getVirtualComputerConfig();
+        if (!cfg.configured) {
+          socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+          socket.destroy();
+          return;
+        }
+
+        vcWss.handleUpgrade(request, socket, head, (clientWs) => {
+          const upstreamUrl = cfg.url.replace(/^http/i, "ws") + `/websockify?vncToken=${encodeURIComponent(tok)}`;
+          const upstreamWs = new WebSocket(upstreamUrl, {
+            headers: { "x-worker-secret": cfg.secret },
+          });
+
+          upstreamWs.on("message", (data, isBinary) => {
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(data, { binary: isBinary });
+            }
+          });
+          clientWs.on("message", (data, isBinary) => {
+            if (upstreamWs.readyState === WebSocket.OPEN) {
+              upstreamWs.send(data, { binary: isBinary });
+            }
+          });
+          const closeBoth = () => {
+            try {
+              if (clientWs.readyState === WebSocket.OPEN) clientWs.close();
+            } catch {}
+            try {
+              if (upstreamWs.readyState === WebSocket.OPEN) upstreamWs.close();
+            } catch {}
+          };
+          upstreamWs.on("close", closeBoth);
+          upstreamWs.on("error", closeBoth);
+          clientWs.on("close", closeBoth);
+          clientWs.on("error", closeBoth);
+        });
+      } else {
+        socket.destroy();
+      }
+    } catch {
+      try {
+        socket.destroy();
+      } catch {}
+    }
+  });
+
+  // 1. Virtual Computer & Google Flow 1-Click Routes (Strict Admin Only)
+  app.get("/api/admin/virtual-computer/status", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const status = await getVirtualComputerStatus();
+      return res.json({ ok: true, ...status });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed reading Virtual Computer status" });
+    }
+  });
+
+  app.put("/api/admin/virtual-computer/flow-tools/:toolId", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const toolId = String(req.params.toolId || "").trim();
+      const updated = await saveFlowTool(toolId, req.body || {});
+      return res.json({ ok: true, tool: updated });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed saving Flow tool" });
+    }
+  });
+
+  app.post("/api/admin/virtual-computer/navigate", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const url = String(req.body?.url || "https://labs.google/fx/tools/flow").trim();
+      const result = await navigateVirtualComputer(url);
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Navigate failed" });
+    }
+  });
+
+  app.get("/api/admin/virtual-computer/screenshot", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const result = await captureVirtualComputerScreenshot();
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Screenshot failed" });
+    }
+  });
+
+  app.post("/api/admin/virtual-computer/flow-run", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const toolId = String(req.body?.toolId || "flow_tool_1").trim();
+      const brandId = String(req.body?.brandId || "").trim();
+      const prompt = String(req.body?.prompt || "").trim();
+      const title = String(req.body?.title || "").trim();
+      const autoUploadToShowroom = req.body?.autoUploadToShowroom !== false;
+      if (!prompt) return res.status(400).json({ ok: false, error: "يرجى كتابة وصف الفيديو (Prompt)" });
+      const result = await runGoogleFlowVideoJob({ toolId, brandId, prompt, title, autoUploadToShowroom });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Flow execution failed" });
+    }
+  });
+
+  // Proxy generated MP4 downloads from isolated worker (Admin OR signed dlToken for Studio preview/publish)
+  app.get("/api/admin/virtual-computer/downloads/:filename", async (req: Request, res: Response) => {
+    const dlTok = String(req.query?.dlToken || "");
+    const tokValid = verifyVncToken(dlTok);
+    const admin = tokValid ? { ok: true } : await verifyAdminRequest(req).catch(() => ({ ok: false }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Unauthorized media access" });
+
+    const cfg = getVirtualComputerConfig();
+    if (!cfg.configured) return res.status(503).json({ ok: false, error: "Virtual computer unconfigured" });
+    const safeFile = path.basename(String(req.params.filename || ""));
+    try {
+      const upstream = await fetch(`${cfg.url}/api/downloads/${encodeURIComponent(safeFile)}`, {
+        headers: { "x-worker-secret": cfg.secret },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!upstream.ok) return res.status(upstream.status).end();
+      res.setHeader("Content-Type", upstream.headers.get("content-type") || "video/mp4");
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.send(buf);
+    } catch {
+      return res.status(502).json({ ok: false, error: "Failed proxying video download" });
+    }
+  });
+
+  // Reverse proxy for noVNC static assets (requires signed short-lived vncToken OR admin session)
+  app.use("/api/admin/virtual-computer/vnc", async (req: Request, res: Response) => {
+    const vncToken = String(req.query?.vncToken || "");
+    const tokOk = verifyVncToken(vncToken);
+    const admin = tokOk ? { ok: true } : await verifyAdminRequest(req).catch(() => ({ ok: false }));
+    if (!admin.ok) return res.status(401).send("Unauthorized VNC access");
+
+    const cfg = getVirtualComputerConfig();
+    if (!cfg.configured) return res.status(503).send("Virtual Computer worker is not configured");
+
+    const cleanSubPath = req.path === "/" ? "/vnc.html" : req.path;
+    const targetUrl = `${cfg.url}/vnc${cleanSubPath}${vncToken ? `?vncToken=${encodeURIComponent(vncToken)}` : ""}`;
+    try {
+      const upstream = await fetch(targetUrl, {
+        headers: { "x-worker-secret": cfg.secret },
+        signal: AbortSignal.timeout(15000),
+      });
+      res.status(upstream.status);
+      const ct = upstream.headers.get("content-type");
+      if (ct) res.setHeader("Content-Type", ct);
+      const ab = await upstream.arrayBuffer();
+      return res.send(Buffer.from(ab));
+    } catch (err: any) {
+      return res.status(502).send(err?.message || "VNC proxy unavailable");
+    }
+  });
+
+  // 2. Pain & Market Spy Radar Routes
+  app.get("/api/admin/pain-radar/leads", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const leads = await listPainRadarLeads(200);
+      return res.json({ ok: true, leads });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed listing leads" });
+    }
+  });
+
+  app.post("/api/admin/pain-radar/scan", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const result = await runPainRadarScan({
+        niche: String(req.body?.niche || ""),
+        location: String(req.body?.location || "مصر والخليج"),
+        sources: Array.isArray(req.body?.sources) ? req.body.sources : undefined,
+        targetUrls: Array.isArray(req.body?.targetUrls) ? req.body.targetUrls : undefined,
+        maxLeads: Number(req.body?.maxLeads || 6),
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Pain radar scan failed" });
+    }
+  });
+
+  // 3. Mystery Shopper Agent Swarm & 7-Day Trial Deal Provisioner Routes
+  app.get("/api/admin/mystery-shopper/audits", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const audits = await listMysteryShopperAudits(60);
+      return res.json({ ok: true, audits });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed listing audits" });
+    }
+  });
+
+  app.post("/api/admin/mystery-shopper/run", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const result = await runMysteryShopperSwarm({
+        leadId: String(req.body?.leadId || ""),
+        targetName: String(req.body?.targetName || ""),
+        targetUrl: String(req.body?.targetUrl || ""),
+        socialUrl: String(req.body?.socialUrl || ""),
+        whatsappPhone: String(req.body?.whatsappPhone || ""),
+        niche: String(req.body?.niche || ""),
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Mystery shopper swarm failed" });
+    }
+  });
+
+  app.post("/api/admin/mystery-shopper/provision-deal", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const result = await provisionProspectIntoReadyBrand({
+        leadId: String(req.body?.leadId || ""),
+        auditId: String(req.body?.auditId || ""),
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Deal provision failed" });
+    }
+  });
+
+  app.post("/api/admin/mystery-shopper/outreach", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const channel = (req.body?.channel || "whatsapp") as "whatsapp" | "email" | "messenger" | "call_script";
+      const result = await dispatchProspectOutreach({
+        leadId: String(req.body?.leadId || ""),
+        channel,
+        recipient: String(req.body?.recipient || ""),
+        subject: String(req.body?.subject || ""),
+        message: String(req.body?.message || ""),
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Outreach dispatch failed" });
+    }
+  });
+}

@@ -141,6 +141,85 @@ export async function initPostgresSchema(): Promise<boolean> {
           config JSONB NOT NULL DEFAULT '{}'::jsonb,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS t2_flow_tools (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT DEFAULT '',
+          tool_url TEXT NOT NULL,
+          input_selector TEXT DEFAULT '',
+          submit_selector TEXT DEFAULT '',
+          download_selector TEXT DEFAULT '',
+          default_aspect_ratio TEXT DEFAULT '9:16',
+          timeout_sec INT DEFAULT 360,
+          enabled BOOLEAN DEFAULT TRUE,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS t2_flow_jobs (
+          id TEXT PRIMARY KEY,
+          tool_id TEXT NOT NULL,
+          brand_id TEXT NOT NULL,
+          clinic_id TEXT DEFAULT '',
+          prompt TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'queued',
+          video_url TEXT DEFAULT '',
+          studio_content_id TEXT DEFAULT '',
+          screenshot_data_url TEXT DEFAULT '',
+          error_message TEXT DEFAULT '',
+          logs JSONB NOT NULL DEFAULT '[]'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_flow_jobs_created
+          ON t2_flow_jobs (created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS t2_pain_radar_leads (
+          id TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          brand_name TEXT NOT NULL,
+          niche TEXT DEFAULT '',
+          location TEXT DEFAULT '',
+          website_url TEXT DEFAULT '',
+          social_url TEXT DEFAULT '',
+          phone TEXT DEFAULT '',
+          email TEXT DEFAULT '',
+          pain_summary TEXT DEFAULT '',
+          pain_signals JSONB NOT NULL DEFAULT '[]'::jsonb,
+          opportunity_score INT DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'discovered',
+          audit_id TEXT DEFAULT '',
+          provisioned_slug TEXT DEFAULT '',
+          outreach_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_pain_radar_leads_score
+          ON t2_pain_radar_leads (opportunity_score DESC, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS t2_mystery_shopper_audits (
+          id TEXT PRIMARY KEY,
+          lead_id TEXT DEFAULT '',
+          target_name TEXT NOT NULL,
+          target_url TEXT DEFAULT '',
+          social_url TEXT DEFAULT '',
+          whatsapp_phone TEXT DEFAULT '',
+          channels_tested JSONB NOT NULL DEFAULT '[]'::jsonb,
+          ux_score INT DEFAULT 0,
+          catalog_extracted JSONB NOT NULL DEFAULT '[]'::jsonb,
+          pricing_extracted JSONB NOT NULL DEFAULT '[]'::jsonb,
+          friction_points JSONB NOT NULL DEFAULT '[]'::jsonb,
+          quick_wins JSONB NOT NULL DEFAULT '[]'::jsonb,
+          recommended_pitch TEXT DEFAULT '',
+          deal_offer JSONB NOT NULL DEFAULT '{}'::jsonb,
+          raw_evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_t2_mystery_shopper_audits_created
+          ON t2_mystery_shopper_audits (created_at DESC);
       `);
       schemaReady = true;
       return true;
@@ -456,7 +535,7 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
   const p = getPgPool();
   if (!p) return null;
   try {
-    const [kv, tenants, erp, aiRecent, subs, notes, brandLinks, vis] = await Promise.all([
+    const [kv, tenants, erp, aiRecent, subs, notes, brandLinks, vis, flowTools, flowJobs, radarLeads, audits] = await Promise.all([
       p.query("SELECT doc_key, filename, payload, updated_at FROM t2_kv_store"),
       p.query("SELECT * FROM t2_tenants"),
       p.query("SELECT slug, state, auth_record, updated_at FROM t2_tenant_erp_states"),
@@ -465,6 +544,10 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
       p.query("SELECT * FROM t2_mindmap_notes ORDER BY created_at DESC LIMIT 1000"),
       p.query("SELECT * FROM t2_brand_links ORDER BY updated_at DESC LIMIT 2000"),
       p.query("SELECT * FROM t2_workspace_visibility"),
+      p.query("SELECT * FROM t2_flow_tools"),
+      p.query("SELECT id, tool_id, brand_id, clinic_id, prompt, status, video_url, studio_content_id, error_message, logs, created_at, updated_at FROM t2_flow_jobs ORDER BY created_at DESC LIMIT 500"),
+      p.query("SELECT * FROM t2_pain_radar_leads ORDER BY updated_at DESC LIMIT 1000"),
+      p.query("SELECT * FROM t2_mystery_shopper_audits ORDER BY created_at DESC LIMIT 500"),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -476,6 +559,10 @@ export async function pgExportAllTablesForBackup(): Promise<Record<string, any> 
       t2_mindmap_notes: notes.rows,
       t2_brand_links: brandLinks.rows,
       t2_workspace_visibility: vis.rows,
+      t2_flow_tools: flowTools.rows,
+      t2_flow_jobs: flowJobs.rows,
+      t2_pain_radar_leads: radarLeads.rows,
+      t2_mystery_shopper_audits: audits.rows,
     };
   } catch {
     return null;
@@ -1009,5 +1096,403 @@ export async function pgListWorkspaceVisibility(): Promise<Record<string, any>> 
     return out;
   } catch {
     return {};
+  }
+}
+
+export interface PgFlowToolRecord {
+  id: string;
+  name: string;
+  description?: string;
+  toolUrl: string;
+  inputSelector?: string;
+  submitSelector?: string;
+  downloadSelector?: string;
+  defaultAspectRatio?: string;
+  timeoutSec?: number;
+  enabled?: boolean;
+  updatedAt?: string;
+}
+
+export async function pgUpsertFlowTool(tool: PgFlowToolRecord): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const id = String(tool?.id || "").trim();
+  if (!id || !tool?.name || !tool?.toolUrl) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_flow_tools (
+        id, name, description, tool_url, input_selector, submit_selector, download_selector,
+        default_aspect_ratio, timeout_sec, enabled, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        description = EXCLUDED.description,
+        tool_url = EXCLUDED.tool_url,
+        input_selector = EXCLUDED.input_selector,
+        submit_selector = EXCLUDED.submit_selector,
+        download_selector = EXCLUDED.download_selector,
+        default_aspect_ratio = EXCLUDED.default_aspect_ratio,
+        timeout_sec = EXCLUDED.timeout_sec,
+        enabled = EXCLUDED.enabled,
+        updated_at = NOW()`,
+      [
+        id,
+        String(tool.name),
+        String(tool.description || ""),
+        String(tool.toolUrl),
+        String(tool.inputSelector || ""),
+        String(tool.submitSelector || ""),
+        String(tool.downloadSelector || ""),
+        String(tool.defaultAspectRatio || "9:16"),
+        Math.max(30, Math.min(900, Math.round(Number(tool.timeoutSec || 360)))),
+        tool.enabled !== false,
+      ]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pgListFlowTools(): Promise<PgFlowToolRecord[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_flow_tools ORDER BY id ASC");
+    return (res.rows || []).map((r: any) => ({
+      id: String(r.id),
+      name: String(r.name),
+      description: String(r.description || ""),
+      toolUrl: String(r.tool_url || ""),
+      inputSelector: String(r.input_selector || ""),
+      submitSelector: String(r.submit_selector || ""),
+      downloadSelector: String(r.download_selector || ""),
+      defaultAspectRatio: String(r.default_aspect_ratio || "9:16"),
+      timeoutSec: Number(r.timeout_sec || 360),
+      enabled: Boolean(r.enabled),
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export interface PgFlowJobRecord {
+  id: string;
+  toolId: string;
+  brandId: string;
+  clinicId?: string;
+  prompt: string;
+  status: string;
+  videoUrl?: string;
+  studioContentId?: string;
+  screenshotDataUrl?: string;
+  errorMessage?: string;
+  logs?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function pgUpsertFlowJob(job: PgFlowJobRecord): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const id = String(job?.id || "").trim();
+  if (!id) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_flow_jobs (
+        id, tool_id, brand_id, clinic_id, prompt, status, video_url, studio_content_id,
+        screenshot_data_url, error_message, logs, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,NOW(),NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        status = EXCLUDED.status,
+        video_url = COALESCE(NULLIF(EXCLUDED.video_url, ''), t2_flow_jobs.video_url),
+        studio_content_id = COALESCE(NULLIF(EXCLUDED.studio_content_id, ''), t2_flow_jobs.studio_content_id),
+        screenshot_data_url = COALESCE(NULLIF(EXCLUDED.screenshot_data_url, ''), t2_flow_jobs.screenshot_data_url),
+        error_message = EXCLUDED.error_message,
+        logs = EXCLUDED.logs,
+        updated_at = NOW()`,
+      [
+        id,
+        String(job.toolId || ""),
+        String(job.brandId || ""),
+        String(job.clinicId || ""),
+        String(job.prompt || ""),
+        String(job.status || "queued"),
+        String(job.videoUrl || ""),
+        String(job.studioContentId || ""),
+        String(job.screenshotDataUrl || "").slice(0, 250000),
+        String(job.errorMessage || ""),
+        JSON.stringify(Array.isArray(job.logs) ? job.logs.slice(0, 60) : []),
+      ]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pgListFlowJobs(limit = 50): Promise<PgFlowJobRecord[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_flow_jobs ORDER BY created_at DESC LIMIT $1", [
+      Math.max(1, Math.min(200, limit)),
+    ]);
+    return (res.rows || []).map((r: any) => ({
+      id: String(r.id),
+      toolId: String(r.tool_id),
+      brandId: String(r.brand_id),
+      clinicId: String(r.clinic_id || ""),
+      prompt: String(r.prompt || ""),
+      status: String(r.status || "queued"),
+      videoUrl: String(r.video_url || ""),
+      studioContentId: String(r.studio_content_id || ""),
+      screenshotDataUrl: String(r.screenshot_data_url || ""),
+      errorMessage: String(r.error_message || ""),
+      logs: Array.isArray(r.logs) ? r.logs : [],
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export interface PgPainRadarLeadRecord {
+  id: string;
+  source: string;
+  brandName: string;
+  niche?: string;
+  location?: string;
+  websiteUrl?: string;
+  socialUrl?: string;
+  phone?: string;
+  email?: string;
+  painSummary?: string;
+  painSignals?: string[];
+  opportunityScore?: number;
+  status?: string;
+  auditId?: string;
+  provisionedSlug?: string;
+  outreachLog?: any[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+function normalizePgPainLead(r: any): PgPainRadarLeadRecord {
+  return {
+    id: String(r.id),
+    source: String(r.source || "radar"),
+    brandName: String(r.brand_name || ""),
+    niche: String(r.niche || ""),
+    location: String(r.location || ""),
+    websiteUrl: String(r.website_url || ""),
+    socialUrl: String(r.social_url || ""),
+    phone: String(r.phone || ""),
+    email: String(r.email || ""),
+    painSummary: String(r.pain_summary || ""),
+    painSignals: Array.isArray(r.pain_signals) ? r.pain_signals : [],
+    opportunityScore: Number(r.opportunity_score || 0),
+    status: String(r.status || "discovered"),
+    auditId: String(r.audit_id || ""),
+    provisionedSlug: String(r.provisioned_slug || ""),
+    outreachLog: Array.isArray(r.outreach_log) ? r.outreach_log : [],
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
+    updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
+  };
+}
+
+export async function pgUpsertPainRadarLead(lead: PgPainRadarLeadRecord): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const id = String(lead?.id || "").trim();
+  if (!id || !lead?.brandName) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_pain_radar_leads (
+        id, source, brand_name, niche, location, website_url, social_url, phone, email,
+        pain_summary, pain_signals, opportunity_score, status, audit_id, provisioned_slug, outreach_log,
+        created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16::jsonb,NOW(),NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        website_url = COALESCE(NULLIF(EXCLUDED.website_url, ''), t2_pain_radar_leads.website_url),
+        social_url = COALESCE(NULLIF(EXCLUDED.social_url, ''), t2_pain_radar_leads.social_url),
+        phone = COALESCE(NULLIF(EXCLUDED.phone, ''), t2_pain_radar_leads.phone),
+        email = COALESCE(NULLIF(EXCLUDED.email, ''), t2_pain_radar_leads.email),
+        pain_summary = COALESCE(NULLIF(EXCLUDED.pain_summary, ''), t2_pain_radar_leads.pain_summary),
+        pain_signals = EXCLUDED.pain_signals,
+        opportunity_score = GREATEST(t2_pain_radar_leads.opportunity_score, EXCLUDED.opportunity_score),
+        status = EXCLUDED.status,
+        audit_id = COALESCE(NULLIF(EXCLUDED.audit_id, ''), t2_pain_radar_leads.audit_id),
+        provisioned_slug = COALESCE(NULLIF(EXCLUDED.provisioned_slug, ''), t2_pain_radar_leads.provisioned_slug),
+        outreach_log = EXCLUDED.outreach_log,
+        updated_at = NOW()`,
+      [
+        id,
+        String(lead.source || "radar"),
+        String(lead.brandName),
+        String(lead.niche || ""),
+        String(lead.location || ""),
+        String(lead.websiteUrl || ""),
+        String(lead.socialUrl || ""),
+        String(lead.phone || ""),
+        String(lead.email || ""),
+        String(lead.painSummary || ""),
+        JSON.stringify(Array.isArray(lead.painSignals) ? lead.painSignals : []),
+        Math.max(0, Math.min(100, Math.round(Number(lead.opportunityScore || 0)))),
+        String(lead.status || "discovered"),
+        String(lead.auditId || ""),
+        String(lead.provisionedSlug || ""),
+        JSON.stringify(Array.isArray(lead.outreachLog) ? lead.outreachLog : []),
+      ]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pgListPainRadarLeads(limit = 200): Promise<PgPainRadarLeadRecord[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query(
+      "SELECT * FROM t2_pain_radar_leads ORDER BY opportunity_score DESC, updated_at DESC LIMIT $1",
+      [Math.max(1, Math.min(500, limit))]
+    );
+    return (res.rows || []).map(normalizePgPainLead);
+  } catch {
+    return null;
+  }
+}
+
+export async function pgGetPainRadarLead(id: string): Promise<PgPainRadarLeadRecord | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_pain_radar_leads WHERE id = $1 LIMIT 1", [String(id || "").trim()]);
+    return res.rows[0] ? normalizePgPainLead(res.rows[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface PgMysteryShopperAuditRecord {
+  id: string;
+  leadId?: string;
+  targetName: string;
+  targetUrl?: string;
+  socialUrl?: string;
+  whatsappPhone?: string;
+  channelsTested?: string[];
+  uxScore?: number;
+  catalogExtracted?: any[];
+  pricingExtracted?: any[];
+  frictionPoints?: string[];
+  quickWins?: string[];
+  recommendedPitch?: string;
+  dealOffer?: Record<string, any>;
+  rawEvidence?: Record<string, any>;
+  createdAt?: string;
+}
+
+function normalizePgAudit(r: any): PgMysteryShopperAuditRecord {
+  return {
+    id: String(r.id),
+    leadId: String(r.lead_id || ""),
+    targetName: String(r.target_name || ""),
+    targetUrl: String(r.target_url || ""),
+    socialUrl: String(r.social_url || ""),
+    whatsappPhone: String(r.whatsapp_phone || ""),
+    channelsTested: Array.isArray(r.channels_tested) ? r.channels_tested : [],
+    uxScore: Number(r.ux_score || 0),
+    catalogExtracted: Array.isArray(r.catalog_extracted) ? r.catalog_extracted : [],
+    pricingExtracted: Array.isArray(r.pricing_extracted) ? r.pricing_extracted : [],
+    frictionPoints: Array.isArray(r.friction_points) ? r.friction_points : [],
+    quickWins: Array.isArray(r.quick_wins) ? r.quick_wins : [],
+    recommendedPitch: String(r.recommended_pitch || ""),
+    dealOffer: r.deal_offer && typeof r.deal_offer === "object" ? r.deal_offer : {},
+    rawEvidence: r.raw_evidence && typeof r.raw_evidence === "object" ? r.raw_evidence : {},
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
+  };
+}
+
+export async function pgInsertMysteryShopperAudit(audit: PgMysteryShopperAuditRecord): Promise<boolean> {
+  if (!(await initPostgresSchema())) return false;
+  const p = getPgPool();
+  if (!p) return false;
+  const id = String(audit?.id || "").trim();
+  if (!id || !audit?.targetName) return false;
+  try {
+    await p.query(
+      `INSERT INTO t2_mystery_shopper_audits (
+        id, lead_id, target_name, target_url, social_url, whatsapp_phone, channels_tested,
+        ux_score, catalog_extracted, pricing_extracted, friction_points, quick_wins,
+        recommended_pitch, deal_offer, raw_evidence, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14::jsonb,$15::jsonb,NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        ux_score = EXCLUDED.ux_score,
+        catalog_extracted = EXCLUDED.catalog_extracted,
+        pricing_extracted = EXCLUDED.pricing_extracted,
+        friction_points = EXCLUDED.friction_points,
+        quick_wins = EXCLUDED.quick_wins,
+        recommended_pitch = EXCLUDED.recommended_pitch,
+        deal_offer = EXCLUDED.deal_offer,
+        raw_evidence = EXCLUDED.raw_evidence`,
+      [
+        id,
+        String(audit.leadId || ""),
+        String(audit.targetName),
+        String(audit.targetUrl || ""),
+        String(audit.socialUrl || ""),
+        String(audit.whatsappPhone || ""),
+        JSON.stringify(Array.isArray(audit.channelsTested) ? audit.channelsTested : []),
+        Math.max(0, Math.min(100, Math.round(Number(audit.uxScore || 0)))),
+        JSON.stringify(Array.isArray(audit.catalogExtracted) ? audit.catalogExtracted : []),
+        JSON.stringify(Array.isArray(audit.pricingExtracted) ? audit.pricingExtracted : []),
+        JSON.stringify(Array.isArray(audit.frictionPoints) ? audit.frictionPoints : []),
+        JSON.stringify(Array.isArray(audit.quickWins) ? audit.quickWins : []),
+        String(audit.recommendedPitch || ""),
+        JSON.stringify(audit.dealOffer || {}),
+        JSON.stringify(audit.rawEvidence || {}),
+      ]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pgListMysteryShopperAudits(limit = 100): Promise<PgMysteryShopperAuditRecord[] | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_mystery_shopper_audits ORDER BY created_at DESC LIMIT $1", [
+      Math.max(1, Math.min(300, limit)),
+    ]);
+    return (res.rows || []).map(normalizePgAudit);
+  } catch {
+    return null;
+  }
+}
+
+export async function pgGetMysteryShopperAudit(id: string): Promise<PgMysteryShopperAuditRecord | null> {
+  if (!(await initPostgresSchema())) return null;
+  const p = getPgPool();
+  if (!p) return null;
+  try {
+    const res = await p.query("SELECT * FROM t2_mystery_shopper_audits WHERE id = $1 LIMIT 1", [String(id || "").trim()]);
+    return res.rows[0] ? normalizePgAudit(res.rows[0]) : null;
+  } catch {
+    return null;
   }
 }

@@ -11,6 +11,7 @@ import { AdminLiveStudioPanel, AdminLiveAgentPanel } from './AdminLivePanels';
 import { AdminGovernanceRibbon, AdminMemberFilter } from './AdminGovernanceRibbon';
 import { AdminSaaSAndBrainPanel } from './AdminSaaSAndBrainPanel';
 import { AdminBrandRegistryPanel } from './AdminBrandRegistryPanel';
+const AdminGrowthWorkersPanel = React.lazy(() => import('./AdminGrowthWorkersPanel'));
 
 interface Props {
     onLogout: () => void;
@@ -29,7 +30,7 @@ interface AgentInfo {
 }
 
 const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavigateTo }) => {
-  const [activeView, setActiveView] = useState<'members' | 'marketers' | 'feedback' | 'requests' | 'chat' | 'core' | 'broadcast' | 'payouts' | 'coupons' | 'analytics' | 'settings' | 'architecture' | 'factory' | 'studio' | 'agent_platform' | 'saas_brain' | 'brand_registry'>('analytics');
+  const [activeView, setActiveView] = useState<'members' | 'marketers' | 'feedback' | 'requests' | 'chat' | 'core' | 'broadcast' | 'payouts' | 'coupons' | 'analytics' | 'settings' | 'architecture' | 'factory' | 'studio' | 'agent_platform' | 'saas_brain' | 'brand_registry' | 'growth_workers'>('analytics');
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [feedbacks, setFeedbacks] = useState<DBFeedback[]>([]);
   const [coupons, setCoupons] = useState<any[]>([]);
@@ -1105,10 +1106,11 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
             </div>
         )}
 
-        {(activeView === 'saas_brain' || activeView === 'broadcast') && (
+        {(activeView === 'saas_brain' || activeView === 'broadcast' || activeView === 'growth_workers') && (
             <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
                 {[
                     { id: 'saas_brain', label: 'الباقات وعقل المنظومة' },
+                    { id: 'growth_workers', label: '🖥️ الحاسوب الافتراضي والرادار والسرب' },
                     { id: 'broadcast', label: 'نبض البث والإشعارات' },
                 ].map((sub) => (
                     <button
@@ -1136,6 +1138,11 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
         )}
         {activeView === 'saas_brain' && (
             <AdminSaaSAndBrainPanel />
+        )}
+        {activeView === 'growth_workers' && (
+            <React.Suspense fallback={<div className="p-10 text-center text-cyan-300 text-xs font-bold">جاري تحميل مركز الوكلاء المستقلين والحاسوب الافتراضي...</div>}>
+                <AdminGrowthWorkersPanel />
+            </React.Suspense>
         )}
 
       </div>
@@ -1178,7 +1185,7 @@ const AdminDashboard: React.FC<Props> = ({ onLogout, onSwitchToUserMode, onNavig
                 </button>
                 <button
                     onClick={() => setActiveView('saas_brain')}
-                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${['saas_brain', 'broadcast'].includes(activeView) ? 'text-cyan-400 scale-105' : 'text-white/45 hover:text-cyan-300'}`}
+                    className={`flex flex-col items-center flex-shrink-0 min-w-[54px] gap-1 transition-all cursor-pointer ${['saas_brain', 'broadcast', 'growth_workers'].includes(activeView) ? 'text-cyan-400 scale-105' : 'text-white/45 hover:text-cyan-300'}`}
                 >
                     <Brain className="w-5 h-5" />
                     <span className="text-[9px] font-bold">الباقات والعقل</span>

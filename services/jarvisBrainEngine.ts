@@ -25,6 +25,7 @@ import { executeStoreErpTool } from "./jarvisTools/storeErpTool";
 import { executeStudioTool } from "./jarvisTools/studioTools";
 import { executeOnboardingAndDeployTool } from "./jarvisTools/onboardingAndDeployTools";
 import { executeAgentAndOpsTool } from "./jarvisTools/agentAndOpsTools";
+import { executeGrowthWorkersTool } from "./jarvisTools/growthWorkersTools";
 import type { JarvisToolExecutionContext } from "./jarvisTools/types";
 
 export interface JarvisLoopStep {
@@ -1029,6 +1030,7 @@ ${conversationMemoryDirective}${liveSocialAndYouTubeContext ? `\n\n${liveSocialA
           executeStudioTool,
           executeOnboardingAndDeployTool,
           executeAgentAndOpsTool,
+          executeGrowthWorkersTool,
         ];
         for (const dispatch of dispatchers) {
           const res = await dispatch(toolCtx);

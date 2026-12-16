@@ -1,0 +1,933 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Film,
+  Globe,
+  Maximize2,
+  Minimize2,
+  Monitor,
+  Play,
+  Radar,
+  RefreshCw,
+  Save,
+  Send,
+  Sparkles,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { getAdminAuthHeaders } from '../services/adminIdentity';
+
+export const AdminGrowthWorkersPanel: React.FC = () => {
+  const [subTab, setSubTab] = useState<'vc_flow' | 'pain_radar' | 'mystery_shopper'>('vc_flow');
+  const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Virtual Computer + Google Flow state
+  const [vcStatus, setVcStatus] = useState<any>(null);
+  const [flowTools, setFlowTools] = useState<any[]>([]);
+  const [flowJobs, setFlowJobs] = useState<any[]>([]);
+  const [vcScreenshot, setVcScreenshot] = useState<string>('');
+  const [vcFullScreen, setVcFullScreen] = useState(false);
+  const [navUrl, setNavUrl] = useState('https://labs.google/fx/tools/flow');
+  const [runToolId, setRunToolId] = useState('flow_tool_1');
+  const [runBrandId, setRunBrandId] = useState('t2_digital_os');
+  const [runPrompt, setRunPrompt] = useState('');
+  const [runTitle, setRunTitle] = useState('');
+  const [vcBusy, setVcBusy] = useState(false);
+  const [brandList, setBrandList] = useState<{ slug: string; name: string }[]>([]);
+
+  // Pain Radar state
+  const [radarLeads, setRadarLeads] = useState<any[]>([]);
+  const [radarNiche, setRadarNiche] = useState('عيادات تجميل وأسنان');
+  const [radarLocation, setRadarLocation] = useState('القاهرة والرياض');
+  const [radarUrlsText, setRadarUrlsText] = useState('');
+  const [radarBusy, setRadarBusy] = useState(false);
+
+  // Mystery Shopper Swarm & Deal Provisioner state
+  const [audits, setAudits] = useState<any[]>([]);
+  const [selectedAudit, setSelectedAudit] = useState<any>(null);
+  const [msLeadId, setMsLeadId] = useState('');
+  const [msName, setMsName] = useState('');
+  const [msUrl, setMsUrl] = useState('');
+  const [msSocial, setMsSocial] = useState('');
+  const [msPhone, setMsPhone] = useState('');
+  const [msNiche, setMsNiche] = useState('');
+  const [msBusy, setMsBusy] = useState(false);
+  const [provisionResult, setProvisionResult] = useState<any>(null);
+  const [outreachChannel, setOutreachChannel] = useState<'whatsapp' | 'email' | 'messenger' | 'call_script'>('whatsapp');
+  const [outreachRecipient, setOutreachRecipient] = useState('');
+  const [outreachSubject, setOutreachSubject] = useState('');
+  const [outreachMessage, setOutreachMessage] = useState('');
+  const [outreachBusy, setOutreachBusy] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const [vcRes, leadsRes, auditsRes, regRes] = await Promise.all([
+        fetch('/api/admin/virtual-computer/status', { headers }),
+        fetch('/api/admin/pain-radar/leads', { headers }),
+        fetch('/api/admin/mystery-shopper/audits', { headers }),
+        fetch('/api/admin/brands/registry', { headers }),
+      ]);
+      const vcJson = await vcRes.json().catch(() => null);
+      if (vcJson?.ok) {
+        setVcStatus(vcJson);
+        setFlowTools(Array.isArray(vcJson.tools) ? vcJson.tools : []);
+        setFlowJobs(Array.isArray(vcJson.recentJobs) ? vcJson.recentJobs : []);
+      }
+      const leadsJson = await leadsRes.json().catch(() => null);
+      if (leadsJson?.ok && Array.isArray(leadsJson.leads)) {
+        setRadarLeads(leadsJson.leads);
+      }
+      const auditsJson = await auditsRes.json().catch(() => null);
+      if (auditsJson?.ok && Array.isArray(auditsJson.audits)) {
+        setAudits(auditsJson.audits);
+        if (!selectedAudit && auditsJson.audits[0]) setSelectedAudit(auditsJson.audits[0]);
+      }
+      const regJson = await regRes.json().catch(() => null);
+      if (regJson?.ok && Array.isArray(regJson.brands)) {
+        setBrandList(
+          regJson.brands
+            .filter((b: any) => b?.slug || b?.canonicalId)
+            .map((b: any) => ({ slug: String(b.slug || b.canonicalId), name: String(b.name || b.slug) }))
+        );
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'تعذر تحميل بيانات الوكلاء المستقلين' });
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedAudit]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleSaveTool = async (tool: any) => {
+    setVcBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch(`/api/admin/virtual-computer/flow-tools/${encodeURIComponent(tool.id)}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(tool),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        setStatusMsg({ type: 'ok', text: `تم حفظ إعدادات أداة (${tool.name}) بنجاح ✅` });
+        await loadAll();
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر حفظ الأداة' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في الحفظ' });
+    } finally {
+      setVcBusy(false);
+    }
+  };
+
+  const handleVcNavigate = async () => {
+    setVcBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/virtual-computer/navigate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ url: navUrl }),
+      });
+      const data = await res.json();
+      if (data?.screenshotDataUrl) setVcScreenshot(data.screenshotDataUrl);
+      setStatusMsg({
+        type: data?.ok ? 'ok' : 'err',
+        text: data?.ok ? `تم فتح (${data.currentUrl || navUrl}) داخل الحاسوب الافتراضي ✅` : data?.message || data?.error || 'تعذر الفتح',
+      });
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في الاتصال بالحاسوب الافتراضي' });
+    } finally {
+      setVcBusy(false);
+    }
+  };
+
+  const handleCaptureScreenshot = async () => {
+    setVcBusy(true);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/virtual-computer/screenshot', { headers });
+      const data = await res.json();
+      if (data?.screenshotDataUrl) setVcScreenshot(data.screenshotDataUrl);
+      if (!data?.ok) setStatusMsg({ type: 'err', text: data?.message || data?.error || 'تعذر التقاط لقطة الشاشة' });
+    } finally {
+      setVcBusy(false);
+    }
+  };
+
+  const handleRunFlowVideo = async () => {
+    if (!runPrompt.trim()) {
+      setStatusMsg({ type: 'err', text: 'اكتب وصف الفيديو أو السيناريو أولاً.' });
+      return;
+    }
+    setVcBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/virtual-computer/flow-run', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          toolId: runToolId,
+          brandId: runBrandId,
+          prompt: runPrompt,
+          title: runTitle,
+          autoUploadToShowroom: true,
+        }),
+      });
+      const data = await res.json();
+      if (data?.job?.screenshotDataUrl) setVcScreenshot(data.job.screenshotDataUrl);
+      setStatusMsg({
+        type: data?.ok ? 'ok' : 'err',
+        text: data?.message || (data?.ok ? 'تم تنفيذ مهمة Google Flow ✅' : 'توقفت المهمة وتحتاج مراجعتك'),
+      });
+      await loadAll();
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تشغيل أداة Google Flow' });
+    } finally {
+      setVcBusy(false);
+    }
+  };
+
+  const handleRunRadarScan = async () => {
+    setRadarBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const targetUrls = radarUrlsText
+        .split(/\r?\n|,/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/admin/pain-radar/scan', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          niche: radarNiche,
+          location: radarLocation,
+          targetUrls,
+          maxLeads: 6,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        if (Array.isArray(data.allLeads)) setRadarLeads(data.allLeads);
+        setStatusMsg({ type: 'ok', text: `تم التقاط (${data.scannedCount || 0}) عملاء جدد يعانون من قصور رقمي ✅` });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تشغيل الرادار' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في اتصال الرادار' });
+    } finally {
+      setRadarBusy(false);
+    }
+  };
+
+  const launchSwarmFromLead = (lead: any) => {
+    setMsLeadId(lead.id || '');
+    setMsName(lead.brandName || '');
+    setMsUrl(lead.websiteUrl || '');
+    setMsSocial(lead.socialUrl || '');
+    setMsPhone(lead.phone || '');
+    setMsNiche(lead.niche || '');
+    setSubTab('mystery_shopper');
+  };
+
+  const handleRunMysteryShopper = async () => {
+    setMsBusy(true);
+    setStatusMsg(null);
+    setProvisionResult(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/mystery-shopper/run', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          leadId: msLeadId,
+          targetName: msName,
+          targetUrl: msUrl,
+          socialUrl: msSocial,
+          whatsappPhone: msPhone,
+          niche: msNiche,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.audit) {
+        setSelectedAudit(data.audit);
+        setAudits((prev) => [data.audit, ...prev.filter((a) => a.id !== data.audit.id)]);
+        setOutreachRecipient(data.audit.whatsappPhone || '');
+        setOutreachSubject(data.audit.dealOffer?.emailSubject || '');
+        setOutreachMessage(data.audit.dealOffer?.whatsappOutreach || data.audit.recommendedPitch || '');
+        setStatusMsg({ type: 'ok', text: `أتم سرب الوكلاء فحص (${data.audit.targetName}) بنجاح — درجة التجربة ${data.audit.uxScore}/100 ✅` });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تشغيل سرب تجربة المستخدم' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في فحص السرب' });
+    } finally {
+      setMsBusy(false);
+    }
+  };
+
+  const handleProvisionDealBrand = async () => {
+    if (!selectedAudit && !msLeadId) return;
+    setMsBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/mystery-shopper/provision-deal', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          leadId: selectedAudit?.leadId || msLeadId,
+          auditId: selectedAudit?.id || '',
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        setProvisionResult(data);
+        setOutreachMessage(data.personalizedMessage || outreachMessage);
+        setStatusMsg({ type: 'ok', text: `تم تجهيز براند (${data.brandName}) بـ 7 أيام مجانية + رابط دخول مباشر ✅` });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تجهيز البراند' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء تجهيز الديل' });
+    } finally {
+      setMsBusy(false);
+    }
+  };
+
+  const handleSendOutreach = async () => {
+    setOutreachBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/mystery-shopper/outreach', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          leadId: selectedAudit?.leadId || msLeadId || '',
+          channel: outreachChannel,
+          recipient: outreachRecipient,
+          subject: outreachSubject,
+          message: outreachMessage,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok) {
+        if (data.externalUrl && (data.deliveryMethod === 'wa_me_manual_link' || data.deliveryMethod === 'mailto_link')) {
+          window.open(data.externalUrl, '_blank', 'noopener,noreferrer');
+        }
+        setStatusMsg({
+          type: 'ok',
+          text: data.delivered
+            ? `تم الإرسال الآمن عبر (${data.deliveryMethod}) ✅`
+            : `تم تجهيز رابط/سكربت التواصل (${data.deliveryMethod}) ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر الإرسال' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء التواصل' });
+    } finally {
+      setOutreachBusy(false);
+    }
+  };
+
+  return (
+    <div className="w-full space-y-5 animate-fadeIn pb-24" dir="rtl">
+      {/* Header & Sub-tabs */}
+      <div className="bg-gradient-to-l from-indigo-500/15 via-cyan-500/10 to-slate-950 border border-cyan-500/35 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Monitor className="w-6 h-6 text-cyan-300" />
+          <div>
+            <h2 className="text-base font-black text-white">🖥️ الوكيل المستقل • Google Flow • رادار العملاء • سرب الـ Mystery Shopper</h2>
+            <p className="text-xs text-white/60">
+              منظومة الإنتاج والنمو الآلية: متصفح سحابي حي لـ Google Flow بضغطة زر + رادار اصطياد العملاء المتعطشين + سرب تجربة المستخدم وتجهيز عرض الـ 7 أيام.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'vc_flow', label: '🖥️ الحاسوب الافتراضي & Flow' },
+            { id: 'pain_radar', label: `📡 رادار العملاء (${radarLeads.length})` },
+            { id: 'mystery_shopper', label: `🕵️ سرب التجربة والديل (${audits.length})` },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id as any)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                subTab === t.id
+                  ? 'bg-cyan-400 text-black border-cyan-300'
+                  : 'bg-black/40 text-white/75 border-white/15 hover:border-cyan-400/50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={loadAll}
+            disabled={loading}
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-white cursor-pointer"
+            title="تحديث"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {statusMsg && (
+        <div
+          className={`p-3 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+            statusMsg.type === 'ok'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{statusMsg.text}</span>
+        </div>
+      )}
+
+      {/* TAB 1: VIRTUAL COMPUTER & GOOGLE FLOW 2 CUSTOM TOOLS */}
+      {subTab === 'vc_flow' && (
+        <div className="space-y-5">
+          {/* Live Status + VNC Screen */}
+          <div
+            className={`${
+              vcFullScreen ? 'fixed inset-0 z-[260] bg-[#020612] p-4 flex flex-col' : 'bg-[#0b1020] border border-cyan-500/30 rounded-3xl p-5 space-y-4'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    vcStatus?.online ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-sm font-black text-white">
+                  شاشة الحاسوب الافتراضي الحية ({vcStatus?.online ? 'متصل وجاهز 24/7' : vcStatus?.configured ? 'قيد الاستيقاظ' : 'في انتظار ربط حاوية Docker'})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={navUrl}
+                  onChange={(e) => setNavUrl(e.target.value)}
+                  className="w-64 sm:w-80 bg-black/60 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-cyan-200 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleVcNavigate}
+                  disabled={vcBusy}
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Globe className="w-3.5 h-3.5" /> فتح / تسجيل دخول Google
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCaptureScreenshot}
+                  disabled={vcBusy}
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" /> لقطة شاشة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVcFullScreen((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  {vcFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  <span>{vcFullScreen ? 'تصغير' : 'ملء الشاشة'}</span>
+                </button>
+              </div>
+            </div>
+
+            {vcStatus?.online && vcStatus?.vncProxyPath ? (
+              <iframe
+                src={vcStatus.vncProxyPath}
+                title="Jarvis Virtual Computer noVNC"
+                className={`w-full rounded-2xl border border-cyan-500/35 bg-black ${vcFullScreen ? 'flex-1 mt-3' : 'h-[460px]'}`}
+                allow="clipboard-read; clipboard-write"
+              />
+            ) : (
+              <div className="rounded-2xl border border-amber-500/30 bg-black/50 p-5 text-xs text-white/75 space-y-2">
+                <p className="font-black text-amber-300">💡 تشغيل الشاشة الحية (noVNC):</p>
+                <p>
+                  اربط متغير البيئة <code dir="ltr" className="text-cyan-300">VIRTUAL_COMPUTER_URL</code> على السيرفر بعنوان خدمة{' '}
+                  <code dir="ltr" className="text-cyan-300">t2os-virtual-computer</code> لتظهر هنا شاشة Chrome الحية وتسجّل دخولك في Google Flow مرة واحدة فقط.
+                </p>
+              </div>
+            )}
+
+            {vcScreenshot && (
+              <div className="pt-2">
+                <p className="text-[11px] font-bold text-white/60 mb-1.5">آخر لقطة ملتقطة من متصفح الوكيل:</p>
+                <img src={vcScreenshot} alt="Virtual Computer Screenshot" className="max-h-72 rounded-2xl border border-white/15" />
+              </div>
+            )}
+          </div>
+
+          {/* 1-Click Video Generator + 2 Editable Flow Tools */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="bg-[#0b1020] border border-emerald-500/30 rounded-3xl p-5 space-y-3">
+              <h3 className="text-sm font-black text-emerald-300 flex items-center gap-2">
+                <Film className="w-4 h-4" /> تشغيل فيديو بضغطة زر (Google Flow → Showroom)
+              </h3>
+              <div>
+                <label className="block text-[11px] text-white/70 mb-1">اختر الأداة:</label>
+                <select
+                  value={runToolId}
+                  onChange={(e) => setRunToolId(e.target.value)}
+                  className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                >
+                  {flowTools.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-white/70 mb-1">البراند المستهدف في صالة الاعتماد:</label>
+                <select
+                  value={runBrandId}
+                  onChange={(e) => setRunBrandId(e.target.value)}
+                  className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                >
+                  <option value="t2_digital_os">t2_digital_os (الافتراضي)</option>
+                  {brandList.map((b) => (
+                    <option key={b.slug} value={b.slug}>
+                      {b.name} ({b.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-white/70 mb-1">عنوان الفيديو (اختياري):</label>
+                <input
+                  type="text"
+                  value={runTitle}
+                  onChange={(e) => setRunTitle(e.target.value)}
+                  placeholder="ريل عرض الافتتاح — Google Flow"
+                  className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-white/70 mb-1">وصف المشهد / الأمر (Prompt):</label>
+                <textarea
+                  rows={4}
+                  value={runPrompt}
+                  onChange={(e) => setRunPrompt(e.target.value)}
+                  placeholder="اكتب برومبت الفيديو الذي ستنفذه أداة Google Flow تلقائياً..."
+                  className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleRunFlowVideo}
+                disabled={vcBusy}
+                className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Play className="w-4 h-4" />
+                <span>{vcBusy ? 'جاري التنفيذ...' : '⚡ إنتاج الفيديو والرفع لصالة الاعتماد'}</span>
+              </button>
+            </div>
+
+            {/* Editable Cards for Tool 1 & Tool 2 */}
+            {flowTools.slice(0, 2).map((tool, idx) => (
+              <div key={tool.id} className="bg-[#0b1020] border border-white/15 rounded-3xl p-5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-cyan-300">⚙️ إعدادات الأداة #{idx + 1}</span>
+                  <span className="text-[10px] font-mono text-white/45">{tool.id}</span>
+                </div>
+                <input
+                  type="text"
+                  value={tool.name || ''}
+                  onChange={(e) =>
+                    setFlowTools((prev) => prev.map((x) => (x.id === tool.id ? { ...x, name: e.target.value } : x)))
+                  }
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white font-bold"
+                />
+                <div>
+                  <label className="block text-[10px] text-white/55 mb-0.5">رابط الأداة داخل Google Flow:</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={tool.toolUrl || ''}
+                    onChange={(e) =>
+                      setFlowTools((prev) => prev.map((x) => (x.id === tool.id ? { ...x, toolUrl: e.target.value } : x)))
+                    }
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-1.5 text-[11px] text-cyan-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-white/55 mb-0.5">Input Selector:</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={tool.inputSelector || ''}
+                    onChange={(e) =>
+                      setFlowTools((prev) => prev.map((x) => (x.id === tool.id ? { ...x, inputSelector: e.target.value } : x)))
+                    }
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-1.5 text-[11px] text-white/80"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-white/55 mb-0.5">Submit Button Selector:</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={tool.submitSelector || ''}
+                    onChange={(e) =>
+                      setFlowTools((prev) => prev.map((x) => (x.id === tool.id ? { ...x, submitSelector: e.target.value } : x)))
+                    }
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-1.5 text-[11px] text-white/80"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-white/55 mb-0.5">Download Selector:</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={tool.downloadSelector || ''}
+                    onChange={(e) =>
+                      setFlowTools((prev) => prev.map((x) => (x.id === tool.id ? { ...x, downloadSelector: e.target.value } : x)))
+                    }
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-1.5 text-[11px] text-white/80"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSaveTool(tool)}
+                  disabled={vcBusy}
+                  className="w-full py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" /> حفظ إعدادات الأداة
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Flow Jobs Log */}
+          {flowJobs.length > 0 && (
+            <div className="bg-[#0b1020] border border-white/10 rounded-3xl p-4 space-y-2.5">
+              <h3 className="text-xs font-black text-white">📜 سجل مهام Google Flow الأخيرة</h3>
+              <div className="space-y-2">
+                {flowJobs.slice(0, 8).map((j) => (
+                  <div key={j.id} className="bg-black/40 border border-white/10 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-black text-white">{j.brandId}</span>{' '}
+                      <span className="text-white/50">({j.toolId})</span>
+                      <p className="text-[11px] text-white/65 truncate max-w-xl">{j.prompt}</p>
+                      {j.errorMessage && <p className="text-[11px] text-rose-300 mt-0.5">{j.errorMessage}</p>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-cyan-200">{j.status}</span>
+                      {j.videoUrl && (
+                        <a
+                          href={j.videoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/25 text-emerald-200 text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" /> الفيديو
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: PAIN & MARKET SPY RADAR */}
+      {subTab === 'pain_radar' && (
+        <div className="space-y-4">
+          <div className="bg-[#0b1020] border border-amber-500/30 rounded-3xl p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-bold text-white/75 mb-1">المجال / القطاع المستهدف:</label>
+              <input
+                type="text"
+                value={radarNiche}
+                onChange={(e) => setRadarNiche(e.target.value)}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-white/75 mb-1">المدينة / النطاق الجغرافي:</label>
+              <input
+                type="text"
+                value={radarLocation}
+                onChange={(e) => setRadarLocation(e.target.value)}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-white/75 mb-1">روابط مواقع/حسابات للفحص المباشر (اختياري):</label>
+              <input
+                type="text"
+                dir="ltr"
+                value={radarUrlsText}
+                onChange={(e) => setRadarUrlsText(e.target.value)}
+                placeholder="https://example.com"
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleRunRadarScan}
+              disabled={radarBusy}
+              className="py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Radar className="w-4 h-4" />
+              <span>{radarBusy ? 'جاري مسح السوق...' : '📡 إطلاق رادار اصطياد العملاء'}</span>
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {radarLeads.map((lead) => (
+              <div key={lead.id} className="bg-[#0b1020] border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 max-w-2xl">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-black text-white">{lead.brandName}</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-black">
+                      فرصة {lead.opportunityScore}/100
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white/10 text-white/70 text-[10px] font-bold">{lead.status}</span>
+                  </div>
+                  <p className="text-xs text-white/75">{lead.painSummary}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(lead.painSignals || []).map((s: string, i: number) => (
+                      <span key={i} className="px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-cyan-300/80 flex flex-wrap gap-3 pt-1" dir="ltr">
+                    {lead.websiteUrl && <span>🌐 {lead.websiteUrl}</span>}
+                    {lead.phone && <span>📱 {lead.phone}</span>}
+                    {lead.email && <span>✉️ {lead.email}</span>}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => launchSwarmFromLead(lead)}
+                    className="px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" /> 🕵️ إطلاق سرب التجربة والديل
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: MYSTERY SHOPPER AGENT SWARM & DEAL PROVISIONER */}
+      {subTab === 'mystery_shopper' && (
+        <div className="space-y-4">
+          <div className="bg-[#0b1020] border border-emerald-500/30 rounded-3xl p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">🕵️ تشغيل سرب تجربة المستخدم (4 وكلاء تحليل واستخراج كتالوج)</h3>
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+              <input
+                type="text"
+                value={msName}
+                onChange={(e) => setMsName(e.target.value)}
+                placeholder="اسم النشاط / البراند *"
+                className="bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                dir="ltr"
+                value={msUrl}
+                onChange={(e) => setMsUrl(e.target.value)}
+                placeholder="https://website.com"
+                className="bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                dir="ltr"
+                value={msSocial}
+                onChange={(e) => setMsSocial(e.target.value)}
+                placeholder="رابط صفحة فيسبوك / انستجرام"
+                className="bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                dir="ltr"
+                value={msPhone}
+                onChange={(e) => setMsPhone(e.target.value)}
+                placeholder="واتساب المسؤول (اختياري)"
+                className="bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={handleRunMysteryShopper}
+                disabled={msBusy}
+                className="py-2 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{msBusy ? 'السرب يفحص...' : 'تشغيل السرب الآن'}</span>
+              </button>
+            </div>
+          </div>
+
+          {selectedAudit && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Audit Results & 7-Day Ready Brand Provisioner */}
+              <div className="bg-[#0b1020] border border-cyan-500/30 rounded-3xl p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-black text-white">{selectedAudit.targetName}</h4>
+                    <span className="text-xs text-cyan-300 font-bold">تقييم تجربة الشراء والتواصل: {selectedAudit.uxScore}/100</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleProvisionDealBrand}
+                    disabled={msBusy}
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-l from-emerald-400 to-cyan-400 text-black text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <UserCheck className="w-4 h-4" /> 🎁 تجهيز براند تجريبي 7 أيام تلقائياً
+                  </button>
+                </div>
+
+                {provisionResult && (
+                  <div className="bg-emerald-500/15 border border-emerald-500/40 rounded-2xl p-3 space-y-1.5 text-xs">
+                    <div className="font-black text-emerald-300">✅ تم بناء البراند الجاهز للعميل: {provisionResult.slug}</div>
+                    <div className="flex items-center justify-between gap-2 bg-black/50 p-2 rounded-xl">
+                      <span dir="ltr" className="text-[11px] text-cyan-200 truncate">{provisionResult.clientPortalUrl}</span>
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard?.writeText(provisionResult.clientPortalUrl)}
+                        className="px-2 py-1 rounded bg-cyan-500/20 text-cyan-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
+                      >
+                        <Copy className="w-3 h-3" /> نسخ
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2 text-xs">
+                  <div className="font-black text-rose-300">⚠️ نقاط القصور المكتشفة:</div>
+                  <ul className="list-disc pr-5 space-y-1 text-white/80">
+                    {(selectedAudit.frictionPoints || []).map((f: string, idx: number) => (
+                      <li key={idx}>{f}</li>
+                    ))}
+                  </ul>
+                  <div className="font-black text-emerald-300 pt-2">
+                    📦 الكتالوج والأسعار المستخرجة ({(selectedAudit.catalogExtracted || []).length}):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(selectedAudit.catalogExtracted || []).slice(0, 8).map((c: any, idx: number) => (
+                      <span key={idx} className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] text-white/85">
+                        {c.name} — {c.price || c.numericPrice || 'متاح'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Channel Safe Outreach */}
+              <div className="bg-[#0b1020] border border-white/15 rounded-3xl p-5 space-y-3">
+                <h4 className="text-sm font-black text-white">📬 التواصل وعرض التجربة المجانية 7 أيام (بحد أمان يومي يمنع الحظر)</h4>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'whatsapp', label: '💬 واتساب' },
+                    { id: 'email', label: '✉️ إيميل (Resend)' },
+                    { id: 'messenger', label: '📩 إنبوكس / DM' },
+                    { id: 'call_script', label: '📞 سكربت مكالمة' },
+                  ].map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => {
+                        setOutreachChannel(ch.id as any);
+                        if (ch.id === 'email' && selectedAudit.dealOffer?.emailBody) {
+                          setOutreachMessage(selectedAudit.dealOffer.emailBody);
+                        } else if (ch.id === 'call_script' && selectedAudit.dealOffer?.callScript) {
+                          setOutreachMessage(selectedAudit.dealOffer.callScript);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                        outreachChannel === ch.id
+                          ? 'bg-emerald-400 text-black border-emerald-300'
+                          : 'bg-black/40 text-white/75 border-white/15'
+                      }`}
+                    >
+                      {ch.label}
+                    </button>
+                  ))}
+                </div>
+                {(outreachChannel === 'whatsapp' || outreachChannel === 'email') && (
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={outreachRecipient}
+                    onChange={(e) => setOutreachRecipient(e.target.value)}
+                    placeholder={outreachChannel === 'email' ? 'owner@company.com' : '2010...'}
+                    className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                )}
+                {outreachChannel === 'email' && (
+                  <input
+                    type="text"
+                    value={outreachSubject}
+                    onChange={(e) => setOutreachSubject(e.target.value)}
+                    placeholder="عنوان البريد الإلكتروني"
+                    className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                )}
+                <textarea
+                  rows={5}
+                  value={outreachMessage}
+                  onChange={(e) => setOutreachMessage(e.target.value)}
+                  className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(outreachMessage)}
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> نسخ النص
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendOutreach}
+                    disabled={outreachBusy}
+                    className="flex-1 py-2 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{outreachBusy ? 'جاري التنفيذ...' : 'إرسال العرض الآن'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AdminGrowthWorkersPanel;

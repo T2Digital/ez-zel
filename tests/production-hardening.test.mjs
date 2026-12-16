@@ -3412,6 +3412,110 @@ test("80) Jarvis Channel Bugs, Agent SSO & Studio Fast Boot, Thin Shell, Visibil
   }
 });
 
+test("81) Package 2 — Autonomous Virtual Computer, Google Flow 1-Click Tools, Pain Radar, Mystery Shopper Swarm & Deal Provisioner", () => {
+  const pgSrc = fs.readFileSync(path.join(process.cwd(), "services", "postgresService.ts"), "utf8");
+  for (const sym of [
+    "t2_flow_tools",
+    "t2_flow_jobs",
+    "t2_pain_radar_leads",
+    "t2_mystery_shopper_audits",
+    "pgUpsertFlowTool",
+    "pgListFlowTools",
+    "pgUpsertFlowJob",
+    "pgListFlowJobs",
+    "pgUpsertPainRadarLead",
+    "pgListPainRadarLeads",
+    "pgInsertMysteryShopperAudit",
+    "pgListMysteryShopperAudits",
+  ]) {
+    assert.ok(pgSrc.includes(sym), `postgresService.ts must define ${sym}`);
+  }
+
+  for (const rel of [
+    "virtual-computer/package.json",
+    "virtual-computer/Dockerfile",
+    "virtual-computer/start.sh",
+    "virtual-computer/server.mjs",
+    "services/virtualComputerService.ts",
+    "services/painRadarService.ts",
+    "services/mysteryShopperSwarmService.ts",
+    "services/jarvisTools/growthWorkersTools.ts",
+    "routes/growthWorkersRoutes.ts",
+    "components/AdminGrowthWorkersPanel.tsx",
+  ]) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), rel)), `${rel} must exist`);
+  }
+
+  const vcWorkerSrc = fs.readFileSync(path.join(process.cwd(), "virtual-computer", "server.mjs"), "utf8");
+  assert.ok(
+    vcWorkerSrc.includes("requireWorkerSecret") &&
+      vcWorkerSrc.includes("verifyVncToken") &&
+      vcWorkerSrc.includes("awaiting_human_login") &&
+      vcWorkerSrc.includes("detectHumanVerificationGate"),
+    "virtual-computer/server.mjs must enforce auth and pause on login/CAPTCHA without bypassing"
+  );
+
+  const vcSvcSrc = fs.readFileSync(path.join(process.cwd(), "services", "virtualComputerService.ts"), "utf8");
+  assert.ok(
+    vcSvcSrc.includes("flow_tool_1") &&
+      vcSvcSrc.includes("flow_tool_2") &&
+      vcSvcSrc.includes("titoStudioApi.createContent"),
+    "virtualComputerService.ts must configure 2 Flow tools and auto-upload to Tito Studio Showroom"
+  );
+
+  const swarmSrc = fs.readFileSync(path.join(process.cwd(), "services", "mysteryShopperSwarmService.ts"), "utf8");
+  assert.ok(
+    swarmSrc.includes("MAX_DAILY_OUTREACH_WHATSAPP") &&
+      swarmSrc.includes("MAX_DAILY_OUTREACH_EMAIL") &&
+      swarmSrc.includes("runBrandGenesisHydration") &&
+      swarmSrc.includes("signClientPortalToken"),
+    "mysteryShopperSwarmService.ts must enforce daily outreach caps and provision ready 7-day trial brands"
+  );
+
+  const routesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "growthWorkersRoutes.ts"), "utf8");
+  for (const ep of [
+    "/api/admin/virtual-computer/status",
+    "/api/admin/virtual-computer/flow-run",
+    "/api/admin/virtual-computer/websockify",
+    "/api/admin/pain-radar/scan",
+    "/api/admin/mystery-shopper/run",
+    "/api/admin/mystery-shopper/provision-deal",
+    "/api/admin/mystery-shopper/outreach",
+  ]) {
+    assert.ok(routesSrc.includes(ep), `growthWorkersRoutes.ts must expose ${ep}`);
+  }
+  assert.ok(routesSrc.includes("verifyAdminRequest"), "growthWorkersRoutes.ts must enforce verifyAdminRequest");
+
+  const liveSocketSrc = fs.readFileSync(path.join(process.cwd(), "routes", "geminiLiveSocketServer.ts"), "utf8");
+  assert.ok(
+    liveSocketSrc.includes('!reqUrl.pathname.startsWith("/api/admin/virtual-computer/")'),
+    "geminiLiveSocketServer.ts must allow Virtual Computer websockify upgrade path"
+  );
+
+  const gwToolsSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "growthWorkersTools.ts"), "utf8");
+  assert.ok(
+    gwToolsSrc.includes('persona !== "tito"') &&
+      gwToolsSrc.includes("run_google_flow_video") &&
+      gwToolsSrc.includes("run_pain_radar_scan") &&
+      gwToolsSrc.includes("run_mystery_shopper_audit"),
+    "growthWorkersTools.ts must gate Package 2 tools strictly to Master Admin (tito)"
+  );
+
+  const declSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "toolDeclarations.ts"), "utf8");
+  assert.ok(
+    declSrc.includes("run_google_flow_video") &&
+      declSrc.includes("run_pain_radar_scan") &&
+      declSrc.includes("run_mystery_shopper_audit"),
+    "toolDeclarations.ts must declare all 3 Package 2 tools"
+  );
+
+  const adminDashSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminDashboard.tsx"), "utf8");
+  assert.ok(
+    adminDashSrc.includes("AdminGrowthWorkersPanel") && adminDashSrc.includes("growth_workers"),
+    "AdminDashboard.tsx must mount AdminGrowthWorkersPanel under growth_workers"
+  );
+});
+
 
 
 

@@ -2853,6 +2853,9 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
   const httpServer = http.createServer(app);
   registerGeminiLiveSocketServer(app, httpServer, { getServerAI, verifyClientFirebaseToken });
 
+  const { registerGrowthWorkersRoutes } = await import("./routes/growthWorkersRoutes");
+  registerGrowthWorkersRoutes(app, httpServer);
+
   // --- INTEGRATED APP MOUNT: T2-AGENT FULL PLATFORM DASHBOARDS ---
   const t2AgentPublicPath = process.env.T2_AGENT_PUBLIC_DIR || '';
   if (t2AgentPublicPath && fs.existsSync(t2AgentPublicPath)) {

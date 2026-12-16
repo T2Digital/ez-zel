@@ -129,7 +129,7 @@ export function registerGeminiLiveSocketServer(
         wss.handleUpgrade(request, socket, head, (ws) => {
           wss.emit("connection", ws, request);
         });
-      } else {
+      } else if (!reqUrl.pathname.startsWith("/api/admin/virtual-computer/")) {
         socket.destroy();
       }
     } catch {

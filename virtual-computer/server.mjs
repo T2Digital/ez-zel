@@ -1,0 +1,461 @@
+import express from "express";
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import http from "http";
+import net from "net";
+import { WebSocketServer } from "ws";
+import { chromium } from "playwright";
+
+const PORT = Number(process.env.PORT || 4100);
+const WORKER_SECRET = String(process.env.VIRTUAL_COMPUTER_SECRET || "").trim();
+const PROFILE_DIR = process.env.CHROME_PROFILE_DIR || "/data/chrome-profile";
+const DOWNLOADS_DIR = process.env.DOWNLOADS_DIR || "/data/downloads";
+const NOVNC_DIR = fs.existsSync("/usr/share/novnc") ? "/usr/share/novnc" : path.join(process.cwd(), "novnc");
+
+fs.mkdirSync(PROFILE_DIR, { recursive: true });
+fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
+
+let browserContext = null;
+let primaryPage = null;
+let activeJobs = 0;
+
+function timingSafeMatch(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (!bufA.length || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function requireWorkerSecret(req, res, next) {
+  if (!WORKER_SECRET) {
+    return res.status(503).json({ ok: false, error: "VIRTUAL_COMPUTER_SECRET is not configured on worker" });
+  }
+  const provided = req.headers["x-worker-secret"] || req.query?.workerSecret || "";
+  if (!timingSafeMatch(provided, WORKER_SECRET)) {
+    return res.status(401).json({ ok: false, error: "Unauthorized worker access" });
+  }
+  return next();
+}
+
+function verifyVncToken(token) {
+  if (!WORKER_SECRET || !token) return false;
+  try {
+    const parts = String(token).split(".");
+    if (parts.length !== 2) return false;
+    const [encoded, sig] = parts;
+    const expectedSig = crypto.createHmac("sha256", WORKER_SECRET).update(encoded).digest("base64url");
+    if (!timingSafeMatch(sig, expectedSig)) return false;
+    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    return Boolean(payload && typeof payload.exp === "number" && Date.now() <= payload.exp);
+  } catch {
+    return false;
+  }
+}
+
+async function ensureBrowserPage() {
+  if (!browserContext) {
+    browserContext = await chromium.launchPersistentContext(PROFILE_DIR, {
+      headless: false,
+      viewport: { width: 1366, height: 768 },
+      acceptDownloads: true,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-blink-features=AutomationControlled",
+      ],
+    });
+    browserContext.on("close", () => {
+      browserContext = null;
+      primaryPage = null;
+    });
+  }
+  if (!primaryPage || primaryPage.isClosed()) {
+    const pages = browserContext.pages();
+    primaryPage = pages[0] || (await browserContext.newPage());
+  }
+  return primaryPage;
+}
+
+async function capturePageScreenshot(page) {
+  try {
+    const buf = await page.screenshot({ type: "jpeg", quality: 62, fullPage: false });
+    return `data:image/jpeg;base64,${buf.toString("base64")}`;
+  } catch {
+    return "";
+  }
+}
+
+function detectHumanVerificationGate(url, bodyText) {
+  const u = String(url || "").toLowerCase();
+  const txt = String(bodyText || "").toLowerCase();
+  if (
+    u.includes("accounts.google.com/v3/signin") ||
+    u.includes("accounts.google.com/signin") ||
+    u.includes("servicelogin") ||
+    txt.includes("sign in to continue") ||
+    txt.includes("couldn't sign you in")
+  ) {
+    return "google_login";
+  }
+  if (
+    txt.includes("verify you are human") ||
+    txt.includes("just a moment...") ||
+    txt.includes("cf-turnstile") ||
+    txt.includes("recaptcha") ||
+    txt.includes("hcaptcha")
+  ) {
+    return "captcha_gate";
+  }
+  return null;
+}
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    browserOpen: Boolean(browserContext),
+    activeJobs,
+    profileDir: PROFILE_DIR,
+    vncReady: fs.existsSync(NOVNC_DIR),
+  });
+});
+
+// Authenticated VNC static serving
+app.use(
+  "/vnc",
+  (req, res, next) => {
+    const tok = String(req.query?.vncToken || "");
+    const headerSecret = req.headers["x-worker-secret"] || "";
+    if (!timingSafeMatch(headerSecret, WORKER_SECRET) && !verifyVncToken(tok)) {
+      return res.status(401).send("Unauthorized VNC access");
+    }
+    return next();
+  },
+  express.static(NOVNC_DIR)
+);
+
+app.post("/api/navigate", requireWorkerSecret, async (req, res) => {
+  try {
+    const targetUrl = String(req.body?.url || "https://labs.google/fx/tools/flow").trim();
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      return res.status(400).json({ ok: false, error: "Invalid HTTP/HTTPS URL" });
+    }
+    const page = await ensureBrowserPage();
+    await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+    const screenshotDataUrl = await capturePageScreenshot(page);
+    return res.json({
+      ok: true,
+      currentUrl: page.url(),
+      title: await page.title().catch(() => ""),
+      screenshotDataUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Navigation failed" });
+  }
+});
+
+app.get("/api/screenshot", requireWorkerSecret, async (_req, res) => {
+  try {
+    const page = await ensureBrowserPage();
+    const screenshotDataUrl = await capturePageScreenshot(page);
+    return res.json({
+      ok: true,
+      currentUrl: page.url(),
+      screenshotDataUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Screenshot failed" });
+  }
+});
+
+app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
+  const jobId = String(req.body?.jobId || `flow_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
+  const toolUrl = String(req.body?.toolUrl || "").trim();
+  const prompt = String(req.body?.prompt || "").trim();
+  const inputSelector = String(req.body?.inputSelector || "").trim();
+  const submitSelector = String(req.body?.submitSelector || "").trim();
+  const downloadSelector = String(req.body?.downloadSelector || "").trim();
+  const timeoutMs = Math.max(30000, Math.min(600000, Number(req.body?.timeoutSec || 360) * 1000));
+
+  if (!/^https?:\/\//i.test(toolUrl) || !prompt) {
+    return res.status(400).json({ ok: false, error: "toolUrl and prompt are required" });
+  }
+
+  activeJobs++;
+  const logs = [];
+  try {
+    const page = await ensureBrowserPage();
+    logs.push(`Opening tool URL: ${toolUrl}`);
+    await page.goto(toolUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await page.waitForTimeout(2500);
+
+    const bodyText = await page.evaluate(() => document.body?.innerText?.slice(0, 4000) || "").catch(() => "");
+    const gate = detectHumanVerificationGate(page.url(), bodyText);
+    if (gate) {
+      const screenshotDataUrl = await capturePageScreenshot(page);
+      return res.json({
+        ok: false,
+        status: "awaiting_human_login",
+        gateType: gate,
+        currentUrl: page.url(),
+        screenshotDataUrl,
+        logs,
+        message: "يرجى تسجيل الدخول في حساب Google أو إتمام التحقق يدوياً من شاشة الحاسوب الافتراضي الحية ثم إعادة التشغيل.",
+      });
+    }
+
+    const inputCandidates = [
+      inputSelector,
+      'textarea[placeholder]',
+      'textarea',
+      '[contenteditable="true"]',
+      'input[type="text"]',
+    ].filter(Boolean);
+
+    let filled = false;
+    for (const sel of inputCandidates) {
+      try {
+        const el = page.locator(sel).first();
+        if ((await el.count()) > 0 && (await el.isVisible())) {
+          await el.click({ timeout: 5000 });
+          await el.fill(prompt);
+          filled = true;
+          logs.push(`Filled prompt using selector: ${sel}`);
+          break;
+        }
+      } catch {}
+    }
+
+    if (!filled) {
+      const screenshotDataUrl = await capturePageScreenshot(page);
+      return res.json({
+        ok: false,
+        status: "selector_not_found",
+        screenshotDataUrl,
+        logs,
+        message: "تعذر العثور على حقل إدخال الأمر داخل أداة Google Flow. افتح شاشة الحاسوب الافتراضي واضبط Input Selector.",
+      });
+    }
+
+    const submitCandidates = [
+      submitSelector,
+      'button[type="submit"]',
+      'button:has-text("Generate")',
+      'button:has-text("Create")',
+      'button:has-text("Run")',
+      'button:has-text("Start")',
+    ].filter(Boolean);
+
+    let clicked = false;
+    const downloadPromise = page.waitForEvent("download", { timeout: timeoutMs }).catch(() => null);
+
+    for (const sel of submitCandidates) {
+      try {
+        const btn = page.locator(sel).first();
+        if ((await btn.count()) > 0 && (await btn.isVisible())) {
+          await btn.click({ timeout: 5000 });
+          clicked = true;
+          logs.push(`Clicked trigger selector: ${sel}`);
+          break;
+        }
+      } catch {}
+    }
+
+    if (!clicked) {
+      await page.keyboard.press("Control+Enter").catch(() => {});
+      logs.push("Attempted Control+Enter fallback");
+    }
+
+    const outPath = path.join(DOWNLOADS_DIR, `${jobId}.mp4`);
+    let savedFile = false;
+
+    if (downloadSelector) {
+      try {
+        await page.waitForSelector(downloadSelector, { timeout: timeoutMs });
+        const [dl] = await Promise.all([
+          page.waitForEvent("download", { timeout: 30000 }),
+          page.locator(downloadSelector).first().click(),
+        ]);
+        await dl.saveAs(outPath);
+        savedFile = true;
+        logs.push(`Saved download via downloadSelector (${downloadSelector})`);
+      } catch {}
+    }
+
+    if (!savedFile) {
+      const directDownload = await Promise.race([
+        downloadPromise,
+        new Promise((r) => setTimeout(() => r(null), Math.min(timeoutMs, 180000))),
+      ]);
+      if (directDownload) {
+        await directDownload.saveAs(outPath);
+        savedFile = true;
+        logs.push("Saved browser download event");
+      }
+    }
+
+    if (!savedFile) {
+      const videoSrc = await page
+        .evaluate(() => {
+          const vids = Array.from(document.querySelectorAll("video"));
+          const hit = vids.find((v) => v.currentSrc || v.src);
+          return hit ? hit.currentSrc || hit.src : "";
+        })
+        .catch(() => "");
+
+      if (videoSrc && /^https?:\/\//i.test(videoSrc)) {
+        const resp = await fetch(videoSrc);
+        if (resp.ok) {
+          const ab = await resp.arrayBuffer();
+          fs.writeFileSync(outPath, Buffer.from(ab));
+          savedFile = true;
+          logs.push(`Fetched generated video URL directly: ${videoSrc}`);
+        }
+      }
+    }
+
+    const screenshotDataUrl = await capturePageScreenshot(page);
+    if (!savedFile) {
+      return res.json({
+        ok: false,
+        status: "timeout_or_no_video",
+        screenshotDataUrl,
+        logs,
+        message: "انتهى وقت الانتظار دون التقاط ملف MP4 جاهز. تفقد شاشة الحاسوب الافتراضي أو محدّد التحميل.",
+      });
+    }
+
+    return res.json({
+      ok: true,
+      status: "completed",
+      downloadUrl: `/api/downloads/${encodeURIComponent(`${jobId}.mp4`)}`,
+      screenshotDataUrl,
+      logs,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, status: "error", error: err?.message || "Flow job failed", logs });
+  } finally {
+    activeJobs = Math.max(0, activeJobs - 1);
+  }
+});
+
+app.get("/api/downloads/:filename", requireWorkerSecret, (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ""));
+  if (!safeName || !safeName.endsWith(".mp4")) {
+    return res.status(400).json({ ok: false, error: "Invalid filename" });
+  }
+  const fullPath = path.join(DOWNLOADS_DIR, safeName);
+  if (!fs.existsSync(fullPath)) {
+    return res.status(404).json({ ok: false, error: "File not found" });
+  }
+  return res.sendFile(fullPath);
+});
+
+app.post("/api/ux/inspect", requireWorkerSecret, async (req, res) => {
+  const url = String(req.body?.url || "").trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return res.status(400).json({ ok: false, error: "Valid URL required" });
+  }
+  let ctx = null;
+  try {
+    ctx = await ensureBrowserPage().then((p) => p.context());
+    const page = await ctx.newPage();
+    const t0 = Date.now();
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForTimeout(1800);
+    const loadMs = Date.now() - t0;
+
+    const inspectData = await page.evaluate(() => {
+      const title = document.title || "";
+      const bodyText = (document.body?.innerText || "").slice(0, 12000);
+      const links = Array.from(document.querySelectorAll("a[href]")).map((a) => a.getAttribute("href") || "");
+      const whatsappLinks = links.filter((l) => /wa\.me|whatsapp\.com/i.test(l));
+      const socialLinks = links.filter((l) => /facebook\.com|instagram\.com|tiktok\.com|youtube\.com|m\.me/i.test(l));
+      const hasCartOrCheckout = Boolean(
+        document.querySelector('[class*="cart" i], [id*="cart" i], [href*="checkout" i], button[name*="add" i]') ||
+          /أضف للسلة|أضف إلى السلة|إتمام الطلب|add to cart|checkout|book now|احجز/i.test(bodyText)
+      );
+      const headings = Array.from(document.querySelectorAll("h1, h2"))
+        .slice(0, 8)
+        .map((h) => (h.textContent || "").trim())
+        .filter(Boolean);
+      const horizontalOverflow = document.documentElement.scrollWidth > window.innerWidth + 12;
+      return {
+        title,
+        headings,
+        whatsappLinks: [...new Set(whatsappLinks)].slice(0, 5),
+        socialLinks: [...new Set(socialLinks)].slice(0, 8),
+        hasCartOrCheckout,
+        horizontalOverflow,
+        textSample: bodyText,
+      };
+    });
+
+    const gate = detectHumanVerificationGate(page.url(), inspectData.textSample);
+    const screenshotDataUrl = await capturePageScreenshot(page);
+    await page.close().catch(() => {});
+
+    if (gate) {
+      return res.json({
+        ok: false,
+        status: "awaiting_human_login",
+        gateType: gate,
+        loadMs,
+        screenshotDataUrl,
+        message: "الموقع محمي ببوابة تسجيل دخول أو تحقق بشري ولا يتم تجاوزها.",
+      });
+    }
+
+    return res.json({
+      ok: true,
+      url: page.url(),
+      loadMs,
+      ...inspectData,
+      screenshotDataUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "UX inspection failed" });
+  }
+});
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+
+server.on("upgrade", (request, socket, head) => {
+  try {
+    const reqUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+    if (reqUrl.pathname === "/websockify") {
+      const tok = reqUrl.searchParams.get("vncToken") || "";
+      const headerSecret = request.headers["x-worker-secret"] || "";
+      if (!timingSafeMatch(headerSecret, WORKER_SECRET) && !verifyVncToken(tok)) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        const tcp = net.connect(5900, "127.0.0.1");
+        tcp.on("data", (chunk) => {
+          if (ws.readyState === 1) ws.send(chunk);
+        });
+        tcp.on("error", () => ws.close());
+        tcp.on("close", () => ws.close());
+        ws.on("message", (msg) => {
+          if (tcp.writable) tcp.write(Buffer.isBuffer(msg) ? msg : Buffer.from(msg));
+        });
+        ws.on("close", () => tcp.destroy());
+        ws.on("error", () => tcp.destroy());
+      });
+    } else {
+      socket.destroy();
+    }
+  } catch {
+    socket.destroy();
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`[VirtualComputer] Listening on port ${PORT} (noVNC + Playwright + Flow Worker)`);
+});

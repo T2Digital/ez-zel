@@ -668,4 +668,49 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
       required: ["brandNameOrId"],
     },
   },
+  {
+    name: "run_google_flow_video",
+    description:
+      "أداة الماستر أدمن لتشغيل إحدى أداتَي Google Flow داخل الحاسوب الافتراضي بضغطة واحدة وتوليد الفيديو ورفعه تلقائياً لصالة الاعتماد في تيتو ستوديو.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        toolId: { type: Type.STRING, enum: ["flow_tool_1", "flow_tool_2"], description: "معرف أداة Google Flow" },
+        brandId: { type: Type.STRING, description: "معرف البراند أو العيادة في الاستوديو" },
+        prompt: { type: Type.STRING, description: "وصف الفيديو أو السيناريو المطلوب" },
+        title: { type: Type.STRING, description: "عنوان الفيديو في صالة الاعتماد" },
+      },
+      required: ["prompt"],
+    },
+  },
+  {
+    name: "run_pain_radar_scan",
+    description:
+      "أداة الماستر أدمن لتشغيل رادار اصطياد العملاء المتعطشين في السوق والسوشيال ميديا وخرائط جوجل واستخراج إشارات الألم ودرجة الفرصة.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        niche: { type: Type.STRING, description: "المجال المستهدف مثل عيادات أسنان أو متاجر ملابس" },
+        location: { type: Type.STRING, description: "المدينة أو الدولة مثل القاهرة أو الرياض" },
+        maxLeads: { type: Type.NUMBER, description: "عدد العملاء المستهدف" },
+      },
+      required: ["niche"],
+    },
+  },
+  {
+    name: "run_mystery_shopper_audit",
+    description:
+      "أداة الماستر أدمن لإطلاق سرب تجربة المستخدم (4 وكلاء) لفحص موقع/سوشيال عميل مستهدف واستخراج الكتالوج ونقاط القصور وعرض التجربة المجانية 7 أيام.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        leadId: { type: Type.STRING },
+        targetName: { type: Type.STRING },
+        targetUrl: { type: Type.STRING },
+        socialUrl: { type: Type.STRING },
+        whatsappPhone: { type: Type.STRING },
+        niche: { type: Type.STRING },
+      },
+    },
+  },
 ];
