@@ -6,6 +6,7 @@ import {
 import { syncBrandToAllEcosystems } from "../universalBrandSync";
 import { generateBrandingAndSocialKit, saveBrandedClientToVault } from "../brandingForgeService";
 import { resolveFlagshipTemplate } from "../tenantFactory";
+import { classifyBrandArchetype } from "../appArchetypeClassifier";
 import { transliterateArabicToSlug } from "../brandIdentityNormalizer";
 import { generateIndustryCatalogWithAI, mapCatalogItemsToErpProducts, getIndustryHeroImage } from "../industryHydrationService";
 import { buildFlagshipTenantUrl } from "../tenantAppRenderer";
@@ -84,7 +85,14 @@ export async function executeOnboardingAndDeployTool(ctx: JarvisToolExecutionCon
       kit.brandId = cleanSlug;
 
       const flagshipApp = resolveFlagshipTemplate(`${category} ${kit.brandName} ${isDropshippingReq ? "متجر منتجات" : ""}`);
-      const onboardAppTpl = flagshipApp.archetype === "products_erp_pos" || isDropshippingReq ? "products_erp" : "services_booking";
+      const onboardAppTpl = isDropshippingReq
+        ? "products_erp"
+        : classifyBrandArchetype({
+            templateId: flagshipApp.templateKey,
+            category,
+            businessType: category,
+            name: kit.brandName,
+          });
 
       const hydratedCatalog = await generateIndustryCatalogWithAI({
         ai,
@@ -255,9 +263,16 @@ export async function executeOnboardingAndDeployTool(ctx: JarvisToolExecutionCon
         : null;
 
       const flagship = resolveFlagshipTemplate(`${args.templateId || ""} ${industry} ${rawBrandInput} ${isDropshippingReq ? "متجر منتجات" : ""}`);
-      const resolvedAppTpl =
-        args.appTemplate ||
-        (flagship.archetype === "products_erp_pos" || isDropshippingReq ? "products_erp" : "services_booking");
+      const resolvedAppTpl = args.appTemplate
+        ? classifyBrandArchetype({ appTemplate: String(args.appTemplate) })
+        : isDropshippingReq
+          ? "products_erp"
+          : classifyBrandArchetype({
+              templateId: String(args.templateId || flagship.templateKey),
+              industry,
+              businessType: industry,
+              name: rawBrandInput,
+            });
 
       if (!target) {
         if (!isBrandConfirmed && args.confirmed !== true) {

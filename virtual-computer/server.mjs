@@ -19,6 +19,18 @@ fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
 let browserContext = null;
 let primaryPage = null;
 let activeJobs = 0;
+let flowMutexPromise = Promise.resolve();
+
+function runWithFlowMutex(fn) {
+  const prev = flowMutexPromise;
+  let release;
+  flowMutexPromise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return prev.then(fn).finally(() => {
+    if (release) release();
+  });
+}
 
 function timingSafeMatch(a, b) {
   const bufA = Buffer.from(String(a || ""), "utf8");
@@ -186,6 +198,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
   activeJobs++;
   const logs = [];
+  const runSerialized = async () => {
   try {
     const page = await ensureBrowserPage();
     logs.push(`Opening tool URL: ${toolUrl}`);
@@ -340,6 +353,8 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
   } finally {
     activeJobs = Math.max(0, activeJobs - 1);
   }
+  };
+  await runWithFlowMutex(runSerialized);
 });
 
 app.get("/api/downloads/:filename", requireWorkerSecret, (req, res) => {

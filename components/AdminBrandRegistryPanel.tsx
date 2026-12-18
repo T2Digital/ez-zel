@@ -27,7 +27,7 @@ interface RegistryBrand {
   businessType: string;
   phone: string;
   lifecycleStage: LifecycleStage;
-  appTemplate: 'products_erp' | 'services_booking';
+  appTemplate: 'products_erp' | 'services_booking' | 'restaurant' | 'cafe' | 'car_rental' | 'real_estate';
   titoStudioClinicId: string;
   agentBrandId: string;
   catalogCount: number;
@@ -666,8 +666,12 @@ export const AdminBrandRegistryPanel: React.FC = () => {
                       onChange={(e) => updateLocalBrand(b.id, { appTemplate: e.target.value as any })}
                       className="w-full bg-black/60 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
                     >
-                      <option value="products_erp">products_erp (متجر + مخزون)</option>
-                      <option value="services_booking">services_booking (خدمات + حجوزات)</option>
+                      <option value="products_erp">products_erp (متجر + مخزون ERP/POS)</option>
+                      <option value="services_booking">services_booking (خدمات وعيادات + حجوزات)</option>
+                      <option value="restaurant">restaurant (مطعم + منيو وشاشة مطبخ KDS)</option>
+                      <option value="cafe">cafe (كافيه + منيو QR وطاولات)</option>
+                      <option value="car_rental">car_rental (تأجير سيارات + أسطول وعقود)</option>
+                      <option value="real_estate">real_estate (عقارات + وحدات ومعاينات)</option>
                     </select>
                   </div>
                   <div>

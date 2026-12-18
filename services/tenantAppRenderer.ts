@@ -1,5 +1,10 @@
 import { resolveBrandAppAccessMode } from './saasPlansService';
-import { classifyBrandArchetype, getCanonicalAppUrl, type CanonicalAppTemplate } from './appArchetypeClassifier';
+import {
+  classifyBrandArchetype,
+  getArchetypeLabels,
+  getCanonicalAppUrl,
+  type CanonicalAppTemplate,
+} from './appArchetypeClassifier';
 export type TenantAppTemplate = CanonicalAppTemplate;
 
 export function resolveBrandTemplate(brand: any): CanonicalAppTemplate {
@@ -23,6 +28,34 @@ function getBrandCatalog(brand: any, template: TenantAppTemplate) {
   if (Array.isArray(brand?.productsCatalog) && brand.productsCatalog.length > 0) {
     return brand.productsCatalog;
   }
+  if (template === 'restaurant') {
+    return [
+      { id: 'meal_1', name: `وجبة ${brand.name} المميزة`, price: '280 ج.م', numericPrice: 280, category: 'الأطباق الرئيسية', description: 'وجبة طازجة متكاملة مع الصوص والمقبلات وتوصيل ساخن' },
+      { id: 'meal_2', name: 'بوكس التوفير العائلي', price: '620 ج.م', numericPrice: 620, category: 'العروض', description: 'يكفي 4 أفراد مع بطاطس ومشروبات' },
+      { id: 'meal_3', name: 'وجبة الشيف الخاصة', price: '340 ج.م', numericPrice: 340, category: 'الأكثر طلباً', description: 'تتبيلة خاصة وتحضير فوري في المطبخ' }
+    ];
+  }
+  if (template === 'cafe') {
+    return [
+      { id: 'drink_1', name: 'سبانش لاتيه مثلج', price: '115 ج.م', numericPrice: 115, category: 'قهوة مختصة', description: 'إسبريسو محمّص طازج مع حليب مكثف وثلج' },
+      { id: 'drink_2', name: 'موهيتو فواكه موسمية', price: '95 ج.م', numericPrice: 95, category: 'مشروبات باردة', description: 'نعناع طازج وليمون ونكهات منعشة' },
+      { id: 'drink_3', name: 'مولتن كيك بالآيس كريم', price: '145 ج.م', numericPrice: 145, category: 'الحلويات', description: 'شوكولاتة بلجيكية ساخنة تُقدّم مع فانيليا' }
+    ];
+  }
+  if (template === 'car_rental') {
+    return [
+      { id: 'car_1', name: 'سيدان اقتصادية حديثة (إيجار يومي)', price: '1,400 ج.م', numericPrice: 1400, duration: '24 ساعة', description: 'موديل السنة — تأمين شامل ومسموح 250 كم/اليوم' },
+      { id: 'car_2', name: 'SUV عائلية فاخرة', price: '2,800 ج.م', numericPrice: 2800, duration: '24 ساعة', description: 'توصيل للمطار أو باب المنزل مع سائق أو بدون' },
+      { id: 'car_3', name: 'باقة رجال الأعمال والليموزين VIP', price: '4,200 ج.م', numericPrice: 4200, duration: 'يوم كامل', description: 'سيارة تنفيذية بسائق محترف' }
+    ];
+  }
+  if (template === 'real_estate') {
+    return [
+      { id: 'unit_1', name: 'شقة سكنية 145م² — تشطيب كامل', price: '4,800,000 ج.م', numericPrice: 4800000, duration: 'معاينة فورية', description: 'موقع متميز وتقسيط حتى 7 سنوات بمقدم 10%' },
+      { id: 'unit_2', name: 'دوبلكس بحديقة خاصة 220م²', price: '7,900,000 ج.م', numericPrice: 7900000, duration: 'معاينة فورية', description: 'كمبوند متكامل الخدمات وأمن 24/7' },
+      { id: 'unit_3', name: 'مقر إداري / عيادة 95م²', price: '5,200,000 ج.م', numericPrice: 5200000, duration: 'معاينة فورية', description: 'عائد استثماري مرتفع واستلام قريب' }
+    ];
+  }
   if (template === 'products_erp') {
     return [
       { id: 'prod_1', name: `منتج مميز — ${brand.name}`, price: '450 ج.م', numericPrice: 450, stock: 25, category: 'الأكثر مبيعاً', description: 'جودة عالية مع ضمان استبدال وشحن سريع' },
@@ -39,6 +72,8 @@ function getBrandCatalog(brand: any, template: TenantAppTemplate) {
 
 export function renderTenantAppHtml(brand: any): string {
   const template = resolveBrandTemplate(brand);
+  const labels = getArchetypeLabels(template);
+  const isCartEngine = template === 'products_erp' || template === 'restaurant' || template === 'cafe';
   const catalog = getBrandCatalog(brand, template);
   const cleanPhone = String(brand?.phone || '').replace(/[^0-9]/g, '');
   const waNumber = cleanPhone.startsWith('0') ? `2${cleanPhone}` : cleanPhone;
@@ -51,13 +86,14 @@ export function renderTenantAppHtml(brand: any): string {
 
   const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
   const canonicalUrl = brand?.appUrl || brand?.vercelUrl || brand?.liveUrl || `${publicBase}/app/${slug}`;
-  const seoTitle = `${brand.name} | ${brand?.slogan || (template === 'products_erp' ? 'المتجر الإلكتروني المعتمد والطلب الفوري' : 'الخدمات المعتمدة وحجز المواعيد أونلاين')}`;
-  const seoDesc = brand?.directKnowledge || `${brand.name} — ${brand?.businessType || (template === 'products_erp' ? 'متجر إلكتروني' : 'مركز خدمات')} في ${brand?.address || 'مصر'}. تصفح الكتالوج والأسعار واطلب أو احجز مباشرة عبر الويب أو واتساب ${brand?.phone || ''}.`;
+  const seoTitle = `${brand.name} | ${brand?.slogan || labels.badgeText}`;
+  const seoDesc = brand?.directKnowledge || `${brand.name} — ${brand?.businessType || labels.badgeText} في ${brand?.address || 'مصر'}. تصفح ${labels.itemPlural} وأسعارها و${labels.actionLabel} مباشرة عبر الويب أو واتساب ${brand?.phone || ''}.`;
   const keywords = [
     brand.name,
     brand?.businessType,
     brand?.address,
-    template === 'products_erp' ? 'متجر إلكتروني, تسوق أونلاين, أسعار, طلب فوري' : 'حجز مواعيد, خدمات معتمدة, أسعار',
+    labels.itemPlural,
+    labels.actionLabel,
     ...catalog.slice(0, 6).map((c: any) => c?.name).filter(Boolean)
   ].filter(Boolean).join(', ');
 
@@ -79,7 +115,7 @@ export function renderTenantAppHtml(brand: any): string {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': template === 'products_erp' ? 'Store' : 'LocalBusiness',
+        '@type': template === 'restaurant' ? 'Restaurant' : template === 'cafe' ? 'CafeOrCoffeeShop' : isCartEngine ? 'Store' : 'LocalBusiness',
         name: brand.name,
         description: seoDesc,
         url: canonicalUrl,
@@ -200,29 +236,29 @@ export function renderTenantAppHtml(brand: any): string {
 </html>`;
   }
 
-  if (template === 'products_erp') {
+  if (isCartEngine) {
     const productsJson = JSON.stringify(catalog).replace(/</g, '\\u003c');
     return `${commonHead}
 <body>
   <div class="container">
     <div class="topbar">
-      <span style="font-size:11px;color:#94a3b8;">🛒 قالب المتجر الذكي + ERP & CRM</span>
-      <a class="admin-link" href="/app/${slug}/admin">🔐 لوحة تحكم التاجر (ERP / POS)</a>
+      <span style="font-size:11px;color:#94a3b8;">${escapeHtml(labels.badgeText)}</span>
+      <a class="admin-link" href="/app/${slug}/admin">🔐 ${escapeHtml(labels.adminLabel)}</a>
     </div>
     <div class="header">
       ${logoHtml}
-      <span class="badge">متجر إلكتروني تفاعلي • طلب فوري</span>
+      <span class="badge">${escapeHtml(labels.badgeText)}</span>
       <h1 style="margin:6px 0;font-size:24px;font-weight:900;">${escapeHtml(brand.name)}</h1>
       ${brand?.slogan ? `<p style="margin:0 0 6px;color:#38bdf8;font-size:13px;font-weight:800;">"${escapeHtml(brand.slogan)}"</p>` : ''}
-      <p style="margin:0;color:#94a3b8;font-size:12px;">${escapeHtml(brand.directKnowledge || brand.businessType || 'تسوق أونلاين بأسعار مباشرة وتوصيل سريع')}</p>
+      <p style="margin:0;color:#94a3b8;font-size:12px;">${escapeHtml(brand.directKnowledge || brand.businessType || 'طلب فوري أونلاين وتوصيل سريع')}</p>
     </div>
 
-    <input id="searchBox" class="input" placeholder="🔍 ابحث عن منتج..." oninput="renderProducts()" />
+    <input id="searchBox" class="input" placeholder="🔍 ابحث في ${escapeHtml(labels.itemPlural)}..." oninput="renderProducts()" />
     <div id="productsGrid" class="grid"></div>
 
     <div class="box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="margin:0;font-size:16px;color:#38bdf8;">🛍️ سلة المشتريات وإتمام الطلب</h2>
+        <h2 style="margin:0;font-size:16px;color:#38bdf8;">🛍️ سلة الطلبات — ${escapeHtml(labels.actionLabel)}</h2>
         <span id="cartTotal" style="font-size:14px;font-weight:900;color:#34d399;">0 ج.م</span>
       </div>
       <div id="cartItems" style="font-size:12px;color:#94a3b8;margin-bottom:12px;">السلة فارغة — أضف منتجاتك من الأعلى</div>
@@ -335,18 +371,18 @@ export function renderTenantAppHtml(brand: any): string {
 <body>
   <div class="container">
     <div class="topbar">
-      <span style="font-size:11px;color:#94a3b8;">📅 قالب الخدمات وتقويم الحجوزات</span>
-      <a class="admin-link" href="/app/${slug}/admin">🔐 لوحة التحكم (التقويم والماليات)</a>
+      <span style="font-size:11px;color:#94a3b8;">${escapeHtml(labels.badgeText)}</span>
+      <a class="admin-link" href="/app/${slug}/admin">🔐 ${escapeHtml(labels.adminLabel)}</a>
     </div>
     <div class="header">
       ${logoHtml}
-      <span class="badge">تطبيق الحجز الذكي المباشر • PWA</span>
+      <span class="badge">${escapeHtml(labels.badgeText)}</span>
       <h1 style="margin:6px 0;font-size:24px;font-weight:900;">${escapeHtml(brand.name)}</h1>
       ${brand?.slogan ? `<p style="margin:0 0 6px;color:#34d399;font-size:13px;font-weight:800;">"${escapeHtml(brand.slogan)}"</p>` : ''}
       <p style="margin:0;color:#94a3b8;font-size:12px;">${escapeHtml(brand.directKnowledge || brand.businessType || 'احجز موعدك أونلاين في ثوانٍ')}</p>
     </div>
 
-    <h2 style="font-size:15px;color:#38bdf8;margin-bottom:10px;">1. اختر الخدمة المطلوبة:</h2>
+    <h2 style="font-size:15px;color:#38bdf8;margin-bottom:10px;">1. اختر ${escapeHtml(labels.itemSingular)} المطلوبة:</h2>
     <div class="grid">${servicesHtml}</div>
 
     <div class="box">
@@ -422,13 +458,15 @@ export function renderTenantAppHtml(brand: any): string {
 
 export function renderTenantAdminHtml(brand: any): string {
   const template = resolveBrandTemplate(brand);
+  const labels = getArchetypeLabels(template);
+  const isCartEngine = template === 'products_erp' || template === 'restaurant' || template === 'cafe';
   const slug = encodeURIComponent(brand?.slug || brand?.id || 'app');
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>لوحة تحكم ${escapeHtml(brand.name)} | ${template === 'products_erp' ? 'ERP + POS + CRM' : 'التقويم والماليات'}</title>
+  <title>لوحة تحكم ${escapeHtml(brand.name)} | ${escapeHtml(labels.adminLabel)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; }
@@ -449,7 +487,7 @@ export function renderTenantAdminHtml(brand: any): string {
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
       <div>
         <h1 style="margin:0;font-size:20px;font-weight:900;">⚡ لوحة تحكم ${escapeHtml(brand.name)}</h1>
-        <span style="font-size:12px;color:#94a3b8;">${template === 'products_erp' ? 'إدارة المتجر والمبيعات والعملاء (ERP / CRM)' : 'تقويم الحجوزات وسجل الماليات'}</span>
+        <span style="font-size:12px;color:#94a3b8;">${escapeHtml(labels.adminLabel)}</span>
       </div>
       <a href="/app/${slug}" style="color:#38bdf8;text-decoration:none;font-size:12px;font-weight:800;">↗ عرض واجهة العملاء</a>
     </div>
@@ -470,7 +508,7 @@ export function renderTenantAdminHtml(brand: any): string {
       </div>
 
       <div class="panel">
-        <h3 style="margin:0 0 10px;font-size:15px;">➕ إضافة ${template === 'products_erp' ? 'منتج جديد للمخزون' : 'خدمة جديدة للتقويم'}</h3>
+        <h3 style="margin:0 0 10px;font-size:15px;">➕ إضافة ${escapeHtml(labels.itemSingular)} جديدة</h3>
         <div style="display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:8px;">
           <input id="newName" class="input" placeholder="الاسم" style="margin:0;" />
           <input id="newPrice" class="input" placeholder="السعر (مثال: 500 ج.م)" style="margin:0;" />
@@ -480,7 +518,7 @@ export function renderTenantAdminHtml(brand: any): string {
       </div>
 
       <div class="panel" style="overflow-x:auto;">
-        <h3 style="margin:0 0 10px;font-size:15px;">📋 أحدث ${template === 'products_erp' ? 'الطلبات والعملاء (CRM)' : 'الحجوزات والمواعيد'}</h3>
+        <h3 style="margin:0 0 10px;font-size:15px;">📋 أحدث ${escapeHtml(labels.metricLabel)} (${isCartEngine ? 'CRM & POS' : 'التقويم والمتابعة'})</h3>
         <table>
           <thead><tr><th>العميل</th><th>الهاتف</th><th>التفاصيل / الموعد</th><th>القيمة</th><th>الحالة</th></tr></thead>
           <tbody id="recordsBody"></tbody>

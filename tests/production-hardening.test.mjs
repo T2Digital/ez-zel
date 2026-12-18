@@ -2407,8 +2407,8 @@ test("Test 60: Unified Brand Forge Wizard, 6-Engine Classifier & Specialized Liv
   assert.ok(getCanonicalAppUrl("brew-lab", "cafe").includes("?tenant=brew-lab"));
 
   assert.ok(buildSpecializedAdminSsoUrl("https://nile-real-estate-demo.vercel.app/?tenant=t1", "real_estate", "tok").endsWith("#/admin"));
-  assert.ok(buildSpecializedAdminSsoUrl("https://t2os-restaurant.vercel.app/?tenant=t2", "restaurant", "tok").includes("&admin=1"));
-  assert.ok(buildSpecializedAdminSsoUrl("https://t2os-cafe.vercel.app/?tenant=t3", "cafe", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://harb-rosy.vercel.app/?tenant=t2", "restaurant", "tok").includes("&admin=1"));
+  assert.ok(buildSpecializedAdminSsoUrl("https://sahraya-cafe.vercel.app/?tenant=t3", "cafe", "tok").includes("&admin=1"));
   assert.ok(buildSpecializedAdminSsoUrl("https://t2os-car-rental.vercel.app/?tenant=t4", "car_rental", "tok").includes("&tab=dashboard"));
   assert.ok(buildSpecializedAdminSsoUrl("https://book.t2os.app/b/t5", "services_booking", "tok").endsWith("#admin"));
   assert.ok(buildSpecializedAdminSsoUrl("https://store.t2os.app/s/t6", "products_erp", "tok").endsWith("#dashboard"));
@@ -3514,6 +3514,62 @@ test("81) Package 2 — Autonomous Virtual Computer, Google Flow 1-Click Tools, 
     adminDashSrc.includes("AdminGrowthWorkersPanel") && adminDashSrc.includes("growth_workers"),
     "AdminDashboard.tsx must mount AdminGrowthWorkersPanel under growth_workers"
   );
+});
+
+test("82) Unified 6-Engine Archetypes, Live Vercel Multi-Tenant URLs, Fair-Use Sovereign Cap & Serialized VC Queue", async () => {
+  const { getCanonicalAppUrl } = await importTs(path.join("services", "appArchetypeClassifier.ts"));
+  const restUrl = getCanonicalAppUrl("demo-rest", "restaurant");
+  const cafeUrl = getCanonicalAppUrl("demo-cafe", "cafe");
+  const carUrl = getCanonicalAppUrl("demo-car", "car_rental");
+  const reUrl = getCanonicalAppUrl("demo-re", "real_estate");
+  assert.ok(restUrl.includes("harb-rosy.vercel.app") && !restUrl.includes("t2os-restaurant.vercel.app"));
+  assert.ok(cafeUrl.includes("sahraya-cafe.vercel.app") && !cafeUrl.includes("t2os-cafe.vercel.app"));
+  assert.ok(carUrl.includes("t2os-car-rental.vercel.app"));
+  assert.ok(reUrl.includes("nile-real-estate-demo.vercel.app"));
+
+  const onboardToolsSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisTools", "onboardingAndDeployTools.ts"), "utf8");
+  assert.ok(
+    onboardToolsSrc.includes("classifyBrandArchetype") &&
+      !onboardToolsSrc.includes('flagshipApp.archetype === "products_erp_pos" || isDropshippingReq ? "products_erp" : "services_booking"'),
+    "onboardingAndDeployTools.ts must use classifyBrandArchetype and not collapse 6 engines into 2"
+  );
+
+  const factorySrc = fs.readFileSync(path.join(process.cwd(), "routes", "factoryAndVaultRoutes.ts"), "utf8");
+  assert.equal(
+    factorySrc.includes('flagship.archetype === "products_erp_pos" ? "products_erp" : "services_booking"'),
+    false,
+    "factoryAndVaultRoutes.ts must preserve all 6 specialized templates"
+  );
+
+  const swarmSrc = fs.readFileSync(path.join(process.cwd(), "services", "mysteryShopperSwarmService.ts"), "utf8");
+  assert.ok(
+    swarmSrc.includes("classifyBrandArchetype") && swarmSrc.includes("getCanonicalAppUrl"),
+    "mysteryShopperSwarmService.ts must classify prospects into all 6 specialized engines"
+  );
+
+  const regSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminBrandRegistryPanel.tsx"), "utf8");
+  for (const eng of ["products_erp", "services_booking", "restaurant", "cafe", "car_rental", "real_estate"]) {
+    assert.ok(regSrc.includes(`value="${eng}"`), `AdminBrandRegistryPanel.tsx must expose template option ${eng}`);
+  }
+
+  const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
+  assert.ok(
+    rendererSrc.includes("getArchetypeLabels") &&
+      rendererSrc.includes("template === 'restaurant'") &&
+      rendererSrc.includes("template === 'cafe'") &&
+      rendererSrc.includes("template === 'car_rental'") &&
+      rendererSrc.includes("template === 'real_estate'"),
+    "tenantAppRenderer.ts must tailor catalogs and copy across all 6 archetypes"
+  );
+
+  const { SAAS_PLANS } = await importTs(path.join("services", "saasPlansService.ts"));
+  assert.ok(
+    SAAS_PLANS.sovereign_50000.monthlyDesignsQuota > 0 && SAAS_PLANS.sovereign_50000.monthlyVideosQuota > 0,
+    "SAAS_PLANS.sovereign_50000 must enforce a bounded Fair-Use Cap instead of unbounded -1"
+  );
+
+  const vcWorkerSrc = fs.readFileSync(path.join(process.cwd(), "virtual-computer", "server.mjs"), "utf8");
+  assert.ok(vcWorkerSrc.includes("runWithFlowMutex"), "virtual-computer/server.mjs must serialize concurrent Flow jobs");
 });
 
 

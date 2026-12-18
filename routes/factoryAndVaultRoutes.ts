@@ -417,7 +417,14 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
       );
       const hasAutoVercelDeploy = !isStarterLandingOnly && wantsDedicatedRepo && Boolean(process.env.VERCEL_TOKEN && process.env.GITHUB_TOKEN);
       const { buildFlagshipTenantUrl } = await import("../services/tenantAppRenderer");
-      const appTpl = flagship.archetype === "products_erp_pos" ? "products_erp" : "services_booking";
+      const appTpl = classifyBrandArchetype({
+        appTemplate: req.body?.appTemplate,
+        templateId: templateId ? String(templateId) : flagship.templateKey,
+        industry: req.body?.industry || pricingNotes || "",
+        businessType: req.body?.industry || pricingNotes || "",
+        name: businessName,
+        slug,
+      });
       const studioLandingUrl = `${studioBase}/landing/${slug}`;
       const liveUrl = isStarterLandingOnly ? studioLandingUrl : buildFlagshipTenantUrl(slug, appTpl);
       const repoName = `t2-tenant-${slug}`;
@@ -482,6 +489,14 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
       savePersistedTenants(list);
 
       try {
+        const resolvedFactoryTpl = classifyBrandArchetype({
+          appTemplate: req.body?.appTemplate,
+          templateId: templateId ? String(templateId) : flagship.templateKey,
+          industry: req.body?.industry || pricingNotes || "",
+          businessType: req.body?.industry || pricingNotes || "",
+          name: businessName,
+          slug,
+        });
         const { upsertBrandRegistryEntry } = await import("../services/brandRegistryService");
         upsertBrandRegistryEntry(slug, {
           slug,
@@ -489,7 +504,7 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
           lifecycleStage: req.body?.selfGrowth ? "self_growth" : "trial",
           subscriptionStatus: req.body?.paid ? "active" : "trial",
           trialEndsAt: req.body?.paid ? undefined : new Date(Date.now() + 7 * 86400000).toISOString(),
-          appTemplate: flagship.archetype === "products_erp_pos" ? "products_erp" : "services_booking",
+          appTemplate: resolvedFactoryTpl,
           titoStudioClinicId: slug,
           agentBrandId: slug,
         });
@@ -513,10 +528,18 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
       let deployResult: any = null;
       if (hasAutoVercelDeploy) {
         try {
+          const resolvedFactoryTpl = classifyBrandArchetype({
+            appTemplate: req.body?.appTemplate,
+            templateId: templateId ? String(templateId) : flagship.templateKey,
+            industry: req.body?.industry || pricingNotes || "",
+            businessType: req.body?.industry || pricingNotes || "",
+            name: businessName,
+            slug,
+          });
           const { provisionDedicatedRepoAndVercel } = await import("../services/dedicatedDeployService");
           deployResult = await provisionDedicatedRepoAndVercel({
             brandId: slug,
-            appTemplate: flagship.archetype === "products_erp_pos" ? "products_erp" : "services_booking",
+            appTemplate: resolvedFactoryTpl,
             templateId: flagship.templateKey,
           });
           if (deployResult?.dedicatedLiveUrl) {
@@ -859,7 +882,7 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
         const erpProducts = mapCatalogItemsToErpProducts(fallbackCatalog, resolvedCategory, rawBrandName);
         await saveTenantErpState(slug, {
           products: erpProducts,
-          appTemplate: appTemplate === "restaurant" || appTemplate === "cafe" ? appTemplate : "products_erp",
+          appTemplate,
           storefrontSettings: {
             companyName: rawBrandName,
             contactPhone: cleanPhone,

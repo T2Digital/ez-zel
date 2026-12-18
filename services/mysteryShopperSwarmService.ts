@@ -20,6 +20,7 @@ import { saveCustomBrandOverride } from "./obsidianVaultService";
 import { transliterateArabicToSlug } from "./brandIdentityNormalizer";
 import { t2AgentApi } from "./t2AgentApiClient";
 import { signClientPortalToken } from "../routes/tenantErpRoutes";
+import { classifyBrandArchetype, getCanonicalAppUrl } from "./appArchetypeClassifier";
 
 export type MysteryShopperAudit = PgMysteryShopperAuditRecord;
 
@@ -290,8 +291,7 @@ export async function provisionProspectIntoReadyBrand(input: { leadId?: string; 
   const websiteUrl = String(audit?.targetUrl || lead?.websiteUrl || "").trim();
   const ownerEmail = String(lead?.email || "").trim().toLowerCase();
   const catalog = Array.isArray(audit?.catalogExtracted) ? audit.catalogExtracted : [];
-  const isServices = /عياد|دكتور|كورس|استشار|صيانة|حجز|صالون|سياح|عقار/i.test(niche);
-  const appTemplate: "products_erp" | "services_booking" = isServices ? "services_booking" : "products_erp";
+  const appTemplate = classifyBrandArchetype({ businessType: niche, industry: niche, name: brandName });
 
   const genesis = await runBrandGenesisHydration({
     brandId: slug,
@@ -335,7 +335,7 @@ export async function provisionProspectIntoReadyBrand(input: { leadId?: string; 
   const portalToken = signClientPortalToken(slug, 14);
   const publicBase = String(process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
   const clientPortalUrl = `${publicBase}/client/${encodeURIComponent(slug)}?token=${encodeURIComponent(portalToken)}`;
-  const storefrontUrl = `${publicBase}/b/${encodeURIComponent(slug)}`;
+  const storefrontUrl = getCanonicalAppUrl(slug, appTemplate);
 
   if (lead) {
     await savePainRadarLead({

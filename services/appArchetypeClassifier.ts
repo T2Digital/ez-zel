@@ -129,11 +129,11 @@ export function getCanonicalAppUrl(slug: string, template: CanonicalAppTemplate 
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
   if (tpl === 'restaurant' || tpl === 'harb_restaurant') {
-    const base = (process.env.RESTAURANT_MULTI_TENANT_URL || 'https://t2os-restaurant.vercel.app').replace(/\/$/, '');
+    const base = (process.env.RESTAURANT_MULTI_TENANT_URL || 'https://harb-rosy.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
   if (tpl === 'cafe' || tpl === 'sehraya_cafe') {
-    const base = (process.env.CAFE_MULTI_TENANT_URL || 'https://t2os-cafe.vercel.app').replace(/\/$/, '');
+    const base = (process.env.CAFE_MULTI_TENANT_URL || 'https://sahraya-cafe.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
   }
 
