@@ -24,6 +24,16 @@ function escapeHtml(value: any): string {
     .replace(/'/g, '&#39;');
 }
 
+function buildPoweredByT2osFooter(brand: any, slug: string): string {
+  const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
+  const refCode = encodeURIComponent(String(brand?.referralCode || slug || 't2os'));
+  const affHref = `${publicBase}/affiliate?from=${slug}&ref=${refCode}`;
+  return `<div style="margin-top:26px;padding:12px 14px;border-radius:16px;background:rgba(2,6,23,0.85);border:1px solid rgba(56,189,248,0.25);text-align:center;font-size:11.5px;color:#94a3b8;">
+      ⚡ مدعوم بمنظومة <strong style="color:#38bdf8;">Powered By T2OS</strong> —
+      <a href="${affHref}" target="_blank" rel="noreferrer" style="color:#34d399;font-weight:800;text-decoration:none;">امتلك تطبيقك وبوت الواتساب مجاناً 7 أيام ↗</a>
+    </div>`;
+}
+
 function getBrandCatalog(brand: any, template: TenantAppTemplate) {
   if (Array.isArray(brand?.productsCatalog) && brand.productsCatalog.length > 0) {
     return brand.productsCatalog;
@@ -231,6 +241,7 @@ export function renderTenantAppHtml(brand: any): string {
     </div>
     <h3 style="margin:14px 2px 10px;font-size:15px;color:#e2e8f0;">أبرز المنتجات والعروض المتاحة</h3>
     <div class="grid">${landingItems}</div>
+    ${buildPoweredByT2osFooter(brand, slug)}
   </div>
 </body>
 </html>`;
@@ -270,6 +281,7 @@ export function renderTenantAppHtml(brand: any): string {
     </div>
 
     <a href="https://wa.me/${waNumber}?text=${encodeURIComponent(`أهلاً ${brand.name}، حابب أستفسر عن المنتجات`)}" class="btn-wa" target="_blank">💬 تواصل مع خدمة العملاء على واتساب (${escapeHtml(brand.phone || '')})</a>
+    ${buildPoweredByT2osFooter(brand, slug)}
   </div>
 
   <script>
@@ -409,6 +421,7 @@ export function renderTenantAppHtml(brand: any): string {
     </div>
 
     <a href="https://wa.me/${waNumber}?text=${encodeURIComponent(`مرحباً ${brand.name}، أود الاستفسار والحجز`)}" class="btn-wa" target="_blank">💬 تحدث مباشرة مع وكيل ${escapeHtml(brand.name)} على واتساب (${escapeHtml(brand.phone || '')})</a>
+    ${buildPoweredByT2osFooter(brand, slug)}
   </div>
 
   <script>

@@ -3572,6 +3572,44 @@ test("82) Unified 6-Engine Archetypes, Live Vercel Multi-Tenant URLs, Fair-Use S
   assert.ok(vcWorkerSrc.includes("runWithFlowMutex"), "virtual-computer/server.mjs must serialize concurrent Flow jobs");
 });
 
+test("83) VC Downloads Auto-Pruning, Powered By T2OS Viral Loop, Ad Wallet Split UI & Vertical Pricing Routes", () => {
+  const vcWorkerSrc = fs.readFileSync(path.join(process.cwd(), "virtual-computer", "server.mjs"), "utf8");
+  assert.ok(
+    vcWorkerSrc.includes("pruneOldDownloads") &&
+      vcWorkerSrc.includes("DOWNLOAD_MAX_AGE_MS") &&
+      vcWorkerSrc.includes("DOWNLOAD_MAX_FILES"),
+    "virtual-computer/server.mjs must prune aged/excess downloads automatically"
+  );
+
+  const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
+  assert.ok(
+    rendererSrc.includes("buildPoweredByT2osFooter") &&
+      rendererSrc.includes("Powered By T2OS") &&
+      rendererSrc.includes("/affiliate?from="),
+    "tenantAppRenderer.ts must inject Powered By T2OS referral footer across storefront layouts"
+  );
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.ok(
+    portalSrc.includes("systemFeeEgp") &&
+      portalSrc.includes("adsBudgetEgp") &&
+      portalSrc.includes("محفظة الإعلانات الممولة"),
+    "ClientPortalView.tsx must visually separate Platform Fee from Ads Wallet"
+  );
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  for (const sectorSlug of ["clinics", "restaurants", "cafes", "car-rental", "real-estate", "stores"]) {
+    assert.ok(pricingSrc.includes(`slug: '${sectorSlug}'`), `Pricing.tsx must support vertical sector ${sectorSlug}`);
+  }
+  assert.ok(pricingSrc.includes("محفظة الإعلانات:") && pricingSrc.includes("VERTICAL_SECTORS"));
+
+  const appRoutesSrc = fs.readFileSync(path.join(process.cwd(), "components", "AppRoutes.tsx"), "utf8");
+  assert.ok(
+    appRoutesSrc.includes('path="/pricing/:sector"') && appRoutesSrc.includes('startsWith("/pricing/")'),
+    "AppRoutes.tsx must support /pricing/:sector vertical pricing routes"
+  );
+});
+
 
 
 

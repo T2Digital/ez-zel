@@ -161,7 +161,9 @@ export const AppRoutes: React.FC = () => {
 
   // 1. URL as Single Source of Truth for view state updates
   useEffect(() => {
-    const targetView = pathMappingReverse[location.pathname];
+    const targetView = location.pathname.startsWith("/pricing/")
+      ? "pricing"
+      : pathMappingReverse[location.pathname];
     if (targetView && targetView !== useAppStore.getState().view) {
       isNavigatingRef.current = true;
       useAppStore.setState({ view: targetView as any });
@@ -176,6 +178,7 @@ export const AppRoutes: React.FC = () => {
       !isAuthReady ||
       view === "loading" ||
       location.pathname.startsWith("/client/") ||
+      location.pathname.startsWith("/pricing") ||
       location.pathname === "/jarvis" ||
       location.pathname === "/planet" ||
       location.pathname === "/affiliate" ||
@@ -413,6 +416,33 @@ export const AppRoutes: React.FC = () => {
 
       <Route
         path="/pricing"
+        element={
+          <Pricing
+            onSelectPlan={(plan, cycle) => {
+              setSelectedPlan(plan);
+              if (cycle) setBillingCycle(cycle);
+              setIsAffiliateRegistration(false);
+              navigate(`/payment?plan=${encodeURIComponent(plan)}&cycle=${encodeURIComponent(cycle || 'monthly')}`);
+            }}
+            onTrialStart={() => {
+              navigate("/?persona=visitor&startTrial=1");
+            }}
+            onAffiliateStart={() => {
+              setIsAffiliateRegistration(true);
+              setAuthDefaultTab("register");
+              navigateToView("auth");
+            }}
+            onLoginClick={() => {
+              setIsAffiliateRegistration(false);
+              setAuthDefaultTab("login");
+              navigateToView("auth");
+            }}
+            onBackToJarvis={() => navigate("/")}
+          />
+        }
+      />
+      <Route
+        path="/pricing/:sector"
         element={
           <Pricing
             onSelectPlan={(plan, cycle) => {

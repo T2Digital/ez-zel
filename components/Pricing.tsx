@@ -29,6 +29,72 @@ const PRICING_FAQS = [
   },
 ];
 
+const VERTICAL_SECTORS = [
+  {
+    id: 'all',
+    slug: '',
+    label: '🌐 كل القطاعات',
+    headline: 'خطط واضحة لنمو مبيعاتك بدون تعقيد',
+    subheadline: 'ابدأ بـ 7 أيام تجربة مجانية (متجر أو تطبيق حجز + أجنت واتساب وماسنجر + 2 بوست و1 ريل) بدون بطاقة بنكية.',
+    cta: 'ابدأ الأسبوع المجاني مع جارفيس',
+    wins: ['متجر أو حجز جاهز فوراً', 'وكيل واتساب وميتا 24/7', 'استوديو محتوى وإعلانات 50/50'],
+  },
+  {
+    id: 'clinics',
+    slug: 'clinics',
+    label: '🩺 عيادات وتجميل',
+    headline: 'امنع ضياع الحجوزات واملأ جدول العيادة بالرد خلال 3 ثوانٍ',
+    subheadline: 'تطبيق حجز مواعيد وتقويم أطباء + وكيل واتساب وميتا يشرح الخدمات والأسعار ويؤكد الكشف 24/7 + ريلز طبية من الاستوديو.',
+    cta: 'جهّز تطبيق عيادتك الآن (7 أيام مجاناً)',
+    wins: ['تقويم مواعيد وتأكيد فوري', 'رد آلي على الكومنتات والواتساب', 'منشورات وريلز توعية وعروض طبية'],
+  },
+  {
+    id: 'restaurants',
+    slug: 'restaurants',
+    label: '🍽️ مطاعم ومطابخ',
+    headline: 'منيو تفاعلي + شاشة مطبخ KDS + أوردرات واتساب بدون عمولة التطبيقات',
+    subheadline: 'حوّل زوار السوشيال ميديا لطلبات مباشرة من موقع مطعمك أو الواتساب بدلاً من خسارة 25% عمولة منصات التوصيل.',
+    cta: 'شغّل منيو مطعمك وكاشيرك مجاناً 7 أيام',
+    wins: ['منيو طلبات أونلاين + POS + KDS', 'نادل ذكي يقترح الوجبات ويقفل الطلب', 'فيديوهات ريلز تفتح الشهية أسبوعياً'],
+  },
+  {
+    id: 'cafes',
+    slug: 'cafes',
+    label: '☕ كافيهات ومقاهي',
+    headline: 'منيو QR للطاولات + شاشة باريستا وكابتن + ترويج أسبوعي',
+    subheadline: 'زِد متوسط فاتورة الطاولة مع طلبات QR السريعة ووكيل رد يجاوب على مواعيد الحفلات والعروض واللوكيشن.',
+    cta: 'اطلق تطبيق الكافيه في دقيقتين (مجاناً)',
+    wins: ['منيو QR مباشر من الطاولة', 'شاشة باريستا وكاشير ورديات', 'عروض مسائية وجذب عملاء المنطقة'],
+  },
+  {
+    id: 'cars',
+    slug: 'car-rental',
+    label: '🚗 تأجير سيارات',
+    headline: 'إدارة أسطول وعقود رسمية مطبوعة وحجوزات واتساب لحظية',
+    subheadline: 'تخلص من ضياع استفسارات الموديلات والأسعار ليلاً؛ وكيل ذكي يحسب الإيجار بالمدة ويجمع صورة الرخصة والهوية ويجهّز العقد.',
+    cta: 'فعّل نظام الأسطول والحجوزات مجاناً 7 أيام',
+    wins: ['كتالوج سيارات بالأسعار اليومية', 'تنظيم العقود والصيانة والتأمين', 'حملات استهداف للمسافرين والشركات'],
+  },
+  {
+    id: 'realestate',
+    slug: 'real-estate',
+    label: '🏢 عقارات واستثمار',
+    headline: 'معاينات جادة + حاسبة أقساط + فلترة المشترين بالذكاء الاصطناعي',
+    subheadline: 'بدل إهدار وقت السيلز على اتصالات غير جادة، الوكيل يرشح الوحدات حسب الميزانية والمقدم ويحجز المعاينة في التقويم.',
+    cta: 'جهّز بوابة عقاراتك الآن (7 أيام مجاناً)',
+    wins: ['عرض الوحدات + مقارنة وحاسبة أقساط', 'فلترة جدية المشتري على واتساب', 'تصميمات وفيديوهات مشاريع جاهزة'],
+  },
+  {
+    id: 'stores',
+    slug: 'stores',
+    label: '🛍️ متاجر وتجارة',
+    headline: 'متجر إلكتروني كامل + ERP ومخزون وكاشير + موظف مبيعات 24/7',
+    subheadline: 'اربط مخزونك وفواتيرك وأوردراتك مع بوت يبيع لعملاء فيسبوك وإنستجرام وواتساب باللهجة المصرية تلقائياً.',
+    cta: 'أنشئ متجرك بالـ ERP مجاناً 7 أيام',
+    wins: ['متجر + مخزون + فواتير + POS', 'تحويل تعليقات المنشورات إلى طلبات', 'إعادة استهداف العملاء المترددين'],
+  },
+];
+
 interface Props {
   onSelectPlan: (plan: string, cycle: 'monthly' | 'yearly') => void;
   onTrialStart: () => void;
@@ -47,6 +113,28 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [selectedTier, setSelectedTier] = useState<'starter_1750' | 'tier_5000' | 'tier_10000' | 'tier_25000'>('tier_5000');
+  const [selectedSectorId, setSelectedSectorId] = useState<string>(() => {
+    try {
+      const p = window.location.pathname.toLowerCase();
+      const q = new URLSearchParams(window.location.search).get('sector')?.toLowerCase() || '';
+      const raw = p.startsWith('/pricing/') ? p.replace('/pricing/', '').split('/')[0] : q;
+      const hit = VERTICAL_SECTORS.find((s) => s.id === raw || (s.slug && s.slug === raw));
+      return hit ? hit.id : 'all';
+    } catch {
+      return 'all';
+    }
+  });
+  const activeSector = VERTICAL_SECTORS.find((s) => s.id === selectedSectorId) || VERTICAL_SECTORS[0];
+
+  const handleSelectSector = (sectorObj: (typeof VERTICAL_SECTORS)[number]) => {
+    setSelectedSectorId(sectorObj.id);
+    try {
+      const nextUrl = sectorObj.slug ? `/pricing/${sectorObj.slug}` : '/pricing';
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({}, '', nextUrl);
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     try {
@@ -184,12 +272,40 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             <span>منظومة T2OS من تيتو ديجيتال — 50% من أي باقة إعلانات ممولة</span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl font-black text-white leading-tight">
-            خطط واضحة لنمو مبيعاتك بدون تعقيد
+          {/* Vertical Sector Switcher (Vertical Pricing Pages) */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-3xl">
+            {VERTICAL_SECTORS.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => handleSelectSector(sec)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-black border transition cursor-pointer ${
+                  selectedSectorId === sec.id
+                    ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
+                    : 'bg-black/45 text-white/75 border-white/15 hover:border-cyan-400/50 hover:text-white'
+                }`}
+              >
+                {sec.label}
+              </button>
+            ))}
+          </div>
+
+          <h1 className="text-2xl sm:text-4xl font-black text-white leading-tight max-w-3xl">
+            {activeSector.headline}
           </h1>
-          <p className="text-xs sm:text-sm text-white/80 max-w-xl">
-            ابدأ بـ 7 أيام تجربة مجانية (متجر أو تطبيق حجز + أجنت واتساب وماسنجر + 2 بوست و1 ريل) بدون بطاقة بنكية.
+          <p className="text-xs sm:text-sm text-white/80 max-w-2xl">
+            {activeSector.subheadline}
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {activeSector.wins.map((w, idx) => (
+              <span
+                key={idx}
+                className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-cyan-200"
+              >
+                ✓ {w}
+              </span>
+            ))}
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
@@ -197,7 +313,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
               onClick={() => { if (onTrialStart) onTrialStart(); else setShowBattleStation(true); }}
               className="min-h-[42px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_24px_rgba(16,185,129,0.3)] hover:brightness-105 cursor-pointer flex items-center gap-1.5"
             >
-              <span>ابدأ الأسبوع المجاني مع جارفيس</span>
+              <span>{activeSector.cta}</span>
               <ArrowLeft className="w-4 h-4" />
             </button>
             <button
@@ -278,6 +394,18 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
                     </div>
                     <div className="text-[11px] text-white/50">
                       (${displayUsd.toLocaleString()} USD) • {tier.key === 'starter_1750' ? 'سيستم فقط بدون إعلانات' : `يشمل ${adsTotal} إعلانات`}
+                    </div>
+                  </div>
+
+                  {/* Transparent Visual Split Meter: Platform Fee vs Ads Wallet */}
+                  <div className="rounded-xl bg-black/50 border border-white/10 p-2.5 space-y-1.5 text-[10px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-cyan-200 font-bold">💼 المنصة: {platformEgpNum.toLocaleString()} ج.م</span>
+                      <span className="text-emerald-300 font-bold">📣 محفظة الإعلانات: {adsEgpNum.toLocaleString()} ج.م</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden flex">
+                      <div className="bg-cyan-400 h-full" style={{ width: tier.key === 'starter_1750' ? '100%' : '50%' }} />
+                      {tier.key !== 'starter_1750' && <div className="bg-emerald-400 h-full" style={{ width: '50%' }} />}
                     </div>
                   </div>
 

@@ -16,6 +16,33 @@ const NOVNC_DIR = fs.existsSync("/usr/share/novnc") ? "/usr/share/novnc" : path.
 fs.mkdirSync(PROFILE_DIR, { recursive: true });
 fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
 
+const DOWNLOAD_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const DOWNLOAD_MAX_FILES = 30;
+
+function pruneOldDownloads() {
+  try {
+    const entries = fs
+      .readdirSync(DOWNLOADS_DIR)
+      .map((name) => {
+        const full = path.join(DOWNLOADS_DIR, name);
+        const st = fs.statSync(full);
+        return { name, full, isFile: st.isFile(), mtimeMs: st.mtimeMs };
+      })
+      .filter((e) => e.isFile)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const now = Date.now();
+    entries.forEach((entry, idx) => {
+      if (idx >= DOWNLOAD_MAX_FILES || now - entry.mtimeMs > DOWNLOAD_MAX_AGE_MS) {
+        try {
+          fs.unlinkSync(entry.full);
+        } catch {}
+      }
+    });
+  } catch {}
+}
+
+pruneOldDownloads();
+
 let browserContext = null;
 let primaryPage = null;
 let activeJobs = 0;
@@ -352,6 +379,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     return res.status(500).json({ ok: false, status: "error", error: err?.message || "Flow job failed", logs });
   } finally {
     activeJobs = Math.max(0, activeJobs - 1);
+    pruneOldDownloads();
   }
   };
   await runWithFlowMutex(runSerialized);

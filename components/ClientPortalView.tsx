@@ -542,10 +542,39 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
             </div>
 
             <div className="rounded-3xl bg-[#071122]/85 border border-amber-500/30 p-5 flex flex-col justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-bold text-amber-300">4. باقة الترحيب السريعة</div>
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-bold text-amber-300">4. باقتك والميزانية (محفظة الإعلانات vs المنصة)</div>
                 <h3 className="text-base font-black mt-1">{planSpec?.nameAr || 'باقة التشغيل الذكي'}</h3>
-                <p className="text-xs text-slate-400 mt-1">انسخ جميع روابط متجرك وبوابتك بضغطة واحدة</p>
+                {Number(planSpec?.priceEgp || 0) > 0 ? (
+                  <div className="rounded-2xl bg-black/45 border border-white/10 p-3 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">💼 رسوم المنصة والفريق الذكي:</span>
+                      <span className="font-black text-cyan-300">{Number(planSpec.systemFeeEgp ?? planSpec.priceEgp).toLocaleString()} ج.م</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">📣 محفظة الإعلانات الممولة:</span>
+                      <span className="font-black text-emerald-300">{Number(planSpec.adsBudgetEgp || 0).toLocaleString()} ج.م</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-white/10 overflow-hidden flex">
+                      <div
+                        className="bg-cyan-400 h-full"
+                        style={{
+                          width: `${Math.round(
+                            ((Number(planSpec.systemFeeEgp ?? planSpec.priceEgp) || 1) / Number(planSpec.priceEgp || 1)) * 100
+                          )}%`,
+                        }}
+                      />
+                      <div
+                        className="bg-emerald-400 h-full"
+                        style={{
+                          width: `${Math.round(((Number(planSpec.adsBudgetEgp || 0) || 0) / Number(planSpec.priceEgp || 1)) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 mt-1">فترة التجربة المجانية 7 أيام (0 ج.م) — انسخ جميع روابطك أو رقّي باقتك في أي وقت</p>
+                )}
               </div>
               <button
                 type="button"
