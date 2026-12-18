@@ -256,6 +256,9 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
   }
 
   const posts: any[] = Array.isArray(brand.weekContentPlan) ? brand.weekContentPlan : [];
+  const approvedCount = posts.filter(
+    (p: any) => p?.clientApprovalStatus === 'approved' || p?.status === 'approved' || p?.status === 'published'
+  ).length;
   const storefrontHref = portals.storefrontUrl || `/store/${brand.slug || brand.id}`;
   const ssoAdminHref = portals.ssoStoreAdminUrl || null;
 
@@ -421,6 +424,60 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 <span>💸 برنامج اعمل فلوس</span>
               </a>
             </div>
+          </div>
+        </section>
+
+        {/* Zero-Friction First-3-Minutes Launch Kit */}
+        <section className="rounded-3xl bg-[#071122]/90 border border-cyan-500/25 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs sm:text-sm font-black text-cyan-200 flex items-center gap-2">
+              <span>⚡ خطة الانطلاق السريع في 3 دقائق (ابدأ من هنا)</span>
+            </div>
+            <span className="text-[11px] font-bold text-slate-400">
+              مكتمل {(brand.whatsappConnected ? 1 : 0) + (approvedCount > 0 ? 1 : 0) + 1} / 3 خطوات
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+            <a
+              href={storefrontHref}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-2xl bg-emerald-950/35 border border-emerald-500/35 p-3 hover:bg-emerald-950/55 transition flex items-center justify-between gap-2"
+            >
+              <div>
+                <div className="font-black text-emerald-300">1. جرّب تطبيقك الجاهز</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">افتح متجرك/تطبيقك وشاهد الكتالوج</div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-[10px] font-black">جاهز ✓</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('posts')}
+              className="rounded-2xl bg-purple-950/35 border border-purple-500/35 p-3 hover:bg-purple-950/55 transition flex items-center justify-between gap-2 text-right cursor-pointer"
+            >
+              <div>
+                <div className="font-black text-purple-200">2. اعتمد أول 3 منشورات</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">راجع خطة الاستوديو واعتمدها بضغطة</div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${approvedCount > 0 ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200'}`}>
+                {approvedCount > 0 ? `تم (${approvedCount}) ✓` : 'اضغط للاعتماد'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('agent')}
+              className="rounded-2xl bg-cyan-950/35 border border-cyan-500/35 p-3 hover:bg-cyan-950/55 transition flex items-center justify-between gap-2 text-right cursor-pointer"
+            >
+              <div>
+                <div className="font-black text-cyan-200">3. اربط واتساب براندك</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">اقتران بالكود أو QR للرد 24/7</div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${brand.whatsappConnected ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200'}`}>
+                {brand.whatsappConnected ? 'متصل ✓' : 'ربط الآن'}
+              </span>
+            </button>
           </div>
         </section>
 

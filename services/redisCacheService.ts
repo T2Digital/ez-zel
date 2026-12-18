@@ -97,3 +97,37 @@ export async function invalidateCacheKeys(keys: string[]): Promise<void> {
 export function isRedisCacheActive(): boolean {
   return Boolean(redisClient && redisReady);
 }
+
+/**
+ * Executes an async job only if a cluster-wide Redis NX lock is acquired (or runs locally when Redis is not configured).
+ * Prevents duplicate cron runs across multi-instance deployments or overlapping restarts.
+ */
+export async function withRedisDistributedLock<T>(
+  lockKey: string,
+  ttlMs: number,
+  fn: () => Promise<T>
+): Promise<{ acquired: boolean; result?: T }> {
+  const client = initRedisOnce();
+  if (client && redisReady) {
+    try {
+      const token = `${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const res = await client.set(lockKey, token, "PX", Math.max(2000, ttlMs), "NX");
+      if (res !== "OK") {
+        return { acquired: false };
+      }
+      try {
+        const result = await fn();
+        return { acquired: true, result };
+      } finally {
+        try {
+          const cur = await client.get(lockKey);
+          if (cur === token) await client.del(lockKey);
+        } catch {}
+      }
+    } catch {
+      // Fall back to direct execution if Redis transiently glitches
+    }
+  }
+  const result = await fn();
+  return { acquired: true, result };
+}

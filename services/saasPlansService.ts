@@ -16,6 +16,7 @@ export interface SaasPlanSpec {
   systemFeeEgp: number; // 50% system, AI agent & studio production
   monthlyDesignsQuota: number; // -1 = unlimited
   monthlyVideosQuota: number;  // -1 = unlimited
+  monthlyWhatsappChats: number; // Explicit monthly WhatsApp quota pushed to T2 Agent
   maxRevisionsPerPost: number; // -1 = unlimited
   appAccessMode: 'full_app' | 'landing_page';
   featuresAr: string[];
@@ -30,6 +31,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 0,
     monthlyDesignsQuota: 2,
     monthlyVideosQuota: 1,
+    monthlyWhatsappChats: 500,
     maxRevisionsPerPost: 1,
     appAccessMode: 'full_app',
     featuresAr: [
@@ -46,6 +48,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 1750,
     monthlyDesignsQuota: 8,
     monthlyVideosQuota: 2,
+    monthlyWhatsappChats: 1500,
     maxRevisionsPerPost: 2,
     appAccessMode: 'full_app',
     featuresAr: [
@@ -63,6 +66,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 2500,
     monthlyDesignsQuota: 16,
     monthlyVideosQuota: 4,
+    monthlyWhatsappChats: 4000,
     maxRevisionsPerPost: 2,
     appAccessMode: 'full_app',
     featuresAr: [
@@ -81,6 +85,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 5000,
     monthlyDesignsQuota: 30,
     monthlyVideosQuota: 8,
+    monthlyWhatsappChats: 10000,
     maxRevisionsPerPost: 3,
     appAccessMode: 'full_app',
     featuresAr: [
@@ -98,6 +103,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 12500,
     monthlyDesignsQuota: 45,
     monthlyVideosQuota: 16,
+    monthlyWhatsappChats: 25000,
     maxRevisionsPerPost: 5,
     appAccessMode: 'full_app',
     featuresAr: [
@@ -115,6 +121,7 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     systemFeeEgp: 25000,
     monthlyDesignsQuota: 80,
     monthlyVideosQuota: 25,
+    monthlyWhatsappChats: 60000,
     maxRevisionsPerPost: 10,
     appAccessMode: 'full_app',
     featuresAr: [

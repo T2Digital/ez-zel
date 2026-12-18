@@ -3610,6 +3610,53 @@ test("83) VC Downloads Auto-Pruning, Powered By T2OS Viral Loop, Ad Wallet Split
   );
 });
 
+test("84) Paid Subscription WhatsApp Quota Sync, Storage Health Diagnostics, Redis Locks & 3-Minute Launch Strip", async () => {
+  const { SAAS_PLANS } = await importTs(path.join("services", "saasPlansService.ts"));
+  assert.equal(SAAS_PLANS.trial_7d.monthlyWhatsappChats, 500);
+  assert.equal(SAAS_PLANS.starter_1750.monthlyWhatsappChats, 1500);
+  assert.equal(SAAS_PLANS.growth_5000.monthlyWhatsappChats, 4000);
+  assert.equal(SAAS_PLANS.pro_10000.monthlyWhatsappChats, 10000);
+  assert.equal(SAAS_PLANS.enterprise_20000.monthlyWhatsappChats, 25000);
+  assert.equal(SAAS_PLANS.sovereign_50000.monthlyWhatsappChats, 60000);
+
+  const { resolveAgentPlanType } = await importTs(path.join("services", "subscriptionSyncService.ts"));
+  assert.equal(resolveAgentPlanType("starter_1750"), "starter");
+  assert.equal(resolveAgentPlanType("growth_5000"), "pro");
+  assert.equal(resolveAgentPlanType("sovereign_50000"), "enterprise");
+
+  const vaultSrc = fs.readFileSync(path.join(process.cwd(), "services", "obsidianVaultService.ts"), "utf8");
+  assert.ok(
+    vaultSrc.includes("case 'ACTIVATE_SUBSCRIPTION':") &&
+      vaultSrc.includes("case 'ACTIVATE_PAYMOB_SUBSCRIPTION':") &&
+      vaultSrc.includes("syncActivatedSubscriptionToAgent"),
+    "obsidianVaultService.ts must handle both ACTIVATE_SUBSCRIPTION and ACTIVATE_PAYMOB_SUBSCRIPTION and sync Agent quota"
+  );
+
+  const { getStorageHealthDiagnostics } = await importTs(path.join("services", "persistentStorage.ts"));
+  const diag = getStorageHealthDiagnostics();
+  assert.ok(typeof diag.pgWriteAttempts === "number" && typeof diag.pgWriteFailures === "number");
+
+  const statusSrc = fs.readFileSync(path.join(process.cwd(), "routes", "statusPageRoutes.ts"), "utf8");
+  assert.ok(statusSrc.includes("getStorageHealthDiagnostics") && statusSrc.includes("storage,"));
+
+  const { withRedisDistributedLock } = await importTs(path.join("services", "redisCacheService.ts"));
+  const lockOutcome = await withRedisDistributedLock("t2os:test:lock", 5000, async () => 42);
+  assert.equal(lockOutcome.acquired, true);
+  assert.equal(lockOutcome.result, 42);
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), "server.ts"), "utf8");
+  assert.ok(
+    serverSrc.includes("RUN_EMBEDDED_WORKER") && serverSrc.includes("withRedisDistributedLock"),
+    "server.ts background intervals must use withRedisDistributedLock and respect RUN_EMBEDDED_WORKER"
+  );
+
+  const portalSrc = fs.readFileSync(path.join(process.cwd(), "components", "ClientPortalView.tsx"), "utf8");
+  assert.ok(
+    portalSrc.includes("خطة الانطلاق السريع في 3 دقائق") && portalSrc.includes("approvedCount"),
+    "ClientPortalView.tsx must include the 3-minute zero-friction launch strip"
+  );
+});
+
 
 
 

@@ -2307,22 +2307,42 @@ export async function executeRealJarvisEcosystemAction(input: {
             };
         }
 
+        case 'ACTIVATE_SUBSCRIPTION':
         case 'ACTIVATE_PAYMOB_SUBSCRIPTION': {
             const brands = getUnifiedGrowthBrands();
             const targetBrand = findExactBrandInList(brands, brandId);
             if (!targetBrand) {
                 return { success: false, error: 'لم يتم العثور على البراند المطلوب' };
             }
+            const { resolveBrandPlanSpec } = await import('./saasPlansService');
+            const { syncActivatedSubscriptionToAgent } = await import('./subscriptionSyncService');
+            const planSpec = resolveBrandPlanSpec({
+                planId: data.planId || targetBrand.planId,
+                planAmount: data.amountEgp || targetBrand.planAmount,
+            });
             targetBrand.subscriptionStatus = 'active';
-            targetBrand.subscriptionPlan = data.planId || 'growth_pro';
+            targetBrand.planId = planSpec.id;
+            targetBrand.subscriptionPlan = planSpec.id;
+            targetBrand.planAmount = Number(data.amountEgp || planSpec.priceEgp || targetBrand.planAmount || 0);
+            targetBrand.monthlyWhatsappChats = planSpec.monthlyWhatsappChats;
+            targetBrand.botPaused = false;
             targetBrand.subscriptionActivatedAt = new Date().toISOString();
+            if (data.expiresAt) targetBrand.expiresAt = data.expiresAt;
             saveCustomBrandOverride(targetBrand);
             await upsertBrandToTitoStudioFirestore(targetBrand);
+            const agentSync = await syncActivatedSubscriptionToAgent({
+                brandId: targetBrand.id || brandId,
+                agentBrandId: targetBrand.agentBrandId || targetBrand.slug || brandId,
+                planSpec,
+                expiresAt: data.expiresAt,
+                notes: data.adminNote || `Subscription activated (${planSpec.id})`,
+            });
             const clients = loadEzZelClients();
-            const cIdx = clients.findIndex((c: any) => c.linkedBrandId === brandId || c.id === brandId);
+            const cIdx = clients.findIndex((c: any) => c.linkedBrandId === brandId || c.id === brandId || c.linkedBrandId === targetBrand.id);
             if (cIdx >= 0) {
                 clients[cIdx].status = 'active';
-                clients[cIdx].plan = data.planName || 'باقة النمو الشامل (Paymob)';
+                clients[cIdx].plan = data.planName || planSpec.nameAr;
+                clients[cIdx].planId = planSpec.id;
                 try {
                     fs.writeFileSync(EZZEL_CLIENTS_PATH, JSON.stringify(clients, null, 2), 'utf8');
                 } catch {}
@@ -2331,7 +2351,8 @@ export async function executeRealJarvisEcosystemAction(input: {
             return {
                 success: true,
                 brand: targetBrand,
-                message: `تم تفعيل اشتراك براند (${targetBrand?.name || brandId}) آلياً عبر موب باي (Paymob) بنجاح!`
+                agentSync,
+                message: `تم تفعيل اشتراك براند (${targetBrand?.name || brandId}) ومزامنة حصة الواتساب (${agentSync.monthlyQuotaLimit} رسالة) بنجاح!`
             };
         }
 

@@ -217,7 +217,13 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
           await executeRealJarvisEcosystemAction({
             actionType: "ACTIVATE_SUBSCRIPTION",
             brandId: targetBrandId,
-            planId: planSpec.id,
+            payload: {
+              planId: planSpec.id,
+              planName: planSpec.nameAr,
+              amountEgp,
+              expiresAt,
+              adminNote,
+            },
           });
         } catch {}
       }
@@ -418,14 +424,6 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         } catch {}
 
         try {
-          const { t2AgentApi } = await import("../services/t2AgentApiClient");
-          const st: any = await t2AgentApi.getBrandStatus(brandId).catch(() => null);
-          if (st?.isPaused) {
-            await t2AgentApi.togglePauseBot(brandId).catch(() => {});
-          }
-        } catch {}
-
-        try {
           const { recordAttributionEvent } = await import("../services/growthAttributionService");
           recordAttributionEvent({
             leadId: brandId,
@@ -439,7 +437,7 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         await executeRealJarvisEcosystemAction({
           actionType: "ACTIVATE_PAYMOB_SUBSCRIPTION",
           brandId,
-          payload: { planId: planSpec.id, orderId, amountEgp, appAccessMode, expiresAt },
+          payload: { planId: planSpec.id, planName: planSpec.nameAr, orderId, amountEgp, appAccessMode, expiresAt },
         });
 
         if (appAccessMode === "full_app" && (amountEgp >= 20000 || planSpec.id === "enterprise_20000" || planSpec.id === "sovereign_50000")) {

@@ -2190,58 +2190,69 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       }
   });
 
-  // Proactive Morning (09:00) & Evening (21:00) Auto-Dispatcher Loop (runs without user opening the app)
-  setInterval(async () => {
-      try {
-          const prefs = loadBriefingPreferences();
-          if (!prefs.enabled) return;
-          const now = new Date();
-          const cairoDate = new Date(now.getTime() + 2 * 3600 * 1000);
-          const dateStr = cairoDate.toISOString().split('T')[0];
-          const hhmm = cairoDate.toISOString().slice(11, 16);
+  if (process.env.RUN_EMBEDDED_WORKER !== "false") {
+    // Proactive Morning (09:00) & Evening (21:00) Auto-Dispatcher Loop (runs without user opening the app)
+    setInterval(async () => {
+        try {
+            const { withRedisDistributedLock } = await import("./services/redisCacheService");
+            await withRedisDistributedLock("t2os:lock:briefing_loop", 40000, async () => {
+              const prefs = loadBriefingPreferences();
+              if (!prefs.enabled) return;
+              const now = new Date();
+              const cairoDate = new Date(now.getTime() + 2 * 3600 * 1000);
+              const dateStr = cairoDate.toISOString().split('T')[0];
+              const hhmm = cairoDate.toISOString().slice(11, 16);
 
-          if (hhmm === (prefs.morningTime || '09:00') && prefs.lastMorningSentDate !== dateStr) {
-              prefs.lastMorningSentDate = dateStr;
-              saveBriefingPreferences(prefs);
-              const briefing = buildDynamicEcosystemBriefing('morning');
-              await dispatchOmnichannelMessage({
-                  channel: 'whatsapp',
-                  to: prefs.whatsappPhone || '01013373634',
-                  message: `${briefing.title}\n\n${briefing.text}`
+              if (hhmm === (prefs.morningTime || '09:00') && prefs.lastMorningSentDate !== dateStr) {
+                  prefs.lastMorningSentDate = dateStr;
+                  saveBriefingPreferences(prefs);
+                  const briefing = buildDynamicEcosystemBriefing('morning');
+                  await dispatchOmnichannelMessage({
+                      channel: 'whatsapp',
+                      to: prefs.whatsappPhone || '01013373634',
+                      message: `${briefing.title}\n\n${briefing.text}`
+                  });
+              } else if (hhmm === (prefs.eveningTime || '21:00') && prefs.lastEveningSentDate !== dateStr) {
+                  prefs.lastEveningSentDate = dateStr;
+                  saveBriefingPreferences(prefs);
+                  const briefing = buildDynamicEcosystemBriefing('evening');
+                  await dispatchOmnichannelMessage({
+                      channel: 'whatsapp',
+                      to: prefs.whatsappPhone || '01013373634',
+                      message: `${briefing.title}\n\n${briefing.text}`
+                  });
+              }
+            });
+        } catch {}
+    }, 45000);
+
+    // Hourly Lifecycle Sweep (trial/paid expiry enforcement, 48h reminders, and Social Token expiry alerts)
+    setInterval(async () => {
+        try {
+            const { withRedisDistributedLock } = await import("./services/redisCacheService");
+            await withRedisDistributedLock("t2os:lock:lifecycle_sweep", 10 * 60 * 1000, async () => {
+              const { runLifecycleAndTokenSweep } = await import("./services/lifecycleAutomationService");
+              await runLifecycleAndTokenSweep({
+                  dryRun: false,
+                  notifier: async (phone, message) => {
+                      await dispatchOmnichannelMessage({ channel: "whatsapp", to: phone, message });
+                  },
               });
-          } else if (hhmm === (prefs.eveningTime || '21:00') && prefs.lastEveningSentDate !== dateStr) {
-              prefs.lastEveningSentDate = dateStr;
-              saveBriefingPreferences(prefs);
-              const briefing = buildDynamicEcosystemBriefing('evening');
-              await dispatchOmnichannelMessage({
-                  channel: 'whatsapp',
-                  to: prefs.whatsappPhone || '01013373634',
-                  message: `${briefing.title}\n\n${briefing.text}`
-              });
-          }
-      } catch {}
-  }, 45000);
+            });
+        } catch {}
+    }, 60 * 60 * 1000);
 
-  // Hourly Lifecycle Sweep (trial/paid expiry enforcement, 48h reminders, and Social Token expiry alerts)
-  setInterval(async () => {
-      try {
-          const { runLifecycleAndTokenSweep } = await import("./services/lifecycleAutomationService");
-          await runLifecycleAndTokenSweep({
-              dryRun: false,
-              notifier: async (phone, message) => {
-                  await dispatchOmnichannelMessage({ channel: "whatsapp", to: phone, message });
-              },
-          });
-      } catch {}
-  }, 60 * 60 * 1000);
-
-  // 60-Second Async Social Publish Queue Worker (retries failed scheduled posts with exponential backoff)
-  setInterval(async () => {
-      try {
-          const { processDuePublishJobs } = await import("./services/publishQueueService");
-          await processDuePublishJobs();
-      } catch {}
-  }, 60 * 1000);
+    // 60-Second Async Social Publish Queue Worker (retries failed scheduled posts with exponential backoff)
+    setInterval(async () => {
+        try {
+            const { withRedisDistributedLock } = await import("./services/redisCacheService");
+            await withRedisDistributedLock("t2os:lock:publish_queue", 50000, async () => {
+              const { processDuePublishJobs } = await import("./services/publishQueueService");
+              await processDuePublishJobs();
+            });
+        } catch {}
+    }, 60 * 1000);
+  }
 
   // --- REAL-TIME LIVE TELEMETRY WEBHOOKS (META + BATTAH + CLEAN-MASTER + T2 AGENT WHATSAPP) --- //
   app.get("/api/webhooks/meta", (req, res) => {

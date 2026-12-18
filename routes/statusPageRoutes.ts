@@ -3,6 +3,7 @@ import { pingPostgres } from "../services/postgresService";
 import { getDiskHealthStats, pingRedisHealth } from "../services/ecosystemWatchdogService";
 import { runLiveEcosystemHealthProbe } from "../services/ecosystemConfigService";
 import { getOffServerBackupStatus } from "../services/offServerBackupService";
+import { getStorageHealthDiagnostics } from "../services/persistentStorage";
 import { getTitoStudioBaseUrl } from "../services/titoStudioApiClient";
 import { getT2AgentBaseUrl } from "../services/t2AgentApiClient";
 
@@ -30,6 +31,7 @@ export async function buildPublicStatusReport() {
 
   const disk = getDiskHealthStats();
   const backup = getOffServerBackupStatus();
+  const storage = getStorageHealthDiagnostics();
 
   const components = [
     {
@@ -85,6 +87,7 @@ export async function buildPublicStatusReport() {
     components,
     infrastructure: {
       disk,
+      storage,
       backup: {
         intervalHours: backup.intervalHours,
         lastRunAt: backup.lastRun?.timestamp || null,

@@ -13,6 +13,22 @@ import {
 
 const kvMemoryCache = new Map<string, any>();
 
+const storageDiagnostics = {
+  pgWriteAttempts: 0,
+  pgWriteFailures: 0,
+  lastPgError: null as string | null,
+  lastPgErrorAt: null as string | null,
+  lastPgSuccessAt: null as string | null,
+};
+
+export function getStorageHealthDiagnostics() {
+  return {
+    postgresConfigured: isPostgresConfigured(),
+    cachedKeysCount: kvMemoryCache.size,
+    ...storageDiagnostics,
+  };
+}
+
 let firebaseProjectId = "";
 let firebaseApiKey = "";
 
@@ -180,7 +196,23 @@ export function savePersistentJson(docKey: string, filename: string, payload: an
   kvMemoryCache.set(filename, payload);
   writeJsonAtomic(filePath, payload);
   if (isPostgresConfigured()) {
-    void pgSetKv(docKey, filename, payload).catch(() => {});
+    storageDiagnostics.pgWriteAttempts += 1;
+    void pgSetKv(docKey, filename, payload)
+      .then((ok) => {
+        if (ok) {
+          storageDiagnostics.lastPgSuccessAt = new Date().toISOString();
+        } else {
+          storageDiagnostics.pgWriteFailures += 1;
+          storageDiagnostics.lastPgError = `pgSetKv returned false for ${docKey}`;
+          storageDiagnostics.lastPgErrorAt = new Date().toISOString();
+        }
+      })
+      .catch((err: any) => {
+        storageDiagnostics.pgWriteFailures += 1;
+        storageDiagnostics.lastPgError = String(err?.message || err || "Unknown PG write error").slice(0, 220);
+        storageDiagnostics.lastPgErrorAt = new Date().toISOString();
+        console.warn(`[PersistentStorage] PostgreSQL sync failed for ${docKey}:`, storageDiagnostics.lastPgError);
+      });
   }
   void mirrorStateToFirestore(docKey, payload);
 }
