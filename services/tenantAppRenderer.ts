@@ -349,8 +349,26 @@ export function renderTenantAppHtml(brand: any): string {
         });
         const d = await res.json();
         statusBox.style.display = 'block';
-        statusBox.innerHTML = d.ok ? '✅ تم تسجيل طلبك رقم #' + d.order.id + ' بنجاح! سيتواصل معك فريق المبيعات فوراً.' : ('❌ ' + (d.error || 'تعذر تسجيل الطلب'));
-        if (d.ok) { cart = []; renderCart(); }
+        if (d.ok && d.order) {
+          const fee = Number(d.order.deliveryFee ?? 0);
+          const total = Number(d.order.totalAmount ?? d.order.total ?? 0);
+          statusBox.innerHTML =
+            '<div style="font-size:15px;margin-bottom:6px;">✅ تم استلام وتأكيد طلبك بنجاح!</div>' +
+            '<div style="font-size:12.5px;color:#e2e8f0;font-weight:600;line-height:1.9;">' +
+            'رقم الطلب: <b style="color:#38bdf8;">#' + (d.order.id || '') + '</b><br/>' +
+            (fee > 0 ? 'مصاريف الشحن: <b>' + fee + ' ج.م</b><br/>' : '') +
+            'الإجمالي النهائي: <b style="color:#34d399;">' + total + ' ج.م</b><br/>' +
+            'التسليم المتوقع: خلال 2–4 أيام عمل (سيتواصل معك الفريق للتأكيد)' +
+            '</div>';
+          cart = [];
+          renderCart();
+          statusBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          statusBox.style.background = 'rgba(239,68,68,0.15)';
+          statusBox.style.borderColor = '#ef4444';
+          statusBox.style.color = '#fca5a5';
+          statusBox.innerHTML = '❌ ' + (d.error || 'تعذر تسجيل الطلب');
+        }
       } catch {
         statusBox.style.display = 'block';
         statusBox.innerText = '❌ حدث خطأ في الاتصال بالسيرفر';

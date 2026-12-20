@@ -100,7 +100,7 @@ export function verifyTenantToken(token: string): Record<string, any> | null {
   }
 }
 
-export function signClientPortalToken(slug: string, ttlDays = 30): string {
+export function signClientPortalToken(slug: string, ttlDays = 7): string {
   return signTenantToken({
     scope: "client_portal",
     slug: normalizeSlugKey(slug),
@@ -180,7 +180,7 @@ export function issueOwnerSsoToken(brand: any, fallbackSlug: string): string {
     brandSlug: asciiSlug,
     permissions: FULL_TENANT_ADMIN_PERMISSIONS,
     sso: true,
-    exp: Date.now() + 7 * 86400000,
+    exp: Date.now() + 2 * 3600000,
   });
 }
 
@@ -714,9 +714,14 @@ export function registerTenantErpRoutes(
       const defaultFee = Math.max(0, Number(shippingCfg.defaultFee ?? 60) || 0);
       const freeThreshold = Math.max(0, Number(shippingCfg.freeShippingThreshold ?? 0) || 0);
       let deliveryFee = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : defaultFee;
-      if (b.shippingZone && Array.isArray(shippingCfg.zones)) {
-        const z = shippingCfg.zones.find((item: any) => String(item?.name || "").trim() === String(b.shippingZone).trim());
+      const zoneText = String(b.shippingZone || customerDetails?.address || "").trim();
+      if (zoneText && Array.isArray(shippingCfg.zones) && shippingCfg.zones.length > 0) {
+        const z = shippingCfg.zones.find((item: any) => String(item?.name || "").trim() === String(b.shippingZone || "").trim());
         if (z) deliveryFee = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : Math.max(0, Number(z.fee) || 0);
+      } else if (zoneText && !(freeThreshold > 0 && subtotal >= freeThreshold)) {
+        if (/القاهرة|الجيزة|cairo|giza/i.test(zoneText)) deliveryFee = 50;
+        else if (/الإسكندرية|اسكندرية|الدلتا|دلتا|طنطا|المنصورة|alex|delta/i.test(zoneText)) deliveryFee = 65;
+        else if (/الصعيد|أسيوط|سوهاج|الأقصر|أسوان|محافظات|سيناء|البحر الأحمر/i.test(zoneText)) deliveryFee = 85;
       }
 
       const orderId = String(existingOrders.length + 1).padStart(3, "0");

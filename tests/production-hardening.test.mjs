@@ -3707,6 +3707,34 @@ test("85) Round-6 QA & OAuth Fixes: Google Redirect Fallback, Sync Popup, Zero P
   assert.ok(fs.existsSync(path.join(process.cwd(), "virtual-computer", "WORKER_DEPLOYMENT.md")));
 });
 
+test("86) Round-6 PDF Follow-up: Default Shipping Zones, Shortened SSO TTLs, Rich Order Confirmation & Revenue Clarity", () => {
+  const erpRoutesSrc = fs.readFileSync(path.join(process.cwd(), "routes", "tenantErpRoutes.ts"), "utf8");
+  assert.ok(
+    erpRoutesSrc.includes("ttlDays = 7") && erpRoutesSrc.includes("Date.now() + 2 * 3600000"),
+    "tenantErpRoutes.ts must shorten client portal TTL to 7d and owner SSO TTL to 2h"
+  );
+  assert.ok(
+    erpRoutesSrc.includes("deliveryFee = 50") &&
+      erpRoutesSrc.includes("deliveryFee = 65") &&
+      erpRoutesSrc.includes("deliveryFee = 85"),
+    "tenantErpRoutes.ts must match canonical 50/65/85 Egyptian shipping zone fees server-side"
+  );
+
+  const rendererSrc = fs.readFileSync(path.join(process.cwd(), "services", "tenantAppRenderer.ts"), "utf8");
+  assert.ok(
+    rendererSrc.includes("تم استلام وتأكيد طلبك بنجاح!") &&
+      rendererSrc.includes("الإجمالي النهائي:") &&
+      rendererSrc.includes("scrollIntoView"),
+    "tenantAppRenderer.ts must display a clear order confirmation screen with orderId and total"
+  );
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("X (تويتر)") && brainSrc.includes("مبيعات/طلبات معلّقة عند الاستلام"),
+    "jarvisBrainEngine.ts must label X explicitly and distinguish COD pending vs collected revenue"
+  );
+});
+
 
 
 
