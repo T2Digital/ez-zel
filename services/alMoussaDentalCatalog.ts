@@ -176,13 +176,18 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
     const cur = raw[id] || { id };
     const existingCat = Array.isArray(cur.productsCatalog) ? cur.productsCatalog : [];
     const alreadySynced =
-      existingCat.length >= 58 && existingCat.some((it: any) => it?.id === 'moussa_exam');
+      existingCat.length >= 58 &&
+      existingCat.some((it: any) => it?.id === 'moussa_exam') &&
+      typeof cur.directKnowledge === 'string' &&
+      !cur.directKnowledge.startsWith('قائمة الأسعار العلاجية') &&
+      cur.directKnowledge.length > 20;
     if (alreadySynced && cur.appTemplate === 'services_booking' && cur.status === 'active') {
       continue;
     }
     const name = cur.name || fallbackNames[id];
     const phone = cur.phone || '';
     const knowledge = buildDentalKnowledgeText(name, phone);
+    const shortIntro = `${name} (مجموعة د. عبدالعزيز الموسى) — كشف، تجميل، تقويم، تركيبات وزراعة أسنان بأحدث الأجهزة وأعلى معايير التعقيم. اختر خدمتك واحجز موعدك بالعيادة مباشرة.`;
     raw[id] = {
       ...cur,
       id,
@@ -194,7 +199,7 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       status: 'active',
       accountOrigin: cur.accountOrigin || 'admin_managed',
       productsCatalog: AL_MOUSSA_DENTAL_SERVICES,
-      directKnowledge: knowledge,
+      directKnowledge: shortIntro,
       knowledgeText: knowledge,
       systemPrompt: `أنت المساعد الطبي الذكي الرسمي لـ ${name} (مجموعة د/ عبدالعزيز الموسى). التزم بقائمة الأسعار العلاجية الرسمية حرفياً ولا تخترع أي سعر غير موجود بالكتالوج. ساعد المريض في اختيار القسم/الخدمة المناسبة وتأكيد موعد الكشف أو الحجز.`,
       updatedAt: new Date().toISOString(),
