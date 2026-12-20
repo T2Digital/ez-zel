@@ -75,9 +75,9 @@ export const AL_MOUSSA_CLINIC_IDENTITIES: Record<AlMoussaClinicId, ClinicBrandId
   },
   dental_district: {
     logoUrl: `${ASSET_BASE}/logos/dental_district.jpg`,
-    primaryColor: '#0F766E',
-    accentColor: '#0F172A',
-    surfaceTint: '#F0FAF9',
+    primaryColor: '#B38A3E',
+    accentColor: '#121212',
+    surfaceTint: '#FAF7F0',
     heroImage: `${ASSET_BASE}/services/orthodontics.jpg`,
   },
   mecca_dental: {
@@ -226,10 +226,48 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
     mecca_dental: 'عيادة مكة لطب الأسنان',
   };
 
+  // Pull authoritative real clinic logos straight from Tito Studio API when available on Coolify
+  const studioLogosByClinic: Partial<Record<AlMoussaClinicId, { logoUrl: string; primaryColor?: string }>> = {};
+  try {
+    const { titoStudioApi } = await import('./titoStudioApiClient');
+    const studioRes: any = await titoStudioApi.listBrands();
+    const studioList: any[] = Array.isArray(studioRes?.brands) ? studioRes.brands : Array.isArray(studioRes) ? studioRes : [];
+    const clinicMatchers: Record<AlMoussaClinicId, RegExp> = {
+      al_shomoukh_dentistry: /الشموخ|shomoukh/i,
+      crystal_teeth: /كريستال|crystal/i,
+      socotra_dental: /سقطرى|سقطري|socotra/i,
+      alkhalig_dental: /الخليج|khalig|khaleej/i,
+      dental_district: /حي\s*ال[أا]سنان|dental\s*district/i,
+      mecca_dental: /مكة|مكه|mecca|makkah/i,
+    };
+    for (const id of AL_MOUSSA_DENTAL_CLINIC_IDS) {
+      const rx = clinicMatchers[id];
+      const match = studioList.find((sb: any) =>
+        rx.test(`${sb?.name || ''} ${sb?.englishName || ''} ${sb?.slug || ''} ${sb?.id || ''}`)
+      );
+      const studioLogo = String(match?.logo || match?.logoUrl || '').trim();
+      if (studioLogo && (studioLogo.startsWith('http') || studioLogo.startsWith('data:image/'))) {
+        studioLogosByClinic[id] = {
+          logoUrl: studioLogo,
+          primaryColor: typeof match?.primaryColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(match.primaryColor.trim())
+            ? match.primaryColor.trim()
+            : undefined,
+        };
+      }
+    }
+  } catch (studioErr: any) {
+    console.warn('[AlMoussaSeed] Tito Studio logo lookup skipped:', studioErr?.message || studioErr);
+  }
+
   const updated: string[] = [];
   for (const id of AL_MOUSSA_DENTAL_CLINIC_IDS) {
     const cur = raw[id] || { id };
-    const identity = AL_MOUSSA_CLINIC_IDENTITIES[id];
+    const fallbackIdentity = AL_MOUSSA_CLINIC_IDENTITIES[id];
+    const studioHit = studioLogosByClinic[id];
+    const effectiveLogoUrl = studioHit?.logoUrl || fallbackIdentity.logoUrl;
+    const effectivePrimary = studioHit?.primaryColor && studioHit.primaryColor.toLowerCase() !== '#06b6d4'
+      ? studioHit.primaryColor
+      : fallbackIdentity.primaryColor;
     const existingCat = Array.isArray(cur.productsCatalog) ? cur.productsCatalog : [];
     const usesLocalAssets = existingCat.some((it: any) =>
       typeof it?.imageUrl === 'string' && it.imageUrl.startsWith(`${ASSET_BASE}/services/`)
@@ -238,9 +276,9 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       existingCat.length >= 58 &&
       existingCat.some((it: any) => it?.id === 'moussa_exam') &&
       usesLocalAssets &&
-      cur.logoUrl === identity.logoUrl &&
-      cur.primaryColor === identity.primaryColor &&
-      cur.accentColor === identity.accentColor &&
+      cur.logoUrl === effectiveLogoUrl &&
+      cur.primaryColor === effectivePrimary &&
+      cur.accentColor === fallbackIdentity.accentColor &&
       typeof cur.directKnowledge === 'string' &&
       !cur.directKnowledge.startsWith('قائمة الأسعار العلاجية') &&
       cur.directKnowledge.length > 20;
@@ -256,10 +294,10 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       id,
       slug: cur.slug || id,
       name,
-      logoUrl: identity.logoUrl,
-      primaryColor: identity.primaryColor,
-      accentColor: identity.accentColor,
-      surfaceTint: identity.surfaceTint,
+      logoUrl: effectiveLogoUrl,
+      primaryColor: effectivePrimary,
+      accentColor: fallbackIdentity.accentColor,
+      surfaceTint: fallbackIdentity.surfaceTint,
       heroSectors: [
         {
           id: 'clinic_main',
@@ -268,7 +306,7 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
           subtitle: 'أحدث أجهزة الكشف والأشعة الرقمية، تقويم، تركيبات إيماكس وزركون، وزراعة أسنان معتمدة.',
           icon: 'fas fa-tooth',
           stats: 'حجز فوري بالعيادة',
-          bgImage: identity.heroImage,
+          bgImage: fallbackIdentity.heroImage,
           features: ['أطباء واستشاريون متخصصون', 'تعقيم بأعلى المعايير العالمية', 'حجز وتأكيد فوري عبر واتساب'],
         },
       ],
