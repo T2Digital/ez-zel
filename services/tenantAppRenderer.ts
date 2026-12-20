@@ -493,12 +493,13 @@ export function renderTenantAppHtml(brand: any): string {
 </body></html>`;
   }
 
-  // Services + Booking Calendar Template (inspired by clean-master-egy)
+  // Services + Booking Calendar Template (with service photos & department badges)
   const servicesHtml = catalog.map((p: any, idx: number) => `
     <div class="card ${idx === 0 ? 'active' : ''}" id="card-${idx}" onclick="selectService('${escapeHtml(p.name)}', '${escapeHtml(p.price || '650 ج.م')}', ${idx})" style="cursor:pointer;">
       <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span style="font-size:10px;color:#34d399;font-weight:800;">⏱️ ${escapeHtml(p.duration || '60 دقيقة')}</span>
+        ${p.imageUrl ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" loading="lazy" style="width:100%;height:132px;object-fit:cover;border-radius:12px;margin-bottom:8px;background:#0f172a;" />` : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:10px;color:#38bdf8;font-weight:800;">${escapeHtml(p.category || `⏱️ ${p.duration || '60 دقيقة'}`)}</span>
           <span style="font-weight:900;color:#34d399;font-size:14px;">${escapeHtml(p.price || '650 ج.م')}</span>
         </div>
         <h3 style="margin:0 0 6px;font-size:15px;font-weight:800;">${escapeHtml(p.name)}</h3>

@@ -3802,6 +3802,36 @@ test("88) Auto Google Flow Bridge (/api/internal/flow/enqueue) & Exact Per-Plan 
   assert.deepEqual(resolvePlanContentQuota({ planId: "sovereign_50000", planPriceEgp: 50000 }), { designsCount: 80, videosCount: 25, totalCount: 105, planId: "sovereign_50000" });
 });
 
+test("89) All 6 Al-Moussa Dental Clinics Synced with 58 Real Services, Exact Prices & Images", async () => {
+  const { AL_MOUSSA_DENTAL_CLINIC_IDS, AL_MOUSSA_DENTAL_SERVICES } = await importTs(
+    path.join("services", "alMoussaDentalCatalog.ts")
+  );
+  assert.equal(AL_MOUSSA_DENTAL_CLINIC_IDS.length, 6);
+  assert.equal(AL_MOUSSA_DENTAL_SERVICES.length, 58);
+
+  const byId = new Map(AL_MOUSSA_DENTAL_SERVICES.map((s) => [s.id, s]));
+  assert.equal(byId.get("moussa_exam")?.numericPrice, 100);
+  assert.equal(byId.get("moussa_clean_scaling")?.numericPrice, 640);
+  assert.equal(byId.get("moussa_clean_laser")?.numericPrice, 4350);
+  assert.equal(byId.get("moussa_imp_us")?.numericPrice, 25500);
+  assert.ok(AL_MOUSSA_DENTAL_SERVICES.every((s) => s.imageUrl && /^https:\/\//.test(s.imageUrl)));
+
+  const brands = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "brands.json"), "utf8"));
+  for (const id of AL_MOUSSA_DENTAL_CLINIC_IDS) {
+    assert.ok(brands[id], `Clinic ${id} must exist in data/brands.json`);
+    assert.equal(brands[id].appTemplate, "services_booking");
+    assert.equal(brands[id].status, "active");
+    assert.equal(brands[id].productsCatalog.length, 58);
+  }
+
+  const { renderTenantAppHtml } = await importTs(path.join("services", "tenantAppRenderer.ts"));
+  const html = renderTenantAppHtml(brands.crystal_teeth);
+  assert.ok(
+    html.includes("تبييض ليزر") && html.includes("4,350 ج.م") && html.includes("<img src=\"https://images.unsplash.com/"),
+    "Dental booking app HTML must render real services, exact prices, and service images"
+  );
+});
+
 
 
 
