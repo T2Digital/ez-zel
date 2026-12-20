@@ -153,3 +153,57 @@ export function buildDentalKnowledgeText(clinicName: string, phone?: string): st
     .join('\n');
   return `قائمة الأسعار العلاجية الرسمية المعتمدة لـ ${clinicName} (مجموعة د/ عبدالعزيز الموسى)${phone ? ` — هاتف/واتساب: ${phone}` : ''}:\n${sections}`;
 }
+
+/**
+ * Ensures all 6 Al-Moussa dental clinics in persistent storage (/var/data/brands.json + PostgreSQL)
+ * carry the complete 58-service therapeutic catalog, exact prices, images & knowledgeText.
+ * Idempotent: skips any clinic that already has the 58-service catalog (`moussa_exam`).
+ */
+export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCount: number; clinicIds: string[] }> {
+  const { readPersistentJson, savePersistentJson } = await import('./persistentStorage');
+  const raw = readPersistentJson<Record<string, any>>('brands.json', {}) || {};
+  const fallbackNames: Record<AlMoussaClinicId, string> = {
+    al_shomoukh_dentistry: 'الشموخ لطب الأسنان',
+    crystal_teeth: 'عيادة كريستال لطب الأسنان',
+    socotra_dental: 'عيادة سقطرى لطب الأسنان',
+    alkhalig_dental: 'عيادة الخليج لطب الأسنان',
+    dental_district: 'عيادة حي الأسنان',
+    mecca_dental: 'عيادة مكة لطب الأسنان',
+  };
+
+  const updated: string[] = [];
+  for (const id of AL_MOUSSA_DENTAL_CLINIC_IDS) {
+    const cur = raw[id] || { id };
+    const existingCat = Array.isArray(cur.productsCatalog) ? cur.productsCatalog : [];
+    const alreadySynced =
+      existingCat.length >= 58 && existingCat.some((it: any) => it?.id === 'moussa_exam');
+    if (alreadySynced && cur.appTemplate === 'services_booking' && cur.status === 'active') {
+      continue;
+    }
+    const name = cur.name || fallbackNames[id];
+    const phone = cur.phone || '';
+    const knowledge = buildDentalKnowledgeText(name, phone);
+    raw[id] = {
+      ...cur,
+      id,
+      slug: cur.slug || id,
+      name,
+      appTemplate: 'services_booking',
+      businessType: 'طب وتجميل أسنان',
+      status: 'active',
+      accountOrigin: cur.accountOrigin || 'admin_managed',
+      productsCatalog: AL_MOUSSA_DENTAL_SERVICES,
+      directKnowledge: knowledge,
+      knowledgeText: knowledge,
+      systemPrompt: `أنت المساعد الطبي الذكي الرسمي لـ ${name} (مجموعة د/ عبدالعزيز الموسى). التزم بقائمة الأسعار العلاجية الرسمية حرفياً ولا تخترع أي سعر غير موجود بالكتالوج. ساعد المريض في اختيار القسم/الخدمة المناسبة وتأكيد موعد الكشف أو الحجز.`,
+      updatedAt: new Date().toISOString(),
+    };
+    updated.push(id);
+  }
+
+  if (updated.length > 0) {
+    savePersistentJson('t2_brands_vault', 'brands.json', raw);
+    console.log(`[AlMoussaSeed] Seeded 58 dental services for ${updated.length} clinics: ${updated.join(', ')}`);
+  }
+  return { updatedCount: updated.length, clinicIds: updated };
+}

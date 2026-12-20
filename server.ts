@@ -206,6 +206,9 @@ spawnWorker();
 async function startServer() {
   applyStoredEcosystemConfigOnBoot();
   await hydrateCriticalStateOnBoot().catch((e: any) => console.warn("[Boot Hydration Warning]:", e?.message));
+  await import("./services/alMoussaDentalCatalog")
+    .then((m) => m.ensureAlMoussaDentalClinicsSeeded())
+    .catch((e: any) => console.warn("[AlMoussa Seed Warning]:", e?.message));
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
 
