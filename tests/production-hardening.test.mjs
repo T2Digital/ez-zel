@@ -894,9 +894,9 @@ test("22) Post-subscription market research delegates to Tito Studio + 8-item mi
     assert.ok(pack.marketResearch.length > 40);
     assert.ok(pack.painPoints.length >= 5);
     assert.ok(pack.strategicPillars.length >= 4);
-    assert.equal(pack.contentPlan.length, 8);
-    assert.ok(pack.contentPlan.some((i) => i.type === "reel" || i.type === "video"));
-    assert.ok(pack.contentPlan.some((i) => i.type === "image"));
+    assert.equal(pack.contentPlan.length, 20);
+    assert.equal(pack.contentPlan.filter((i) => i.type === "reel" || i.type === "video").length, 4);
+    assert.equal(pack.contentPlan.filter((i) => i.type === "image").length, 16);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -1175,7 +1175,9 @@ test("28) Trial planMode='trial_3' generates strictly 2 image posts + 1 reel whi
       brandName: "متجر التجربة السريع",
       industry: "أحذية وإكسسوارات",
     });
-    assert.equal(paidPack.contentPlan.length, 8);
+    assert.equal(paidPack.contentPlan.length, 20);
+    assert.equal(paidPack.contentPlan.filter((i) => i.type === "image").length, 16);
+    assert.equal(paidPack.contentPlan.filter((i) => i.type === "reel").length, 4);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -3779,6 +3781,25 @@ test("87) 7th App Engine (personal_brand) & Jarvis Knowledge of Virtual Computer
       brainSrc.includes("personal_brand"),
     "jarvisBrainEngine.ts Tito Master prompt must document Virtual Computer, Pain Radar, Swarm & all 7 engines"
   );
+});
+
+test("88) Auto Google Flow Bridge (/api/internal/flow/enqueue) & Exact Per-Plan Content Quotas", async () => {
+  const gwSrc = fs.readFileSync(path.join(process.cwd(), "routes", "growthWorkersRoutes.ts"), "utf8");
+  assert.ok(
+    gwSrc.includes('"/api/internal/flow/enqueue"') &&
+      gwSrc.includes("timingSafeEqual") &&
+      gwSrc.includes("runGoogleFlowVideoJob") &&
+      gwSrc.includes("res.status(202)"),
+    "growthWorkersRoutes.ts must expose timing-safe async /api/internal/flow/enqueue bridge"
+  );
+
+  const { resolvePlanContentQuota } = await importTs(path.join("routes", "ecosystemOrchestrationRoutes.ts"));
+  assert.deepEqual(resolvePlanContentQuota({ planMode: "trial_3" }), { designsCount: 2, videosCount: 1, totalCount: 3, planId: "trial_7d" });
+  assert.deepEqual(resolvePlanContentQuota({ planId: "starter_1750", planPriceEgp: 1750 }), { designsCount: 8, videosCount: 2, totalCount: 10, planId: "starter_1750" });
+  assert.deepEqual(resolvePlanContentQuota({ planId: "growth_5000", planPriceEgp: 5000 }), { designsCount: 16, videosCount: 4, totalCount: 20, planId: "growth_5000" });
+  assert.deepEqual(resolvePlanContentQuota({ planId: "pro_10000", planPriceEgp: 10000 }), { designsCount: 30, videosCount: 8, totalCount: 38, planId: "pro_10000" });
+  assert.deepEqual(resolvePlanContentQuota({ planId: "enterprise_20000", planPriceEgp: 25000 }), { designsCount: 45, videosCount: 16, totalCount: 61, planId: "enterprise_20000" });
+  assert.deepEqual(resolvePlanContentQuota({ planId: "sovereign_50000", planPriceEgp: 50000 }), { designsCount: 80, videosCount: 25, totalCount: 105, planId: "sovereign_50000" });
 });
 
 

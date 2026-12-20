@@ -380,6 +380,9 @@ export const titoStudioApi = {
     dialect?: string;
     productsSample?: string[];
     planMode?: "trial_3" | "paid_monthly";
+    planId?: string;
+    targetDesignsCount?: number;
+    targetVideosCount?: number;
     planPriceEgp?: number;
     autoEnqueueExecution?: boolean;
     notifyEzZelUrl?: string;

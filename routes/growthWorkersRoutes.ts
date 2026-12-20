@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
 import type http from "http";
+import crypto from "crypto";
 import path from "path";
 import { WebSocketServer, WebSocket } from "ws";
 import { verifyAdminRequest } from "../services/serverAdminAuth";
@@ -268,6 +269,59 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Deal provision failed" });
     }
+  });
+
+  // Internal service-to-service bridge: Tito Studio -> Ez-Zel -> Virtual Computer (Google Flow)
+  app.post("/api/internal/flow/enqueue", async (req: Request, res: Response) => {
+    const provided = String(
+      req.headers["x-api-key"] || req.headers["x-worker-secret"] || req.headers["x-admin-key"] || ""
+    ).trim();
+    const validSecrets = [
+      process.env.TITO_STUDIO_API_KEY,
+      process.env.VIRTUAL_COMPUTER_SECRET,
+      process.env.ADMIN_API_SECRET,
+      process.env.ADMIN_SECRET_KEY,
+    ]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean);
+
+    const authorized =
+      Boolean(provided) &&
+      validSecrets.some((sec) => {
+        const a = Buffer.from(provided, "utf8");
+        const b = Buffer.from(sec, "utf8");
+        return a.length === b.length && crypto.timingSafeEqual(a, b);
+      });
+    if (!authorized) {
+      return res.status(401).json({ ok: false, error: "Internal service authorization required" });
+    }
+
+    const prompt = String(req.body?.prompt || req.body?.videoPrompt || "").trim();
+    const brandId = String(req.body?.brandId || req.body?.clinicId || "").trim();
+    const toolId = String(req.body?.toolId || "flow_tool_1").trim();
+    const title = String(req.body?.title || "فيديو إعلاني من الاستوديو").trim();
+    if (!prompt) {
+      return res.status(400).json({ ok: false, error: "prompt is required" });
+    }
+
+    // Dispatch asynchronously so Studio contentExecutionWorker never blocks waiting on video render
+    void runGoogleFlowVideoJob({
+      toolId,
+      brandId,
+      prompt,
+      title,
+      autoUploadToShowroom: req.body?.autoUploadToShowroom !== false,
+    }).catch((err: any) => {
+      console.warn("[FlowBridge] Async Google Flow job warning:", err?.message || err);
+    });
+
+    return res.status(202).json({
+      ok: true,
+      accepted: true,
+      toolId,
+      brandId,
+      status: "queued",
+    });
   });
 
   app.post("/api/admin/mystery-shopper/outreach", async (req: Request, res: Response) => {

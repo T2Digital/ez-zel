@@ -55,30 +55,54 @@ export interface MarketResearchStrategyOutput {
   source: "gemini_ai" | "domain_fallback";
 }
 
+import { resolveBrandPlanSpec } from "../services/saasPlansService";
+
 type ContentPlanItem = MarketResearchStrategyOutput["contentPlan"][number];
+
+export function resolvePlanContentQuota(params: {
+  planMode?: "trial_3" | "paid_8" | "paid_monthly";
+  planId?: string;
+  planPriceEgp?: number;
+}): { designsCount: number; videosCount: number; totalCount: number; planId: string } {
+  if (params.planMode === "trial_3") {
+    return { designsCount: 2, videosCount: 1, totalCount: 3, planId: "trial_7d" };
+  }
+  const spec = resolveBrandPlanSpec({
+    planId: params.planId,
+    planAmount: params.planPriceEgp,
+  });
+  const designsCount = spec.monthlyDesignsQuota > 0 ? spec.monthlyDesignsQuota : 8;
+  const videosCount = spec.monthlyVideosQuota > 0 ? spec.monthlyVideosQuota : 2;
+  return {
+    designsCount,
+    videosCount,
+    totalCount: designsCount + videosCount,
+    planId: spec.id,
+  };
+}
 
 function enforceContentPlanMode(
   items: ContentPlanItem[],
-  planMode: "trial_3" | "paid_8",
+  planMode: "trial_3" | "paid_8" | "paid_monthly",
   brandName: string,
   industry: string,
   painPoints: string[],
-  strategicPillars: string[]
+  strategicPillars: string[],
+  planId?: string,
+  planPriceEgp?: number
 ): ContentPlanItem[] {
-  if (planMode !== "trial_3") {
-    return items.slice(0, 8);
-  }
+  const quota = resolvePlanContentQuota({ planMode, planId, planPriceEgp });
   const normalized = Array.isArray(items) ? items : [];
-  const imageItems = normalized.filter((it) => it.type !== "reel" && it.type !== "video").slice(0, 2);
-  const reelItems = normalized.filter((it) => it.type === "reel" || it.type === "video").slice(0, 1);
+  const imageItems = normalized.filter((it) => it.type !== "reel" && it.type !== "video").slice(0, quota.designsCount);
+  const reelItems = normalized.filter((it) => it.type === "reel" || it.type === "video").slice(0, quota.videosCount);
 
-  while (imageItems.length < 2) {
+  while (imageItems.length < quota.designsCount) {
     const idx = imageItems.length;
     const pain = painPoints[idx % Math.max(1, painPoints.length)] || `تحديات الجودة في ${industry}`;
     imageItems.push({
-      title: `${brandName} — بوست تعريفي #${idx + 1}`,
+      title: `${brandName} — تصميم محتوى #${idx + 1}`,
       type: "image",
-      caption: `مع ${brandName} بنقدملك أفضل تجربة احترافية في ${industry}. تواصل معنا الآن عبر واتساب أو اطلب مباشرة من المتجر!`,
+      caption: `مع ${brandName} بنقدملك أفضل تجربة احترافية في ${industry}. تواصل معنا الآن عبر واتساب أو اطلب مباشرة من التطبيق!`,
       visualPrompt: `تصميم جرافيك سوشيال ميديا احترافي لبراند ${brandName} في مجال ${industry} يعالج "${pain}"`,
       pillarLabel: strategicPillars[idx % Math.max(1, strategicPillars.length)] || "التوعية والثقة",
       painPoint: pain,
@@ -86,23 +110,21 @@ function enforceContentPlanMode(
     });
   }
 
-  if (reelItems.length === 0) {
-    const pain = painPoints[0] || `سرعة التنفيذ والجودة في ${industry}`;
+  while (reelItems.length < quota.videosCount) {
+    const idx = reelItems.length;
+    const pain = painPoints[idx % Math.max(1, painPoints.length)] || `سرعة التنفيذ والجودة في ${industry}`;
     reelItems.push({
-      title: `${brandName} — ريل تعريفي سريع`,
+      title: `${brandName} — فيديو ريل إعلاني #${idx + 1}`,
       type: "reel",
       caption: `شاهد كيف يختصر ${brandName} عليك الوقت والمجهود في ${industry}. احجز أو اطلب الآن!`,
-      visualPrompt: `فيديو ريل عمودي قصير ديناميكي لبراند ${brandName} في مجال ${industry} يستعرض المنتج/الخدمة بإضاءة سينمائية`,
-      pillarLabel: strategicPillars[3] || "ريلز سريعة الانتشار",
+      visualPrompt: `فيديو ريل عمودي قصير ديناميكي لبراند ${brandName} في مجال ${industry} يستعرض المنتج/الخدمة بإضاءة سينمائية — النسخة #${idx + 1}`,
+      pillarLabel: strategicPillars[idx % Math.max(1, strategicPillars.length)] || "ريلز سريعة الانتشار",
       painPoint: pain,
       scheduledPlatforms: ["instagram", "facebook", "tiktok"],
     });
-  } else {
-    reelItems[0] = { ...reelItems[0], type: "reel" };
   }
 
-  // Strictly 2 image posts + 1 reel video = 3 items total for 7-day free trial
-  return [imageItems[0], imageItems[1], reelItems[0]];
+  return [...imageItems, ...reelItems.map((r) => ({ ...r, type: "reel" as const }))];
 }
 
 export async function conductAIMarketResearchAndStrategy(params: {
@@ -113,7 +135,8 @@ export async function conductAIMarketResearchAndStrategy(params: {
   city?: string;
   productsSample?: string[];
   dialect?: string;
-  planMode?: "trial_3" | "paid_8";
+  planMode?: "trial_3" | "paid_8" | "paid_monthly";
+  planId?: string;
   planPriceEgp?: number;
   autoEnqueueExecution?: boolean;
 }): Promise<
@@ -132,13 +155,15 @@ export async function conductAIMarketResearchAndStrategy(params: {
     city = "مصر",
     productsSample = [],
     dialect = "اللهجة المصرية الاحترافية",
-    planMode = "paid_8",
+    planMode = "paid_monthly",
+    planId,
     planPriceEgp = 5000,
     autoEnqueueExecution = true,
   } = params;
 
   const targetClinicId = String(clinicId || brandName || "brand_default").trim();
   const studioPlanMode = planMode === "trial_3" ? "trial_3" : "paid_monthly";
+  const resolvedQuota = resolvePlanContentQuota({ planMode, planId, planPriceEgp });
 
   try {
     const res: any = await titoStudioApi.generateFullStrategyAndPlan({
@@ -150,6 +175,9 @@ export async function conductAIMarketResearchAndStrategy(params: {
       dialect,
       productsSample,
       planMode: studioPlanMode,
+      planId: resolvedQuota.planId,
+      targetDesignsCount: resolvedQuota.designsCount,
+      targetVideosCount: resolvedQuota.videosCount,
       planPriceEgp,
       autoEnqueueExecution,
     });
@@ -170,7 +198,7 @@ export async function conductAIMarketResearchAndStrategy(params: {
       },
       painPoints: mappedPain,
       strategicPillars: mappedPillars,
-      contentPlan: enforceContentPlanMode(mappedItems, planMode, brandName, industry, mappedPain, mappedPillars),
+      contentPlan: enforceContentPlanMode(mappedItems, planMode, brandName, industry, mappedPain, mappedPillars, planId, planPriceEgp),
       source: res?.source === "tito_studio_ai" ? "gemini_ai" : "domain_fallback",
       studioEnqueued: Boolean(res?.studioEnqueued),
       studioJobId: res?.studioJobId,
@@ -191,7 +219,7 @@ export async function conductAIMarketResearchAndStrategy(params: {
       planPriceEgp,
       autoEnqueueExecution,
     });
-    const fallbackItems = enforceContentPlanMode([], planMode, brandName, industry, [], ["التوعية والثقة"]);
+    const fallbackItems = enforceContentPlanMode([], planMode, brandName, industry, [], ["التوعية والثقة"], planId, planPriceEgp);
     return {
       marketResearch: "",
       marketingStrategy: {
