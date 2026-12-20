@@ -153,40 +153,43 @@ const Payment: React.FC<Props> = ({
     ? '100% للمنصة والوكيل الذكي بدون إلزام بميزانية إعلانات'
     : `${platformAllocation.toLocaleString()} ج.م للمنصة + ${adsAllocation.toLocaleString()} ج.م لمحفظة الإعلانات (50%)`;
 
-  const WALLET_NUMBER = '01030956097';
+  const WALLET_NUMBER = String((import.meta as any).env?.VITE_BUSINESS_WALLET_NUMBER || '').trim();
+  const BUSINESS_INSTAPAY_HANDLE = String((import.meta as any).env?.VITE_BUSINESS_INSTAPAY_HANDLE || '').trim();
+  const BUSINESS_INSTAPAY_URL = String((import.meta as any).env?.VITE_BUSINESS_INSTAPAY_URL || '').trim();
+  const hasDirectWallet = Boolean(WALLET_NUMBER);
 
   const wallets = {
     vodafone: {
       name: 'فودافون كاش',
       color: 'border-red-500 bg-red-500/10',
       iconColor: 'text-red-500',
-      ussd: `*9*7*${WALLET_NUMBER}*${finalPrice}#`,
-      dialCode: `*9*7*${WALLET_NUMBER}*${finalPrice}%23`,
+      ussd: hasDirectWallet ? `*9*7*${WALLET_NUMBER}*${finalPrice}#` : 'يظهر الرقم الرسمي بعد فتح طلب الدفع',
+      dialCode: hasDirectWallet ? `*9*7*${WALLET_NUMBER}*${finalPrice}%23` : '',
     },
     orange: {
       name: 'أورانج كاش',
       color: 'border-orange-500 bg-orange-500/10',
       iconColor: 'text-orange-500',
-      ussd: `*7115*${WALLET_NUMBER}*${finalPrice}#`,
-      dialCode: `*7115*${WALLET_NUMBER}*${finalPrice}%23`,
+      ussd: hasDirectWallet ? `*7115*${WALLET_NUMBER}*${finalPrice}#` : 'يظهر الرقم الرسمي بعد فتح طلب الدفع',
+      dialCode: hasDirectWallet ? `*7115*${WALLET_NUMBER}*${finalPrice}%23` : '',
     },
     etisalat: {
       name: 'إي آند (اتصالات)',
       color: 'border-emerald-500 bg-emerald-500/10',
       iconColor: 'text-emerald-500',
-      ussd: `*777*${WALLET_NUMBER}*${finalPrice}#`,
-      dialCode: `*777*${WALLET_NUMBER}*${finalPrice}%23`,
+      ussd: hasDirectWallet ? `*777*${WALLET_NUMBER}*${finalPrice}#` : 'يظهر الرقم الرسمي بعد فتح طلب الدفع',
+      dialCode: hasDirectWallet ? `*777*${WALLET_NUMBER}*${finalPrice}%23` : '',
     },
     we: {
       name: 'وي باي (WE)',
       color: 'border-purple-500 bg-purple-500/10',
       iconColor: 'text-purple-500',
-      ussd: `*322*${WALLET_NUMBER}*${finalPrice}#`,
-      dialCode: `*322*${WALLET_NUMBER}*${finalPrice}%23`,
+      ussd: hasDirectWallet ? `*322*${WALLET_NUMBER}*${finalPrice}#` : 'يظهر الرقم الرسمي بعد فتح طلب الدفع',
+      dialCode: hasDirectWallet ? `*322*${WALLET_NUMBER}*${finalPrice}%23` : '',
     },
   };
 
-  const instapayLink = 'https://ipn.eg/S/ahmatya2030/instapay/5ZecgL';
+  const instapayLink = BUSINESS_INSTAPAY_URL;
 
   const handleDial = (code: string) => {
     window.open(`tel:${code}`, '_self');
@@ -509,15 +512,29 @@ const Payment: React.FC<Props> = ({
 
           {method === 'instapay' && (
             <div className="animate-in slide-in-from-top-4 fade-in space-y-1.5">
-              <a
-                href={instapayLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full py-3 bg-purple-600 hover:bg-purple-500 rounded-[20px] text-center text-white font-black shadow-lg shadow-purple-900/50 transition-all text-sm"
-              >
-                فتح تطبيق InstaPay والدفع ({priceEGP} ج.م)
-              </a>
-              <p className="text-center text-white/40 text-[11px] font-mono">username: ahmatya2030 • 01030956097</p>
+              {instapayLink ? (
+                <a
+                  href={instapayLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-full py-3 bg-purple-600 hover:bg-purple-500 rounded-[20px] text-center text-white font-black shadow-lg shadow-purple-900/50 transition-all text-sm"
+                >
+                  فتح تطبيق InstaPay والدفع ({priceEGP} ج.م)
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handlePaymobCardCheckout}
+                  className="block w-full py-3 bg-purple-600 hover:bg-purple-500 rounded-[20px] text-center text-white font-black shadow-lg shadow-purple-900/50 transition-all text-sm cursor-pointer"
+                >
+                  متابعة الدفع الرسمي الآمن ({priceEGP} ج.م)
+                </button>
+              )}
+              <p className="text-center text-white/50 text-[11px]">
+                {BUSINESS_INSTAPAY_HANDLE
+                  ? `الحساب التجاري المعتمد: ${BUSINESS_INSTAPAY_HANDLE}`
+                  : 'استخدم الدفع الإلكتروني عبر Paymob أو ارفع إيصال التحويل البنكي للتفعيل الفوري'}
+              </p>
             </div>
           )}
 

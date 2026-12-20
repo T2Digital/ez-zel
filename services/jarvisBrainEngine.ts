@@ -275,7 +275,7 @@ function buildBrandLiveStatsSummary(brand: any, tenantRecords: Record<string, an
     `رابط التطبيق: ${liveAppUrl} (قالب: ${brand.appTemplate || "تلقائي"})`,
     `الطلبات/الحجوزات المسجلة: ${records.length} • الإيرادات المسجلة: ${revenueEgp} ج.م`,
     `خطة المحتوى: ${plan.length} منشورات (${publishedCount} منشور فعلياً)`,
-    `واتساب: ${waConnected ? `متصل (${brand.phone || brand.whatsapp || "نشط"})` : "غير مربوط"} • ميتا: ${metaConnected ? `متصل (${brand.metaPageName || brand.metaPageId})` : "غير متصل"}`
+    `واتساب: ${waConnected ? `متصل (${brand.phone || brand.whatsapp || "نشط"})` : "غير مربوط"} • ميتا: ${metaConnected ? `متصل (${brand.metaPageName || brand.metaPageId})` : "غير متصل"} • X (تويتر): ${brand.xConnected ? "متصل" : "غير متصل"}`
   ].join(" | ");
 }
 

@@ -120,7 +120,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
       const controller = new AbortController();
       const timerId = setTimeout(() => controller.abort(), 8000);
       const headers = await buildHeaders();
-      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/channels-status`, {
+      const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/channels-status${notifyParent ? '?refresh=1' : ''}`, {
         credentials: 'include',
         headers,
         signal: controller.signal,
@@ -147,7 +147,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const t = event?.data?.type;
-      if (t === 'T2_SOCIAL_CONNECTED' || t === 'SOCIAL_AUTH_SUCCESS' || t === 'META_AUTH_SUCCESS') {
+      if (t === 'T2_SOCIAL_CONNECTED' || t === 'SOCIAL_AUTH_SUCCESS' || t === 'META_AUTH_SUCCESS' || t === 'OAUTH_SUCCESS') {
         setFeedback(`✅ تم ربط منصة ${event?.data?.platform || 'السوشيال'} بنجاح وجاري تحديث الحالة...`);
         setTimeout(() => loadChannelsStatus(true), 800);
       }
@@ -158,10 +158,22 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
 
   const handleConnectPlatform = async (
     oauthPlatform: 'meta' | 'youtube' | 'tiktok' | 'x' | 'snapchat' | 'google_business',
-    opts?: { loginHint?: string; addChannel?: boolean }
+    opts?: { loginHint?: string; addChannel?: boolean; includeAds?: boolean }
   ) => {
     setConnectingPlatform(oauthPlatform);
     setFeedback('');
+    // Open popup synchronously inside user gesture to bypass mobile/desktop async popup blockers
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    const preOpenedPopup = !isMobileViewport
+      ? window.open('about:blank', `t2_oauth_${oauthPlatform}`, 'width=640,height=740')
+      : null;
+    if (preOpenedPopup && preOpenedPopup.document) {
+      try {
+        preOpenedPopup.document.write(
+          '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>جاري فتح التفويض...</title></head><body style="background:#020617;color:#38bdf8;font-family:Cairo,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><h3>جاري تجهيز صفحة الربط الرسمية...</h3></body></html>'
+        );
+      } catch {}
+    }
     try {
       const headers = await buildHeaders();
       const res = await fetch(`/api/brand-hub/${encodeURIComponent(brandKey)}/social/connect-url`, {
@@ -173,6 +185,7 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
           returnUrl: window.location.href,
           ...(opts?.loginHint ? { loginHint: opts.loginHint.trim() } : {}),
           ...(opts?.addChannel ? { addChannel: true } : {}),
+          ...(opts?.includeAds ? { includeAds: true } : {}),
         }),
       });
       const d = await res.json().catch(() => null);
@@ -180,17 +193,25 @@ export const BrandChannelsConnectPanel: React.FC<BrandChannelsConnectPanelProps>
         const targetUrl = d.url.startsWith('http')
           ? d.url
           : `https://studio.t2os.app${d.url.startsWith('/') ? '' : '/'}${d.url}`;
-        const popup = window.open(targetUrl, `t2_oauth_${oauthPlatform}`, 'width=640,height=740,noopener=no');
-        if (!popup) {
-          window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        if (preOpenedPopup && !preOpenedPopup.closed) {
+          preOpenedPopup.location.href = targetUrl;
+        } else if (isMobileViewport) {
+          window.location.assign(targetUrl);
+          return;
+        } else {
+          window.location.assign(targetUrl);
+          return;
         }
         setFeedback(`تم فتح نافذة التفويض الرسمية لربط ${oauthPlatform.toUpperCase()} (${d.redirectUri || 'studio.t2os.app'})`);
       } else if (res.status === 401) {
+        if (preOpenedPopup && !preOpenedPopup.closed) preOpenedPopup.close();
         setFeedback('⚠️ الجلسة غير مصادقة حالياً — يرجى تسجيل الدخول بحساب الأدمن أو مالك البراند أولاً لإتمام ربط المنصة.');
       } else {
+        if (preOpenedPopup && !preOpenedPopup.closed) preOpenedPopup.close();
         setFeedback(d?.error || 'تعذر تجهيز رابط الربط حالياً');
       }
     } catch (err: any) {
+      if (preOpenedPopup && !preOpenedPopup.closed) preOpenedPopup.close();
       setFeedback(err?.message || 'خطأ في الاتصال بسيرفر الاستوديو');
     } finally {
       setConnectingPlatform(null);

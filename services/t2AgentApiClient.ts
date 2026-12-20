@@ -4,7 +4,7 @@
  */
 import crypto from "crypto";
 
-const DEFAULT_T2_AGENT_URL = "https://agent.t2os.app";
+const DEFAULT_T2_AGENT_URL = "https://sales.t2os.app";
 
 export function signT2AgentSsoToken(params: {
   brandId: string;

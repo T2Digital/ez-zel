@@ -1,5 +1,5 @@
 import { auth, getFirestoreRuntime } from './firebaseConfig';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, User } from "firebase/auth";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, User } from "firebase/auth";
 import { encryptData, decryptData } from './cryptoService';
 import { isMasterAdminEmail } from './adminIdentity';
 
@@ -703,14 +703,11 @@ class ShadowDB {
       return profile;
   }
 
-  async loginWithGoogle(isAffiliateRegistration = false, referralCode?: string): Promise<UserProfile> {
-      if (!auth) throw new Error("Firebase Auth not initialized");
-
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-
-      const userCredential = await signInWithPopup(auth, provider);
-      const fbUser = userCredential.user;
+  private async finalizeGoogleUser(
+      fbUser: User,
+      isAffiliateRegistration = false,
+      referralCode?: string
+  ): Promise<UserProfile> {
       const cleanEmail = (fbUser.email || `google_${fbUser.uid}@shadow.com`).toLowerCase();
       const displayName = fbUser.displayName || cleanEmail.split('@')[0];
 
@@ -777,6 +774,72 @@ class ShadowDB {
 
       this.downloadUserCloudData(cleanEmail);
       return profile;
+  }
+
+  async completeGoogleRedirectLogin(): Promise<UserProfile | null> {
+      if (!auth || typeof window === 'undefined') return null;
+      try {
+          const result = await getRedirectResult(auth);
+          if (!result?.user) return null;
+          let meta: { isAffiliate?: boolean; referralCode?: string } = {};
+          try {
+              const raw = sessionStorage.getItem('t2_pending_google_auth');
+              if (raw) {
+                  meta = JSON.parse(raw);
+                  sessionStorage.removeItem('t2_pending_google_auth');
+              }
+          } catch {}
+          return await this.finalizeGoogleUser(result.user, Boolean(meta.isAffiliate), meta.referralCode);
+      } catch (err: any) {
+          console.warn('[GoogleAuth] Redirect completion warning:', err?.code || err?.message);
+          return null;
+      }
+  }
+
+  async loginWithGoogle(isAffiliateRegistration = false, referralCode?: string): Promise<UserProfile> {
+      if (!auth) throw new Error("Firebase Auth not initialized");
+
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+
+      const isMobileOrInApp =
+          typeof navigator !== 'undefined' &&
+          /Android|iPhone|iPad|iPod|FBAN|FBAV|Instagram|Line|MicroMessenger/i.test(navigator.userAgent || '');
+
+      try {
+          if (typeof window !== 'undefined') {
+              try {
+                  sessionStorage.setItem(
+                      't2_pending_google_auth',
+                      JSON.stringify({ isAffiliate: isAffiliateRegistration, referralCode })
+                  );
+              } catch {}
+          }
+          const userCredential = await signInWithPopup(auth, provider);
+          try { sessionStorage.removeItem('t2_pending_google_auth'); } catch {}
+          return await this.finalizeGoogleUser(userCredential.user, isAffiliateRegistration, referralCode);
+      } catch (err: any) {
+          const code = String(err?.code || '');
+          if (code === 'auth/unauthorized-domain') {
+              throw new Error('هذا النطاق غير مضاف في Firebase Authorized Domains — يرجى إضافته من لوحة Firebase Console (مثل t2os.app).');
+          }
+          if (
+              code === 'auth/popup-blocked' ||
+              code === 'auth/operation-not-supported-in-this-environment' ||
+              (code === 'auth/cancelled-popup-request' && isMobileOrInApp)
+          ) {
+              await signInWithRedirect(auth, provider);
+              throw new Error('REDIRECT_STARTED');
+          }
+          if (code === 'auth/popup-closed-by-user') {
+              if (isMobileOrInApp) {
+                  await signInWithRedirect(auth, provider);
+                  throw new Error('REDIRECT_STARTED');
+              }
+              throw new Error('تم إغلاق نافذة تسجيل الدخول بحساب Google قبل الإكمال.');
+          }
+          throw err;
+      }
   }
 
   async resetPassword(email: string) {

@@ -1,0 +1,33 @@
+services:
+  t2os-virtual-computer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: t2os-virtual-computer-worker
+    restart: unless-stopped
+    shm_size: "1gb"
+    mem_limit: "2560m"
+    cpus: "2.0"
+    environment:
+      - PORT=3090
+      - VIRTUAL_COMPUTER_SECRET=${VIRTUAL_COMPUTER_SECRET}
+      - REDIS_URL=${REDIS_URL}
+      - FLOW_CONCURRENCY=1
+      - DOWNLOAD_MAX_AGE_DAYS=7
+      - DOWNLOAD_MAX_FILES=30
+      - CHROME_PROFILE_DIR=/data/chrome-profile
+      - DOWNLOADS_DIR=/data/downloads
+    volumes:
+      - vc_chrome_profile:/data/chrome-profile
+      - vc_downloads:/data/downloads
+    ports:
+      - "127.0.0.1:3090:3090"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3090/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  vc_chrome_profile:
+  vc_downloads:

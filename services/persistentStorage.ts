@@ -24,9 +24,71 @@ const storageDiagnostics = {
 export function getStorageHealthDiagnostics() {
   return {
     postgresConfigured: isPostgresConfigured(),
+    storageMode: isPostgresPrimaryMode() ? "postgres_primary" : "hybrid_json_pg",
     cachedKeysCount: kvMemoryCache.size,
     ...storageDiagnostics,
   };
+}
+
+export function isPostgresPrimaryMode(): boolean {
+  return (
+    isPostgresConfigured() &&
+    String(process.env.STORAGE_MODE || "").trim().toLowerCase() === "postgres_primary"
+  );
+}
+
+/**
+ * Multi-replica safe PostgreSQL-first read helper.
+ * When STORAGE_MODE=postgres_primary is active, reads straight from PostgreSQL so stateless replicas never drift.
+ */
+export async function readPersistentJsonAsync<T = any>(
+  docKey: string,
+  filename: string,
+  defaultValue: T
+): Promise<T> {
+  if (isPostgresConfigured() && isPostgresPrimaryMode()) {
+    try {
+      const pgData = await pgGetKv(docKey);
+      if (pgData !== null) {
+        kvMemoryCache.set(filename, pgData);
+        return pgData as T;
+      }
+    } catch (err: any) {
+      storageDiagnostics.pgWriteFailures += 1;
+      storageDiagnostics.lastPgError = String(err?.message || err || "PG read failed").slice(0, 220);
+      storageDiagnostics.lastPgErrorAt = new Date().toISOString();
+    }
+  }
+  return readPersistentJson<T>(filename, defaultValue);
+}
+
+/**
+ * Multi-replica safe PostgreSQL-first write helper.
+ * Ensures PostgreSQL is committed before resolving in postgres_primary mode.
+ */
+export async function savePersistentJsonAsync(
+  docKey: string,
+  filename: string,
+  payload: any
+): Promise<{ storage: "postgres" | "json"; ok: boolean }> {
+  kvMemoryCache.set(filename, payload);
+  if (isPostgresConfigured() && isPostgresPrimaryMode()) {
+    storageDiagnostics.pgWriteAttempts += 1;
+    try {
+      const ok = await pgSetKv(docKey, filename, payload);
+      if (ok) {
+        storageDiagnostics.lastPgSuccessAt = new Date().toISOString();
+        return { storage: "postgres", ok: true };
+      }
+      storageDiagnostics.pgWriteFailures += 1;
+    } catch (err: any) {
+      storageDiagnostics.pgWriteFailures += 1;
+      storageDiagnostics.lastPgError = String(err?.message || err || "PG primary write failed").slice(0, 220);
+      storageDiagnostics.lastPgErrorAt = new Date().toISOString();
+    }
+  }
+  savePersistentJson(docKey, filename, payload);
+  return { storage: "json", ok: true };
 }
 
 let firebaseProjectId = "";

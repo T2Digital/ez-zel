@@ -259,8 +259,8 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
           lifecycleStage: b.lifecycleStage,
           planAmount: b.planAmount || (b.lifecycleStage === "active_client" ? 5000 : 0),
           status: b.botPaused ? "paused" : "active",
-          conversationsCount: b.conversationsCount || 0,
-          whatsappConnected: Boolean(b.phone),
+          conversationsCount: Number(b.conversationsCount || 0),
+          whatsappConnected: Boolean(b.whatsappConnected),
           metaConnected: Boolean(b.metaConnected),
           appUrl: resolveBrandRealAppUrl(b, tenants.find((t: any) => t.id === b.id || t.slug === b.slug)),
         });
@@ -416,10 +416,8 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
       );
 
       const agentConnected = Boolean(
-        liveAgentStatusRes?.whatsappConnected ||
-          liveAgentStatusRes?.connected ||
-          brand?.phone ||
-          tenant?.whatsappBot
+        liveAgentStatusRes?.whatsappConnected === true ||
+          liveAgentStatusRes?.connected === true
       );
 
       const canonicalName = savedHub.name || brand?.name || storefront.companyName || tenant?.businessName || slug;
@@ -467,7 +465,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         mediaAssets,
         stats: {
           bookingsCount: durableBookingsCount,
-          conversationsCount: Math.max(rawConvs.length, Number(brand?.conversationsCount || 0)),
+          conversationsCount: liveConversationsRes ? rawConvs.length : Number(brand?.conversationsCount || 0),
           ordersCount: erpOrders.length,
           postsCount: weekContentPlan.length,
           approvedPostsCount: weekContentPlan.filter((p: any) => p?.approved || p?.status === "scheduled" || p?.status === "published" || p?.status === "PUBLISHED").length,

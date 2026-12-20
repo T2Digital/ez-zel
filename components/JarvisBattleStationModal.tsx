@@ -1391,8 +1391,8 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
       await handleStartTrialClick();
       return;
     }
-    const fallbackEmbedUrl = `https://agent.t2os.app/embed/${encodeURIComponent(windowName)}?brandId=${encodeURIComponent(bKey)}&embed=1`;
-    const fallbackFullUrl = `https://agent.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`;
+    const fallbackEmbedUrl = `https://sales.t2os.app/embed/${encodeURIComponent(windowName)}?brandId=${encodeURIComponent(bKey)}&embed=1`;
+    const fallbackFullUrl = `https://sales.t2os.app/dashboard?brandId=${encodeURIComponent(bKey)}`;
     setStudioEmbed((prev) => (prev ? { ...prev, open: false } : null));
     // Hold iframe src empty until signed SSO token is fetched so agent never boots with 401 ("تعذر تحميل البراندات")
     setAgentEmbed({ open: true, windowName, brandId: bKey, embedUrl: '', fullUrl: fallbackFullUrl });

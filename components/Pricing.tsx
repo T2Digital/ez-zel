@@ -522,7 +522,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
             • <b className="text-white">وسائل الدفع المعتمدة:</b> البطاقات البنكية (Visa / MasterCard / Meeza عبر Paymob) + التحويل اللحظي عبر إنستاباي (InstaPay) والمحافظ الإلكترونية المصرية (فودافون / أورانج / إي آند / وي كاش).
           </p>
           <p className="text-white/60 pt-1">
-            الدعم والفوترة: <span dir="ltr">ahm.atya@gmail.com</span> • واتساب وهاتف: <span dir="ltr">01030956097</span> — تيتو ديجيتال (T2 Digital OS).
+            الدعم والفوترة الرسمية: <span dir="ltr">support@t2os.app</span> — منظومة تيتو ديجيتال (T2 Digital OS).
           </p>
         </div>
       </div>

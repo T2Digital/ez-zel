@@ -3657,6 +3657,56 @@ test("84) Paid Subscription WhatsApp Quota Sync, Storage Health Diagnostics, Red
   );
 });
 
+test("85) Round-6 QA & OAuth Fixes: Google Redirect Fallback, Sync Popup, Zero Personal Leaks, Real WA Status, PG-Primary & VC Worker", async () => {
+  const dbSrc = fs.readFileSync(path.join(process.cwd(), "services", "dbService.ts"), "utf8");
+  assert.ok(
+    dbSrc.includes("signInWithRedirect") && dbSrc.includes("completeGoogleRedirectLogin"),
+    "dbService.ts must support redirect fallback for Google sign-in across mobile/other browsers"
+  );
+
+  const authSrc = fs.readFileSync(path.join(process.cwd(), "components", "Auth.tsx"), "utf8");
+  assert.ok(authSrc.includes("completeGoogleRedirectLogin"), "Auth.tsx must complete Google redirect logins");
+
+  const connectSrc = fs.readFileSync(path.join(process.cwd(), "components", "jarvis", "BrandChannelsConnectPanel.tsx"), "utf8");
+  assert.ok(
+    connectSrc.includes("preOpenedPopup") && connectSrc.includes("OAUTH_SUCCESS"),
+    "BrandChannelsConnectPanel.tsx must pre-open OAuth popup synchronously and handle OAUTH_SUCCESS"
+  );
+
+  const paymentSrc = fs.readFileSync(path.join(process.cwd(), "components", "Payment.tsx"), "utf8");
+  assert.ok(
+    !paymentSrc.includes("ahmatya2030") && !paymentSrc.includes("01030956097"),
+    "Payment.tsx must never hardcode personal InstaPay or phone number"
+  );
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  assert.ok(
+    !pricingSrc.includes("ahm.atya@gmail.com") && !pricingSrc.includes("01030956097"),
+    "Pricing.tsx must never hardcode personal email or phone number"
+  );
+
+  const brandHubSrc = fs.readFileSync(path.join(process.cwd(), "routes", "brandHubRoutes.ts"), "utf8");
+  assert.ok(
+    !brandHubSrc.includes("whatsappConnected: Boolean(b.phone)") &&
+      brandHubSrc.includes("liveAgentStatusRes?.whatsappConnected === true"),
+    "brandHubRoutes.ts must never fake WhatsApp connected status from phone presence"
+  );
+
+  const agentClientSrc = fs.readFileSync(path.join(process.cwd(), "services", "t2AgentApiClient.ts"), "utf8");
+  assert.ok(agentClientSrc.includes("https://sales.t2os.app"), "t2AgentApiClient.ts must default to resilient sales.t2os.app");
+
+  const { isRealBrandConnectedWhatsApp } = await importTs(path.join("services", "vault", "obsidianBrandUtils.ts"));
+  assert.equal(isRealBrandConnectedWhatsApp({ phone: "01000000000" }), false);
+  assert.equal(isRealBrandConnectedWhatsApp({ whatsappConnected: true }), true);
+
+  const { isPostgresPrimaryMode, getStorageHealthDiagnostics } = await importTs(path.join("services", "persistentStorage.ts"));
+  assert.equal(typeof isPostgresPrimaryMode(), "boolean");
+  assert.ok(getStorageHealthDiagnostics().storageMode);
+
+  assert.ok(fs.existsSync(path.join(process.cwd(), "virtual-computer", "docker-compose.worker.yml")));
+  assert.ok(fs.existsSync(path.join(process.cwd(), "virtual-computer", "WORKER_DEPLOYMENT.md")));
+});
+
 
 
 

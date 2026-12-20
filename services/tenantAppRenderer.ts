@@ -68,7 +68,7 @@ function getBrandCatalog(brand: any, template: TenantAppTemplate) {
   }
   if (template === 'products_erp') {
     return [
-      { id: 'prod_1', name: `منتج مميز — ${brand.name}`, price: '450 ج.م', numericPrice: 450, stock: 25, category: 'الأكثر مبيعاً', description: 'جودة عالية مع ضمان استبدال وشحن سريع' },
+      { id: 'prod_1', name: `منتج جديد — ${brand.name}`, price: '450 ج.م', numericPrice: 450, stock: 25, category: 'جديد', description: 'جودة عالية مع ضمان استبدال وشحن سريع' },
       { id: 'prod_2', name: `باقة التوفير العائلية`, price: '890 ج.م', numericPrice: 890, stock: 14, category: 'العروض', description: 'تشكيلة مختارة بخصم 15% لفترة محدودة' },
       { id: 'prod_3', name: `إصدار VIP المحدود`, price: '1,350 ج.م', numericPrice: 1350, stock: 8, category: 'VIP', description: 'تغليف فاخر وتوصيل مجاني حتى باب المنزل' }
     ];

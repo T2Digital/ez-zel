@@ -39,6 +39,13 @@ const Auth: React.FC<Props> = ({ selectedPlan, defaultTab = 'login', isAffiliate
     }
     const ref = params.get('ref');
     if (ref) setReferralCode(ref);
+
+    // Handle Google redirect sign-in completion on mobile/popup-blocked browsers
+    shadowDB.completeGoogleRedirectLogin().then((redirectedUser) => {
+      if (redirectedUser) {
+        onAuthSuccess(redirectedUser);
+      }
+    }).catch(() => {});
   }, [defaultTab]);
 
   const handleSubmit = async (e: React.FormEvent) => {
