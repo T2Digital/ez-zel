@@ -189,6 +189,7 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       slug: cur.slug || id,
       name,
       appTemplate: 'services_booking',
+      appUrl: `https://book.t2os.app/b/${encodeURIComponent(cur.slug || id)}`,
       businessType: 'طب وتجميل أسنان',
       status: 'active',
       accountOrigin: cur.accountOrigin || 'admin_managed',

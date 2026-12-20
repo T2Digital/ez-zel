@@ -184,6 +184,14 @@ export function registerTenantStorefrontRoutes(app: Express): void {
         .status(404)
         .send("<h1 style='color:#fff;background:#050505;font-family:sans-serif;text-align:center;padding:50px;'>البراند المطلوب غير مسجل في المنظومة</h1>");
     }
+    const { classifyBrandArchetype, getCanonicalAppUrl } = await import("../services/appArchetypeClassifier");
+    const archetype = classifyBrandArchetype(brand);
+    if (req.query.raw !== "1" && archetype !== "personal_brand") {
+      const flagshipUrl = getCanonicalAppUrl(brand.slug || brand.id || slug, archetype);
+      if (/^https?:\/\//i.test(flagshipUrl) && !flagshipUrl.includes(`/app/${encodeURIComponent(slug)}`)) {
+        return res.redirect(302, flagshipUrl);
+      }
+    }
     const { renderTenantAppHtml } = await import("../services/tenantAppRenderer");
     res.send(renderTenantAppHtml(brand));
   });
