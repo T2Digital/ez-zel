@@ -672,6 +672,7 @@ export const AdminBrandRegistryPanel: React.FC = () => {
                       <option value="cafe">cafe (كافيه + منيو QR وطاولات)</option>
                       <option value="car_rental">car_rental (تأجير سيارات + أسطول وعقود)</option>
                       <option value="real_estate">real_estate (عقارات + وحدات ومعاينات)</option>
+                      <option value="personal_brand">personal_brand (براند شخصي + معرض أعمال وروابط سوشيال)</option>
                     </select>
                   </div>
                   <div>

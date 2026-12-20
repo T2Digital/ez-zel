@@ -4,7 +4,8 @@ export type CanonicalAppTemplate =
   | 'car_rental'
   | 'real_estate'
   | 'restaurant'
-  | 'cafe';
+  | 'cafe'
+  | 'personal_brand';
 
 export interface BrandArchetypeInput {
   appTemplate?: string;
@@ -46,6 +47,9 @@ const CAFE_RE =
 const RESTAURANT_RE =
   /مطعم|مطاعم|مشويات|مأكولات|وجبات|برجر|بيتزا|شاورما|مطبخ\s*سحابي|restaurant|bistro|grill|kitchen/i;
 
+const PERSONAL_BRAND_RE =
+  /براند\s*شخصي|هوية\s*شخصية|صانع\s*محتوى|مؤثر|يوتيوبر|بلوجر|انفلونسر|بودكاست|كوتش|مدرب\s*شخصي|متحدث|بورتفوليو|معرض\s*أعمال|personal\s*brand|creator|influencer|portfolio|coach|bio\s*link|linktree/i;
+
 const EXPLICIT_SERVICE_BOOKING_RE =
   /عياد(?:ة|ات)|طبيب|دكتور|أسنان|اسنان|مستشف|مركز\s*تجميل|صالون|بيوتي\s*سنتر|ليزر|تنظيف|نظاف|تعقيم|صيان(?:ة|ات)|تكييف|سباك|كهرب|تشطيب|استشار|حجز|حجوزات|كشف|clinic|dental|medical|doctor|salon|spa|clean|repair|maintenance|booking|service/i;
 
@@ -72,6 +76,7 @@ export function classifyBrandArchetype(input?: BrandArchetypeInput | null): Cano
   if (explicitTemplate === 'real_estate' || explicitTemplate === 'nile_real_estate') return 'real_estate';
   if (explicitTemplate === 'restaurant' || explicitTemplate === 'harb_restaurant') return 'restaurant';
   if (explicitTemplate === 'cafe' || explicitTemplate === 'sehraya_cafe') return 'cafe';
+  if (explicitTemplate === 'personal_brand' || explicitTemplate === 'creator_portfolio' || explicitTemplate === 'portfolio') return 'personal_brand';
   if (explicitTemplate === 'products_erp' || explicitTemplate === 'products_erp_pos') return 'products_erp';
   if (explicitTemplate === 'services_booking' || explicitTemplate === 'services_bookings_crm' || explicitTemplate === 'medical_clinic') {
     return 'services_booking';
@@ -82,6 +87,7 @@ export function classifyBrandArchetype(input?: BrandArchetypeInput | null): Cano
   if (tplId === 'real_estate' || tplId === 'nile_real_estate') return 'real_estate';
   if (tplId === 'restaurant' || tplId === 'harb_restaurant') return 'restaurant';
   if (tplId === 'cafe' || tplId === 'sehraya_cafe') return 'cafe';
+  if (tplId === 'personal_brand' || tplId === 'creator_portfolio' || tplId === 'portfolio') return 'personal_brand';
   if (PRODUCTS_TEMPLATE_IDS.has(tplId)) return 'products_erp';
   if (SERVICES_TEMPLATE_IDS.has(tplId)) return 'services_booking';
 
@@ -101,6 +107,7 @@ export function classifyBrandArchetype(input?: BrandArchetypeInput | null): Cano
   if (REAL_ESTATE_RE.test(combinedText)) return 'real_estate';
   if (CAFE_RE.test(combinedText)) return 'cafe';
   if (RESTAURANT_RE.test(combinedText)) return 'restaurant';
+  if (PERSONAL_BRAND_RE.test(combinedText)) return 'personal_brand';
   if (EXPLICIT_AUTO_PARTS_OR_RETAIL_RE.test(combinedText)) return 'products_erp';
   if (EXPLICIT_SERVICE_BOOKING_RE.test(combinedText)) return 'services_booking';
   if (GENERAL_PRODUCT_RE.test(combinedText)) return 'products_erp';
@@ -135,6 +142,10 @@ export function getCanonicalAppUrl(slug: string, template: CanonicalAppTemplate 
   if (tpl === 'cafe' || tpl === 'sehraya_cafe') {
     const base = (process.env.CAFE_MULTI_TENANT_URL || 'https://sahraya-cafe.vercel.app').replace(/\/$/, '');
     return `${base}/?tenant=${encodeURIComponent(cleanSlug)}`;
+  }
+  if (tpl === 'personal_brand' || tpl === 'creator_portfolio' || tpl === 'portfolio') {
+    const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
+    return `${publicBase}/app/${encodeURIComponent(cleanSlug)}`;
   }
 
   const isServices = tpl === 'services_booking' || tpl === 'services_bookings_crm' || tpl === 'medical_clinic' || tpl === 'clean_master';
@@ -175,6 +186,9 @@ export function buildSpecializedAdminSsoUrl(
   }
   if (tpl === 'car_rental' || tpl === 'master_key_car_rental') {
     return `${cleanUrl}${sep}ssoToken=${tok}&tab=dashboard`;
+  }
+  if (tpl === 'personal_brand' || tpl === 'creator_portfolio' || tpl === 'portfolio') {
+    return `${cleanUrl}${sep}ssoToken=${tok}#admin`;
   }
   if (tpl === 'services_booking' || tpl === 'services_bookings_crm' || tpl === 'medical_clinic') {
     return `${cleanUrl}${sep}ssoToken=${tok}#admin`;
@@ -244,6 +258,19 @@ export function getArchetypeLabels(template: CanonicalAppTemplate): ArchetypeLab
       adminLabel: 'إدارة الكافيه والكاشير والطاولات QR',
       defaultAgentPolicy:
         'تقديم منيو المشروبات المختصة واستقبال طلبات الطاولات أو الحجز السريع عبر QR أو واتساب.',
+    };
+  }
+  if (template === 'personal_brand') {
+    return {
+      archetype: 'personal_brand',
+      badgeText: 'تطبيق براند شخصي • معرض أعمال وحسابات تواصل اجتماعي',
+      itemSingular: 'العمل / التعاون',
+      itemPlural: 'معرض الأعمال والخدمات',
+      actionLabel: 'حجز تعاون / استشارة',
+      metricLabel: 'طلبات التعاون والاستشارات',
+      adminLabel: 'إدارة البراند الشخصي والروابط وطلبات التعاون',
+      defaultAgentPolicy:
+        'استقبال استفسارات التعاون الإعلاني والاستشارات وحجز المواعيد وتوجيه الجمهور إلى حسابات التواصل الرسمية.',
     };
   }
   if (template === 'services_booking') {

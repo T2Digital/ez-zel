@@ -3735,6 +3735,52 @@ test("86) Round-6 PDF Follow-up: Default Shipping Zones, Shortened SSO TTLs, Ric
   );
 });
 
+test("87) 7th App Engine (personal_brand) & Jarvis Knowledge of Virtual Computer, Pain Radar & Swarm", async () => {
+  const { classifyBrandArchetype, getCanonicalAppUrl, getArchetypeLabels } = await importTs(
+    path.join("services", "appArchetypeClassifier.ts")
+  );
+  assert.equal(classifyBrandArchetype({ businessType: "براند شخصي وصانع محتوى" }), "personal_brand");
+  assert.equal(classifyBrandArchetype({ appTemplate: "personal_brand" }), "personal_brand");
+  assert.ok(getCanonicalAppUrl("ahmed-creator", "personal_brand").includes("/app/ahmed-creator"));
+  assert.ok(getArchetypeLabels("personal_brand").badgeText.includes("براند شخصي"));
+
+  const { renderTenantAppHtml } = await importTs(path.join("services", "tenantAppRenderer.ts"));
+  const html = renderTenantAppHtml({
+    slug: "ahmed-creator",
+    name: "أحمد صانع محتوى",
+    appTemplate: "personal_brand",
+    slogan: "خبير الحلول الرقمية",
+    phone: "01012345678",
+    socials: {
+      youtube: "https://youtube.com/@ahmed",
+      instagram: "https://instagram.com/ahmed",
+    },
+  });
+  assert.ok(
+    html.includes("حسابات التواصل الاجتماعي الرسمية") &&
+      html.includes("https://youtube.com/@ahmed") &&
+      html.includes("https://instagram.com/ahmed") &&
+      html.includes("طلب تعاون إعلاني") &&
+      html.includes("Powered By T2OS"),
+    "renderTenantAppHtml must render complete personal_brand web app with socials, portfolio, collab form & viral footer"
+  );
+
+  const regSrc = fs.readFileSync(path.join(process.cwd(), "components", "AdminBrandRegistryPanel.tsx"), "utf8");
+  assert.ok(regSrc.includes('value="personal_brand"'));
+
+  const pricingSrc = fs.readFileSync(path.join(process.cwd(), "components", "Pricing.tsx"), "utf8");
+  assert.ok(pricingSrc.includes("slug: 'personal-brand'"));
+
+  const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
+  assert.ok(
+    brainSrc.includes("run_flow_tool") &&
+      brainSrc.includes("run_pain_radar_scan") &&
+      brainSrc.includes("run_mystery_shopper_audit") &&
+      brainSrc.includes("personal_brand"),
+    "jarvisBrainEngine.ts Tito Master prompt must document Virtual Computer, Pain Radar, Swarm & all 7 engines"
+  );
+});
+
 
 
 

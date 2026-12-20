@@ -38,6 +38,13 @@ function getBrandCatalog(brand: any, template: TenantAppTemplate) {
   if (Array.isArray(brand?.productsCatalog) && brand.productsCatalog.length > 0) {
     return brand.productsCatalog;
   }
+  if (template === 'personal_brand') {
+    return [
+      { id: 'pb_consult', name: 'جلسة استشارة / توجيه فردي (1-on-1)', price: '1,200 ج.م', numericPrice: 1200, duration: '45 دقيقة', description: 'جلسة مباشرة عبر Zoom/Google Meet لمراجعة خطتك أو مشروعك' },
+      { id: 'pb_sponsor', name: 'تعاون إعلاني / مراجعة منتج (Sponsorship)', price: '4,500 ج.م', numericPrice: 4500, duration: 'حملة متكاملة', description: 'فيديو ريلز + ستوريز على المنصات الرسمية مع رابط تتبع' },
+      { id: 'pb_talk', name: 'ورشة عمل أو مشاركة كمتحدث (Speaking)', price: 'حسب الاتفاق', numericPrice: 0, duration: 'فعالية / مؤتمر', description: 'حضور شخصي أو أونلاين للشركات والفعاليات والجامعات' }
+    ];
+  }
   if (template === 'restaurant') {
     return [
       { id: 'meal_1', name: `وجبة ${brand.name} المميزة`, price: '280 ج.م', numericPrice: 280, category: 'الأطباق الرئيسية', description: 'وجبة طازجة متكاملة مع الصوص والمقبلات وتوصيل ساخن' },
@@ -245,6 +252,111 @@ export function renderTenantAppHtml(brand: any): string {
   </div>
 </body>
 </html>`;
+  }
+
+  if (template === 'personal_brand') {
+    const socialEntries = [
+      { key: 'youtube', label: 'YouTube', icon: '▶️', color: '#ef4444', url: brand?.youtubeUrl || brand?.socials?.youtube || (brand?.youtubeChannels?.[0]?.channelId ? `https://youtube.com/channel/${brand.youtubeChannels[0].channelId}` : '') },
+      { key: 'instagram', label: 'Instagram', icon: '📸', color: '#ec4899', url: brand?.instagramUrl || brand?.socials?.instagram || (brand?.instagramUsername ? `https://instagram.com/${String(brand.instagramUsername).replace(/^@/, '')}` : '') },
+      { key: 'facebook', label: 'Facebook', icon: '📘', color: '#3b82f6', url: brand?.facebookUrl || brand?.socials?.facebook || (brand?.metaPageId ? `https://facebook.com/${brand.metaPageId}` : '') },
+      { key: 'tiktok', label: 'TikTok', icon: '🎵', color: '#06b6d4', url: brand?.tiktokUrl || brand?.socials?.tiktok || '' },
+      { key: 'x', label: 'X (Twitter)', icon: '𝕏', color: '#e2e8f0', url: brand?.xUrl || brand?.socials?.x || '' },
+      { key: 'snapchat', label: 'Snapchat', icon: '👻', color: '#facc15', url: brand?.snapchatUrl || brand?.socials?.snapchat || '' },
+      { key: 'linkedin', label: 'LinkedIn', icon: '💼', color: '#0ea5e9', url: brand?.linkedinUrl || brand?.socials?.linkedin || '' },
+      { key: 'website', label: 'الموقع الرسمي', icon: '🌐', color: '#34d399', url: brand?.website || brand?.socials?.website || '' },
+    ].filter((s) => s.url && /^https?:\/\//i.test(String(s.url)));
+
+    const socialCardsHtml = socialEntries.length > 0
+      ? socialEntries.map((s) => `
+        <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="card" style="text-decoration:none;flex-direction:row;align-items:center;justify-content:space-between;padding:13px 16px;border-color:rgba(255,255,255,0.12);">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:20px;">${s.icon}</span>
+            <span style="font-weight:800;font-size:14px;color:#f8fafc;">${escapeHtml(s.label)}</span>
+          </div>
+          <span style="font-size:12px;font-weight:800;color:${s.color};">متابعة ↗</span>
+        </a>`).join('')
+      : `<div class="card" style="text-align:center;color:#94a3b8;font-size:12.5px;grid-column:1/-1;">اربط حسابات التواصل الاجتماعي من لوحة تحكم البراند لتظهر هنا تلقائياً بروابط مباشرة</div>`;
+
+    const portfolioItems = (Array.isArray(brand?.weekContentPlan) && brand.weekContentPlan.length > 0)
+      ? brand.weekContentPlan.slice(0, 6)
+      : catalog.slice(0, 6);
+
+    const portfolioHtml = portfolioItems.map((p: any, idx: number) => `
+      <div class="card">
+        <div>
+          ${p?.visualUrl || p?.imageUrl ? `<img src="${escapeHtml(p.visualUrl || p.imageUrl)}" alt="${escapeHtml(p.hook || p.title || p.name || 'عمل')}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px;background:#0f172a;" />` : ''}
+          <div style="font-size:10.5px;color:#38bdf8;font-weight:800;margin-bottom:4px;">${escapeHtml(p.platform || p.duration || p.category || `عمل #${idx + 1}`)}</div>
+          <h3 style="margin:0 0 5px;font-size:14.5px;font-weight:800;color:#fff;">${escapeHtml(p.hook || p.title || p.name || 'محتوى مميز')}</h3>
+          <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6;">${escapeHtml(String(p.caption || p.description || '').slice(0, 120))}</p>
+        </div>
+        ${p.price ? `<div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);"><span style="font-weight:900;color:#34d399;font-size:13px;">${escapeHtml(p.price)}</span><a href="#collabBox" onclick="document.getElementById('pbService').value='${escapeHtml(p.name || p.title || '')}'" class="btn-sm" style="text-decoration:none;">اطلب الآن</a></div>` : ''}
+      </div>`).join('');
+
+    return `${commonHead}
+<body>
+  <div class="container">
+    <div class="topbar">
+      <span style="font-size:11px;color:#94a3b8;">${escapeHtml(labels.badgeText)}</span>
+      <a class="admin-link" href="/app/${slug}/admin">🔐 ${escapeHtml(labels.adminLabel)}</a>
+    </div>
+    <div class="header" style="background:radial-gradient(circle at top, rgba(56,189,248,0.22), rgba(15,23,42,0.88) 70%);padding:30px 20px;">
+      <div class="badge">✨ الهوية الرقمية الرسمية</div>
+      <div style="padding:3px;border-radius:24px;display:inline-block;background:linear-gradient(135deg,${primary},#a855f7,#06b6d4);margin-bottom:8px;">${logoHtml}</div>
+      <h1 style="margin:4px 0 6px;font-size:26px;font-weight:900;color:#fff;">${escapeHtml(brand.name)}</h1>
+      <p style="margin:0 auto;max-width:520px;color:#cbd5e1;font-size:13.5px;line-height:1.8;">${escapeHtml(brand?.slogan || seoDesc)}</p>
+      ${waNumber ? `<a href="https://wa.me/${waNumber}?text=${encodeURIComponent(`مرحباً ${brand.name}، حابب أتواصل للتعاون أو الاستشارة`)}" class="btn-wa" target="_blank" style="max-width:340px;margin:16px auto 0;">💬 تواصل مباشر على واتساب</a>` : ''}
+    </div>
+
+    <h2 style="font-size:15.5px;color:#e2e8f0;margin:18px 4px 10px;">🔗 حسابات التواصل الاجتماعي الرسمية</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));">${socialCardsHtml}</div>
+
+    <h2 style="font-size:15.5px;color:#e2e8f0;margin:22px 4px 10px;">🏆 أبرز الأعمال والخدمات (Portfolio &amp; Media Kit)</h2>
+    <div class="grid">${portfolioHtml}</div>
+
+    <div class="box" id="collabBox">
+      <h2 style="margin:0 0 6px;font-size:16px;color:#38bdf8;">🤝 طلب تعاون إعلاني / استشارة / فعالية</h2>
+      <p style="margin:0 0 12px;font-size:12px;color:#94a3b8;">أرسل تفاصيل طلبك وسيتواصل معك فريق إدارة الأعمال مباشرة.</p>
+      <input id="pbName" class="input" placeholder="الاسم / اسم الشركة" />
+      <input id="pbPhone" class="input" placeholder="رقم الموبايل / واتساب" />
+      <select id="pbService" class="input">
+        ${catalog.map((c: any) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.price ? ` — ${escapeHtml(c.price)}` : ''}</option>`).join('')}
+      </select>
+      <input id="pbDate" type="date" class="input" />
+      <input id="pbNotes" class="input" placeholder="تفاصيل التعاون أو الميزانية المقترحة" />
+      <button class="btn" id="pbBtn" onclick="submitCollab()">🚀 إرسال طلب التعاون الآن</button>
+      <div id="pbStatus" style="display:none;margin-top:12px;padding:12px;border-radius:12px;background:rgba(16,185,129,0.15);border:1px solid #10b981;color:#34d399;font-size:13px;font-weight:800;text-align:center;"></div>
+    </div>
+    ${buildPoweredByT2osFooter(brand, slug)}
+  </div>
+  <script>
+    async function submitCollab() {
+      const customerName = document.getElementById('pbName').value.trim();
+      const customerPhone = document.getElementById('pbPhone').value.trim();
+      const service = document.getElementById('pbService').value;
+      const bookingDate = document.getElementById('pbDate').value || new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const address = document.getElementById('pbNotes').value.trim() || 'طلب تعاون عبر تطبيق البراند الشخصي';
+      if (!customerName || !customerPhone) { alert('يرجى إدخال الاسم ورقم التواصل'); return; }
+      const btn = document.getElementById('pbBtn');
+      const box = document.getElementById('pbStatus');
+      btn.disabled = true; btn.innerText = '⏳ جاري الإرسال...';
+      try {
+        const res = await fetch('/api/app/${slug}/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customerName, customerPhone, service, bookingDate, bookingTime: '12:00', address, price: 'حسب الاتفاق' })
+        });
+        const d = await res.json();
+        box.style.display = 'block';
+        box.innerText = d.ok ? '✅ تم استلام طلب التعاون بنجاح! سيتواصل معك الفريق قريباً.' : ('❌ ' + (d.error || 'تعذر الإرسال'));
+      } catch {
+        box.style.display = 'block';
+        box.innerText = '❌ حدث خطأ في الاتصال';
+      } finally {
+        btn.disabled = false; btn.innerText = '🚀 إرسال طلب التعاون الآن';
+      }
+    }
+  </script>
+</body></html>`;
   }
 
   if (isCartEngine) {
