@@ -21,17 +21,72 @@ export interface DentalServiceItem {
   imageUrl: string;
 }
 
+const ASSET_BASE = 'https://t2os.app/dental-assets';
+
 const IMG = {
-  checkup: 'https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=640&q=80',
-  cleaning: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=640&q=80',
-  surgery: 'https://images.unsplash.com/photo-1598256989800-fe5f95da9787?auto=format&fit=crop&w=640&q=80',
-  endo: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=640&q=80',
-  filling: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=640&q=80',
-  ortho: 'https://images.unsplash.com/photo-1609840114035-3c981b782dfe?auto=format&fit=crop&w=640&q=80',
-  crowns: 'https://images.unsplash.com/photo-1606811971618-4486d14f3f99?auto=format&fit=crop&w=640&q=80',
-  dentures: 'https://images.unsplash.com/photo-1588776813677-77aaf5595b83?auto=format&fit=crop&w=640&q=80',
-  gum: 'https://images.unsplash.com/photo-1607613009820-a29f7bb81c04?auto=format&fit=crop&w=640&q=80',
-  implant: 'https://images.unsplash.com/photo-1606265752439-1f18756aa5fc?auto=format&fit=crop&w=640&q=80',
+  checkup: `${ASSET_BASE}/services/checkup_xray.jpg`,
+  cleaning: `${ASSET_BASE}/services/cleaning_whitening.jpg`,
+  surgery: `${ASSET_BASE}/services/oral_surgery.jpg`,
+  endo: `${ASSET_BASE}/services/root_canal.jpg`,
+  filling: `${ASSET_BASE}/services/cosmetic_filling.jpg`,
+  ortho: `${ASSET_BASE}/services/orthodontics.jpg`,
+  crowns: `${ASSET_BASE}/services/crowns_veneers.jpg`,
+  dentures: `${ASSET_BASE}/services/dentures.jpg`,
+  gum: `${ASSET_BASE}/services/gum_care.jpg`,
+  implant: `${ASSET_BASE}/services/dental_implants.jpg`,
+};
+
+export interface ClinicBrandIdentity {
+  logoUrl: string;
+  primaryColor: string;
+  accentColor: string;
+  surfaceTint: string;
+  heroImage: string;
+}
+
+export const AL_MOUSSA_CLINIC_IDENTITIES: Record<AlMoussaClinicId, ClinicBrandIdentity> = {
+  al_shomoukh_dentistry: {
+    logoUrl: `${ASSET_BASE}/logos/al_shomoukh_dentistry.jpg`,
+    primaryColor: '#1B365D',
+    accentColor: '#C59B27',
+    surfaceTint: '#F4F7FB',
+    heroImage: `${ASSET_BASE}/services/checkup_xray.jpg`,
+  },
+  crystal_teeth: {
+    logoUrl: `${ASSET_BASE}/logos/crystal_teeth.png`,
+    primaryColor: '#0086E5',
+    accentColor: '#0B3A75',
+    surfaceTint: '#F0F7FF',
+    heroImage: `${ASSET_BASE}/services/cleaning_whitening.jpg`,
+  },
+  socotra_dental: {
+    logoUrl: `${ASSET_BASE}/logos/socotra_dental.png`,
+    primaryColor: '#0D85B8',
+    accentColor: '#09263D',
+    surfaceTint: '#F0F9FC',
+    heroImage: `${ASSET_BASE}/services/dental_implants.jpg`,
+  },
+  alkhalig_dental: {
+    logoUrl: `${ASSET_BASE}/logos/alkhalig_dental.png`,
+    primaryColor: '#9A7B2C',
+    accentColor: '#1A1A1A',
+    surfaceTint: '#FAF8F3',
+    heroImage: `${ASSET_BASE}/services/crowns_veneers.jpg`,
+  },
+  dental_district: {
+    logoUrl: `${ASSET_BASE}/logos/dental_district.jpg`,
+    primaryColor: '#0F766E',
+    accentColor: '#0F172A',
+    surfaceTint: '#F0FAF9',
+    heroImage: `${ASSET_BASE}/services/orthodontics.jpg`,
+  },
+  mecca_dental: {
+    logoUrl: `${ASSET_BASE}/logos/mecca_dental.png`,
+    primaryColor: '#A67C2E',
+    accentColor: '#3A230D',
+    surfaceTint: '#FBF8F1',
+    heroImage: `${ASSET_BASE}/services/cosmetic_filling.jpg`,
+  },
 };
 
 function svc(
@@ -174,10 +229,18 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
   const updated: string[] = [];
   for (const id of AL_MOUSSA_DENTAL_CLINIC_IDS) {
     const cur = raw[id] || { id };
+    const identity = AL_MOUSSA_CLINIC_IDENTITIES[id];
     const existingCat = Array.isArray(cur.productsCatalog) ? cur.productsCatalog : [];
+    const usesLocalAssets = existingCat.some((it: any) =>
+      typeof it?.imageUrl === 'string' && it.imageUrl.startsWith(`${ASSET_BASE}/services/`)
+    );
     const alreadySynced =
       existingCat.length >= 58 &&
       existingCat.some((it: any) => it?.id === 'moussa_exam') &&
+      usesLocalAssets &&
+      cur.logoUrl === identity.logoUrl &&
+      cur.primaryColor === identity.primaryColor &&
+      cur.accentColor === identity.accentColor &&
       typeof cur.directKnowledge === 'string' &&
       !cur.directKnowledge.startsWith('قائمة الأسعار العلاجية') &&
       cur.directKnowledge.length > 20;
@@ -193,6 +256,22 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       id,
       slug: cur.slug || id,
       name,
+      logoUrl: identity.logoUrl,
+      primaryColor: identity.primaryColor,
+      accentColor: identity.accentColor,
+      surfaceTint: identity.surfaceTint,
+      heroSectors: [
+        {
+          id: 'clinic_main',
+          title: 'طب وتجميل وزراعة الأسنان',
+          badge: name,
+          subtitle: 'أحدث أجهزة الكشف والأشعة الرقمية، تقويم، تركيبات إيماكس وزركون، وزراعة أسنان معتمدة.',
+          icon: 'fas fa-tooth',
+          stats: 'حجز فوري بالعيادة',
+          bgImage: identity.heroImage,
+          features: ['أطباء واستشاريون متخصصون', 'تعقيم بأعلى المعايير العالمية', 'حجز وتأكيد فوري عبر واتساب'],
+        },
+      ],
       appTemplate: 'services_booking',
       appUrl: `https://book.t2os.app/b/${encodeURIComponent(cur.slug || id)}`,
       businessType: 'طب وتجميل أسنان',

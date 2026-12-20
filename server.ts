@@ -223,6 +223,11 @@ async function startServer() {
   app.use(requireSovereignApiAccess);
   app.use('/uploads', express.static(path.join(process.cwd(), 'dist', 'uploads')));
   app.use('/media/generated', express.static(getGeneratedMediaDir()));
+  app.use('/dental-assets', (_req, res, next) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      next();
+  }, express.static(path.join(process.cwd(), 'public', 'dental-assets'), { maxAge: '7d' }));
 
   // Mount Sovereign Microservices API Gateway (Webhooks, Realtime SSE & Service Fleet Orchestrator)
   setupMicroservicesGateway(app);
