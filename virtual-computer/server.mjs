@@ -355,22 +355,67 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     }
 
     // Download & upload real brand assets into exact Arabic slots
-    const slotMap = [
-      { label: "اللوجو", url: logoUrl, prefix: "logo" },
-      { label: "الممثل الثابت", url: actorImageUrl, prefix: "actor" },
-      { label: "إضافة موقع", url: locationImageUrl, prefix: "location" },
-      { label: "إضافة منتج", url: productImageUrl, prefix: "product" },
-    ];
-    for (const slot of slotMap) {
-      if (!slot.url) continue;
-      try {
-        const tmp = await downloadImageToTemp(slot.url, `${jobId}_${slot.prefix}`);
-        if (tmp) {
-          tempFiles.push(tmp);
-          await uploadToSlotByLabel(page, scope, slot.label, tmp, logs);
+    const isDental6Tool =
+      String(toolUrl || "").includes("953ba867-edb7-4326-a609-3580ed36277d") ||
+      (await scope.locator('button:has-text("أوتوميشن كامل للـ 6 عيادات")').count()) > 0;
+
+    if (isDental6Tool) {
+      logs.push("Detected Flow Tool #2 (6 Dental Clinics Studio) — running exact 4-step workflow");
+      // Step 1: Open clinic logos modal/drawer if logo URL is provided
+      if (logoUrl) {
+        try {
+          const tmpLogo = await downloadImageToTemp(logoUrl, `${jobId}_clinic_logo`);
+          if (tmpLogo) {
+            tempFiles.push(tmpLogo);
+            await uploadToSlotByLabel(page, scope, "شعارات العيادات", tmpLogo, logs);
+          }
+        } catch (dlErr) {
+          logs.push(`Clinic logo step skipped: ${dlErr?.message || dlErr}`);
         }
-      } catch (dlErr) {
-        logs.push(`Asset download skipped (${slot.label}): ${dlErr?.message || dlErr}`);
+      }
+      // Step 2: Fill offer/focus text if provided
+      if (prompt && prompt.trim()) {
+        for (const sel of ['input[placeholder*="خصم"]', 'input[type="text"]', 'textarea']) {
+          try {
+            const el = scope.locator(sel).first();
+            if ((await el.count()) > 0 && (await el.isVisible())) {
+              await el.click({ timeout: 5000 });
+              await el.fill(prompt.trim());
+              logs.push(`Dental6 Step 2: Filled offer/focus text via ${sel}`);
+              break;
+            }
+          } catch {}
+        }
+      }
+      // Step 3: Regenerate fresh ideas with the offer/focus
+      try {
+        const genIdeasBtn = scope.locator('button:has-text("توليد أفكار جديدة بالعرض")').first();
+        if ((await genIdeasBtn.count()) > 0 && (await genIdeasBtn.isVisible())) {
+          await genIdeasBtn.click({ timeout: 5000 });
+          logs.push("Dental6 Step 3: Clicked 'توليد أفكار جديدة بالعرض'");
+          await page.waitForTimeout(6000);
+        }
+      } catch (ideaErr) {
+        logs.push(`Dental6 Step 3 skipped: ${ideaErr?.message || ideaErr}`);
+      }
+    } else {
+      const slotMap = [
+        { label: "اللوجو", url: logoUrl, prefix: "logo" },
+        { label: "الممثل الثابت", url: actorImageUrl, prefix: "actor" },
+        { label: "إضافة موقع", url: locationImageUrl, prefix: "location" },
+        { label: "إضافة منتج", url: productImageUrl, prefix: "product" },
+      ];
+      for (const slot of slotMap) {
+        if (!slot.url) continue;
+        try {
+          const tmp = await downloadImageToTemp(slot.url, `${jobId}_${slot.prefix}`);
+          if (tmp) {
+            tempFiles.push(tmp);
+            await uploadToSlotByLabel(page, scope, slot.label, tmp, logs);
+          }
+        } catch (dlErr) {
+          logs.push(`Asset download skipped (${slot.label}): ${dlErr?.message || dlErr}`);
+        }
       }
     }
 
@@ -384,18 +429,20 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       'input[type="text"]',
     ].filter(Boolean);
 
-    let filled = false;
-    for (const sel of inputCandidates) {
-      try {
-        const el = scope.locator(sel).first();
-        if ((await el.count()) > 0 && (await el.isVisible())) {
-          await el.click({ timeout: 5000 });
-          await el.fill(prompt);
-          filled = true;
-          logs.push(`Filled prompt using selector: ${sel}`);
-          break;
-        }
-      } catch {}
+    let filled = isDental6Tool;
+    if (!isDental6Tool) {
+      for (const sel of inputCandidates) {
+        try {
+          const el = scope.locator(sel).first();
+          if ((await el.count()) > 0 && (await el.isVisible())) {
+            await el.click({ timeout: 5000 });
+            await el.fill(prompt);
+            filled = true;
+            logs.push(`Filled prompt using selector: ${sel}`);
+            break;
+          }
+        } catch {}
+      }
     }
 
     if (!filled) {
