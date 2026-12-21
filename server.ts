@@ -2922,6 +2922,10 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
     app.use('/assets', (_req, res) => {
       res.status(404).type('text/plain').send('Asset not found');
     });
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.sendFile(path.join(distPath, 'sw.js'));
+    });
     app.use(express.static(distPath, { index: false }));
     app.get('*all', (_req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
