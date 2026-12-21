@@ -319,6 +319,26 @@ export async function runGoogleFlowVideoJob(input: {
         downloadSelector: tool.downloadSelector || "",
         timeoutSec: tool.timeoutSec || 360,
         logoUrl: input.logoUrl || matchedBrand?.logoUrl || matchedBrand?.logo || "",
+        clinicLogos:
+          tool.id === "flow_tool_2"
+            ? brands
+                .filter((b: any) =>
+                  [
+                    "al_shomoukh_dentistry",
+                    "crystal_teeth",
+                    "socotra_dental",
+                    "alkhalig_dental",
+                    "dental_district",
+                    "mecca_dental",
+                  ].includes(String(b?.id || b?.slug || ""))
+                )
+                .map((b: any) => ({
+                  id: String(b?.id || b?.slug || ""),
+                  name: String(b?.name || ""),
+                  logoUrl: String(b?.logoUrl || b?.logo || "").trim(),
+                }))
+                .filter((c: any) => c.logoUrl)
+            : undefined,
         actorImageUrl: input.actorImageUrl || "",
         productImageUrl: input.productImageUrl || matchedBrand?.productsCatalog?.[0]?.imageUrl || "",
         locationImageUrl: input.locationImageUrl || "",
