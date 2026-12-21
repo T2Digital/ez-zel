@@ -31,7 +31,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   const [flowJobs, setFlowJobs] = useState<any[]>([]);
   const [vcScreenshot, setVcScreenshot] = useState<string>('');
   const [vcFullScreen, setVcFullScreen] = useState(false);
-  const [navUrl, setNavUrl] = useState('https://labs.google/fx/tools/flow');
+  const [navUrl, setNavUrl] = useState('https://flow.google.com/shared/tool/7805d68f-1983-4937-982c-c72e33d41810');
   const [runToolId, setRunToolId] = useState('flow_tool_1');
   const [runBrandId, setRunBrandId] = useState('t2_digital_os');
   const [runPrompt, setRunPrompt] = useState('');
@@ -131,7 +131,9 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     }
   };
 
-  const handleVcNavigate = async () => {
+  const handleVcNavigate = async (overrideUrl?: string) => {
+    const targetUrl = String(overrideUrl || navUrl).trim();
+    if (!targetUrl) return;
     setVcBusy(true);
     setStatusMsg(null);
     try {
@@ -139,13 +141,13 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
       const res = await fetch('/api/admin/virtual-computer/navigate', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ url: navUrl }),
+        body: JSON.stringify({ url: targetUrl }),
       });
       const data = await res.json();
       if (data?.screenshotDataUrl) setVcScreenshot(data.screenshotDataUrl);
       setStatusMsg({
         type: data?.ok ? 'ok' : 'err',
-        text: data?.ok ? `تم فتح (${data.currentUrl || navUrl}) داخل الحاسوب الافتراضي ✅` : data?.message || data?.error || 'تعذر الفتح',
+        text: data?.ok ? `تم فتح (${data.currentUrl || targetUrl}) داخل الحاسوب الافتراضي ✅` : data?.message || data?.error || 'تعذر الفتح',
       });
     } catch (err: any) {
       setStatusMsg({ type: 'err', text: err?.message || 'خطأ في الاتصال بالحاسوب الافتراضي' });
@@ -433,11 +435,19 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                 />
                 <button
                   type="button"
-                  onClick={handleVcNavigate}
+                  onClick={() => handleVcNavigate()}
                   disabled={vcBusy}
                   className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  <Globe className="w-3.5 h-3.5" /> فتح / تسجيل دخول Google
+                  <Globe className="w-3.5 h-3.5" /> فتح الرابط
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleVcNavigate('https://accounts.google.com/')}
+                  disabled={vcBusy}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Globe className="w-3.5 h-3.5" /> تسجيل دخول Google
                 </button>
                 <button
                   type="button"

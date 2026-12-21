@@ -23,7 +23,7 @@ const DEFAULT_FLOW_TOOLS: FlowToolConfig[] = [
     id: "flow_tool_1",
     name: "أداة فلو 1 — ريلز المنتجات والإعلانات السريعة",
     description: "الأداة المخصّصة الأولى داخل Google Flow لتوليد فيديوهات الريلز القصيرة بضغطة واحدة ورفعها لصالة الاعتماد.",
-    toolUrl: "https://labs.google/fx/tools/flow",
+    toolUrl: "https://flow.google.com/shared/tool/7805d68f-1983-4937-982c-c72e33d41810",
     inputSelector: 'textarea[placeholder], textarea, [contenteditable="true"]',
     submitSelector: 'button:has-text("Generate"), button:has-text("Create"), button[type="submit"]',
     downloadSelector: 'button:has-text("Download"), a[download]',
