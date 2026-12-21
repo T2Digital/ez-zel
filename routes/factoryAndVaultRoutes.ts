@@ -1022,11 +1022,38 @@ export function registerFactoryAndVaultRoutes(app: Express, deps: FactoryAndVaul
       const ssoStoreAdminUrl = buildSpecializedAdminSsoUrl(liveUrl, appTemplate, ownerSsoToken);
       const ownerCreds = resolveTenantOwnerCredentials(savedBrandRecord, slug);
 
-      console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}, ${appTemplate}) -> ${liveUrl} [${fallbackCatalog.length} items].`);
+      // Non-blocking WhatsApp welcome dispatch to the new client with their safe portal & app links
+      let welcomeWhatsappSent = false;
+      if (cleanPhone && cleanPhone.replace(/\D/g, '').length >= 10) {
+        try {
+          const { sendT2AgentWhatsAppMessage } = await import("../services/metaAndCloudSuiteService");
+          const waDigits = cleanPhone.replace(/\D/g, '');
+          const waRecipient = waDigits.startsWith('0') ? `2${waDigits}` : waDigits;
+          const welcomeText = [
+            `أهلاً بك في منظومة T2OS — تم تأسيس براند *${rawBrandName}* بنجاح 🚀`,
+            ``,
+            `📱 رابط تطبيقك/متجرك الحي:\n${liveUrl}`,
+            ``,
+            `🧭 بوابة إدارة العميل الخاصة بك (رابط آمن وموقّع):\n${clientPortalUrl}`,
+            ``,
+            `📧 بريد الدخول المعتمد:\n${ownerCreds.email}`,
+            ``,
+            `💡 يمكنك الدخول فوراً عبر رابط البوابة الآمن أو تغيير كلمة المرور من داخل الإعدادات.`,
+          ].join('\n');
+          const masterAgentId = process.env.T2_MASTER_AGENT_BRAND_ID || 't2-digital-os';
+          await sendT2AgentWhatsAppMessage(masterAgentId, { to: waRecipient, phone: waRecipient, text: welcomeText, message: welcomeText });
+          welcomeWhatsappSent = true;
+        } catch (waErr: any) {
+          console.warn(`[Universal Onboarding] Welcome WhatsApp dispatch skipped:`, waErr?.message || waErr);
+        }
+      }
+
+      console.log(`✅ [Universal Onboarding]: Registered ${rawBrandName} (${slug}, ${appTemplate}) -> ${liveUrl} [${fallbackCatalog.length} items, waWelcome=${welcomeWhatsappSent}].`);
 
       res.json({
         success: true,
         ok: true,
+        welcomeWhatsappSent,
         message: `تم تأسيس براند ${rawBrandName} بنجاح وربطه بالستوديو والأجنت والتطبيق الحي (${liveUrl})!`,
         brandId,
         slug,

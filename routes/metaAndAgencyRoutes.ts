@@ -7,9 +7,14 @@ import { getUnifiedGrowthBrands } from "../services/obsidianVaultService";
 import {
   publishBrandPost,
   launchAdCampaign,
+  launchFourSplitAdCampaign,
   runSelfOptimizingLoop,
   getPublishedLogs,
 } from "../services/growthAgencyEngine";
+import {
+  runGoogleSeoAndGa4Audit,
+  submitSitemapToSearchConsole,
+} from "../services/googleSeoGrowthAgent";
 import {
   getT2AgentBrands,
   getT2AgentBrandStatus,
@@ -62,6 +67,47 @@ export function registerMetaAndAgencyRoutes(app: Express): void {
           res.json({ success: true, campaign });
       } catch (err: any) {
           res.status(500).json({ error: err?.message });
+      }
+  });
+
+  app.post("/api/growth/launch-4split-campaign", requireAdminOrBrandOwner, async (req, res) => {
+      try {
+          const { brandId, totalBudgetEgp, platform, topPerformerPostId, activeCreativePostIds, customHook, split } = req.body || {};
+          if (!brandId) return res.status(400).json({ error: "brandId is required" });
+          const suite = await launchFourSplitAdCampaign({
+              brandId,
+              totalBudgetEgp: Number(totalBudgetEgp) || 2500,
+              platform: platform || 'meta',
+              topPerformerPostId,
+              activeCreativePostIds,
+              customHook,
+              split,
+          });
+          res.json({ success: true, suite });
+      } catch (err: any) {
+          res.status(500).json({ error: err?.message });
+      }
+  });
+
+  app.post("/api/seo-agent/audit", requireAdminOrBrandOwner, async (req, res) => {
+      try {
+          const brandId = String(req.body?.brandId || req.query?.brandId || '').trim();
+          if (!brandId) return res.status(400).json({ error: "brandId is required" });
+          const audit = await runGoogleSeoAndGa4Audit(brandId);
+          res.json({ ok: true, audit });
+      } catch (err: any) {
+          res.status(500).json({ ok: false, error: err?.message });
+      }
+  });
+
+  app.post("/api/seo-agent/submit-sitemap", requireAdminOrBrandOwner, async (req, res) => {
+      try {
+          const brandId = String(req.body?.brandId || '').trim();
+          if (!brandId) return res.status(400).json({ error: "brandId is required" });
+          const result = await submitSitemapToSearchConsole(brandId);
+          res.json(result);
+      } catch (err: any) {
+          res.status(500).json({ ok: false, error: err?.message });
       }
   });
 

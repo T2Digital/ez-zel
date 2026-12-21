@@ -426,6 +426,175 @@ export async function launchAdCampaign(params: CampaignRequest): Promise<any> {
     return campaignData;
 }
 
+export interface FourSplitCampaignRequest {
+    brandId: string;
+    totalBudgetEgp: number;
+    platform?: 'meta' | 'tiktok' | 'all';
+    topPerformerPostId?: string;
+    activeCreativePostIds?: string[];
+    customHook?: string;
+    split?: {
+        pageFollowersPct?: number;
+        engagementBoostPct?: number;
+        whatsappMessagesPct?: number;
+        appConversionPct?: number;
+    };
+}
+
+/**
+ * 4-Split Auto-Ads Orchestrator:
+ * Splits a brand's ad budget automatically into 4 synergistic campaigns:
+ * 1) Page Followers (15%) -> fed by Top-Performing post automatically
+ * 2) Variable Engagement / Reach Boost (20%) -> boosts the exact same posts used in conversion ads (Social Proof)
+ * 3) Click-to-WhatsApp / Messenger Conversion (35%) -> routed directly to the Sales AI Agent
+ * 4) Direct App / Store / Booking Conversion (30%) -> routed to canonical /b/:slug or /s/:slug with Pixel events
+ */
+export async function launchFourSplitAdCampaign(params: FourSplitCampaignRequest): Promise<any> {
+    const brand = await findUnifiedBrandByKey(params.brandId);
+    if (!brand) {
+        throw new Error(`البراند (${params.brandId}) غير موجود لإطلاق منظومة الحملات الرباعية`);
+    }
+
+    const totalBudget = Math.max(400, Number(params.totalBudgetEgp) || 2500);
+    const pctFollowers = Number(params.split?.pageFollowersPct ?? 15);
+    const pctEngage = Number(params.split?.engagementBoostPct ?? 20);
+    const pctWa = Number(params.split?.whatsappMessagesPct ?? 35);
+    const pctApp = Number(params.split?.appConversionPct ?? 30);
+    const pctSum = pctFollowers + pctEngage + pctWa + pctApp || 100;
+
+    const alloc = (pct: number) => Math.max(100, Math.round((totalBudget * pct) / pctSum));
+    const appTemplate = classifyBrandArchetype(brand);
+    const slug = String(brand.slug || brand.id || '').trim();
+    const canonicalAppUrl = getCanonicalAppUrl(slug, appTemplate);
+    const waPhone = formatCanonicalWhatsAppNumber(String(brand.phone || brand.whatsapp || '01013373634'));
+    const waDestination = `https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحباً ${brand.name}، شاهدت عرضكم وأرغب في الحجز أو التفاصيل الآن`)}`;
+    const hook = params.customHook || brand.marketAnalysis?.irresistibleHooks?.[0] || `عرض حصري من ${brand.name} — احجز الآن مباشرة!`;
+
+    // Resolve top-performing post automatically from published logs when not explicitly provided
+    const brandLogs = getPublishedLogs().filter((l: any) =>
+        areBrandIdsEquivalent(l?.brandId || '', brand.id) && l?.metaPostId
+    );
+    const topPostId = params.topPerformerPostId || brandLogs[0]?.metaPostId || undefined;
+    const sharedPostIds = (Array.isArray(params.activeCreativePostIds) && params.activeCreativePostIds.length > 0)
+        ? params.activeCreativePostIds
+        : brandLogs.slice(0, 3).map((l: any) => String(l.metaPostId)).filter(Boolean);
+
+    const token = brand.metaToken || brand.selectedMetaPage?.access_token || process.env.META_ACCESS_TOKEN;
+    const adAccountId = brand.metaAdAccountId || process.env.META_AD_ACCOUNT_ID;
+    const { createMetaAdCampaign } = await import('./metaAndCloudSuiteService');
+
+    const slices = [
+        {
+            key: 'page_followers',
+            labelAr: 'متابعة للصفحة (أقوى محتوى أداءً)',
+            objective: 'OUTCOME_ENGAGEMENT',
+            optimizationGoal: 'PAGE_LIKES',
+            sharePct: Math.round((pctFollowers / pctSum) * 100),
+            budgetEgp: alloc(pctFollowers),
+            sourcePostIds: topPostId ? [topPostId] : [],
+            destination: brand.facebookUrl || canonicalAppUrl,
+            pixelEvents: ['PageView'],
+        },
+        {
+            key: 'engagement_boost',
+            labelAr: 'تفاعل ورفع ريتش (نفس منشورات التحويل)',
+            objective: 'OUTCOME_ENGAGEMENT',
+            optimizationGoal: 'POST_ENGAGEMENT',
+            sharePct: Math.round((pctEngage / pctSum) * 100),
+            budgetEgp: alloc(pctEngage),
+            sourcePostIds: sharedPostIds,
+            destination: brand.facebookUrl || canonicalAppUrl,
+            pixelEvents: ['PageView', 'ViewContent'],
+        },
+        {
+            key: 'whatsapp_messages',
+            labelAr: 'تحويل رسائل لأيجنت المبيعات (واتساب/ماسنجر)',
+            objective: 'OUTCOME_LEADS',
+            optimizationGoal: 'CONVERSATIONS',
+            sharePct: Math.round((pctWa / pctSum) * 100),
+            budgetEgp: alloc(pctWa),
+            sourcePostIds: sharedPostIds,
+            destination: waDestination,
+            pixelEvents: ['Contact', 'Lead'],
+        },
+        {
+            key: 'app_conversion',
+            labelAr: 'تحويل مباشر للتطبيق والمتجر',
+            objective: 'OUTCOME_SALES',
+            optimizationGoal: 'OFFSITE_CONVERSIONS',
+            sharePct: Math.round((pctApp / pctSum) * 100),
+            budgetEgp: alloc(pctApp),
+            sourcePostIds: sharedPostIds,
+            destination: canonicalAppUrl,
+            pixelEvents: ['ViewContent', 'InitiateCheckout', 'Schedule', 'Purchase'],
+        },
+    ];
+
+    const targeting = {
+        country: 'EG',
+        locations: ['القاهرة الجديدة', 'الشيخ زايد', 'المعادي', 'الإسكندرية', 'المنصورة'],
+        ageRange: '24-55',
+        gender: 'ALL',
+        interests: [brand.businessType || 'خدمات وأعمال', 'تسوق إلكتروني'],
+    };
+
+    const launchedSlices: any[] = [];
+    for (const slice of slices) {
+        const dailyBudget = Math.max(50, Math.round(slice.budgetEgp / 7));
+        let metaRes: any = null;
+        try {
+            metaRes = await createMetaAdCampaign({
+                token,
+                adAccountId,
+                campaignName: `${brand.name} [${slice.key}]`,
+                objective: slice.objective,
+                dailyBudget,
+                currency: 'EGP',
+                targeting,
+                creative: { hook, destination: slice.destination, postIds: slice.sourcePostIds },
+            });
+        } catch (err: any) {
+            console.warn(`[4-Split Ads] ${slice.key} dispatch note:`, err?.message);
+        }
+        launchedSlices.push({
+            ...slice,
+            dailySpendEgp: dailyBudget,
+            status: metaRes?.liveMetaDispatched ? 'ACTIVE_LIVE' : 'PREPARED_PENDING_META_TOKEN',
+            liveMetaDispatched: Boolean(metaRes?.liveMetaDispatched),
+            metaCampaignId: metaRes?.campaignId || null,
+        });
+    }
+
+    const suite = {
+        id: `camp4_${Date.now()}`,
+        brandId: brand.id,
+        brandName: brand.name,
+        platform: params.platform || 'meta',
+        architecture: '4_split_synergy',
+        totalBudgetEgp: totalBudget,
+        durationDays: 7,
+        topPerformerPostId: topPostId || null,
+        sharedCreativePostIds: sharedPostIds,
+        requiresMetaSetup: !token || !adAccountId,
+        slices: launchedSlices,
+        status: launchedSlices.some((s) => s.liveMetaDispatched)
+            ? 'ACTIVE_LIVE'
+            : 'PREPARED_PENDING_META_TOKEN',
+        createdAt: new Date().toISOString(),
+    };
+
+    try {
+        const camps = readPersistentJson<any[]>('campaigns.json', []);
+        const nextCamps = Array.isArray(camps) ? [suite, ...camps].slice(0, 100) : [suite];
+        savePersistentJson('t2_campaigns', 'campaigns.json', nextCamps);
+    } catch (e: any) {
+        console.warn('[4-Split Ads] Save error:', e?.message);
+    }
+
+    broadcastGatewayEvent('CAMPAIGN_4SPLIT_LAUNCHED', suite);
+    return suite;
+}
+
 /**
  * BRIDGE 4: Self-Optimizing Profit & Conversion Loop (Live Conversations + Gemini + Prompt Sync)
  */

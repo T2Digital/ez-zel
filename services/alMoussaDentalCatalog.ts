@@ -25,13 +25,19 @@ const ASSET_BASE = 'https://t2os.app/dental-assets';
 
 const IMG = {
   checkup: `${ASSET_BASE}/services/checkup_xray.jpg`,
+  wisdom: `${ASSET_BASE}/services/wisdom_tooth.jpg`,
+  kids: `${ASSET_BASE}/services/kids_dental.jpg`,
   cleaning: `${ASSET_BASE}/services/cleaning_whitening.jpg`,
+  whitening: `${ASSET_BASE}/services/teeth_whitening.jpg`,
   surgery: `${ASSET_BASE}/services/oral_surgery.jpg`,
   endo: `${ASSET_BASE}/services/root_canal.jpg`,
   filling: `${ASSET_BASE}/services/cosmetic_filling.jpg`,
   ortho: `${ASSET_BASE}/services/orthodontics.jpg`,
+  retainer: `${ASSET_BASE}/services/clear_aligners.jpg`,
   crowns: `${ASSET_BASE}/services/crowns_veneers.jpg`,
+  emax: `${ASSET_BASE}/services/emax_veneers.jpg`,
   dentures: `${ASSET_BASE}/services/dentures.jpg`,
+  nightGuard: `${ASSET_BASE}/services/night_guard.jpg`,
   gum: `${ASSET_BASE}/services/gum_care.jpg`,
   implant: `${ASSET_BASE}/services/dental_implants.jpg`,
 };
@@ -119,67 +125,67 @@ function svc(
 export const AL_MOUSSA_DENTAL_SERVICES: DentalServiceItem[] = [
   // الكشف والأشعة
   svc('moussa_exam', 'الكشف', 'الكشف والأشعة', 100, '100 ج.م', IMG.checkup, '20 دقيقة'),
-  svc('moussa_xray', 'الأشعة', 'الكشف والأشعة', 185, '185 ج.م', IMG.checkup, '15 دقيقة'),
+  svc('moussa_xray', 'الأشعة', 'الكشف والأشعة', 185, '185 ج.م', IMG.wisdom, '15 دقيقة'),
 
   // قسم الجراحة
   svc('moussa_surg_extract', 'خلع ضرس أو جذر عادي', 'قسم الجراحة', 420, '420 ج.م', IMG.surgery),
-  svc('moussa_surg_milk', 'خلع سنة لبنية', 'قسم الجراحة', 310, '310 ج.م', IMG.surgery, '20 دقيقة'),
+  svc('moussa_surg_milk', 'خلع سنة لبنية', 'قسم الجراحة', 310, '310 ج.م', IMG.kids, '20 دقيقة'),
   svc('moussa_surg_surgical', 'خلع جراحي', 'قسم الجراحة', 530, '530 ج.م', IMG.surgery),
-  svc('moussa_surg_wisdom', 'خلع ضرس عقل', 'قسم الجراحة', 820, '820 ج.م', IMG.surgery),
-  svc('moussa_surg_wisdom_partial', 'خلع ضرس عقل مدفون جزئياً', 'قسم الجراحة', 1100, '1,100 ج.م', IMG.surgery, '45–60 دقيقة'),
+  svc('moussa_surg_wisdom', 'خلع ضرس عقل', 'قسم الجراحة', 820, '820 ج.م', IMG.wisdom),
+  svc('moussa_surg_wisdom_partial', 'خلع ضرس عقل مدفون جزئياً', 'قسم الجراحة', 1100, '1,100 ج.م', IMG.wisdom, '45–60 دقيقة'),
   svc('moussa_surg_wisdom_full', 'خلع ضرس عقل جراحياً', 'قسم الجراحة', 1550, 'يبدأ من 1,550 إلى 4,530 ج.م', IMG.surgery, '60 دقيقة'),
-  svc('moussa_surg_wound', 'تنظيف الجرح', 'قسم الجراحة', 340, '340 ج.م', IMG.surgery, '20 دقيقة'),
+  svc('moussa_surg_wound', 'تنظيف الجرح', 'قسم الجراحة', 340, '340 ج.م', IMG.gum, '20 دقيقة'),
 
   // قسم حشوات العصب
   svc('moussa_endo_rotary', 'حشو عصب روتاري + كمبوزيت + (1 أشعة فقط)', 'قسم حشوات العصب', 2370, '2,370 ج.م', IMG.endo, '60 دقيقة'),
-  svc('moussa_endo_kids_partial', 'حشو عصب أطفال جزئي', 'قسم حشوات العصب', 1110, '1,110 ج.م', IMG.endo),
-  svc('moussa_endo_kids_full', 'حشو عصب أطفال كلي', 'قسم حشوات العصب', 1230, '1,230 ج.م', IMG.endo),
+  svc('moussa_endo_kids_partial', 'حشو عصب أطفال جزئي', 'قسم حشوات العصب', 1110, '1,110 ج.م', IMG.kids),
+  svc('moussa_endo_kids_full', 'حشو عصب أطفال كلي', 'قسم حشوات العصب', 1230, '1,230 ج.م', IMG.kids),
   svc('moussa_endo_retreat', 'إعادة حشو عصب روتاري + كمبوزيت', 'قسم حشوات العصب', 3110, '3,110 ج.م', IMG.endo, '75 دقيقة'),
-  svc('moussa_endo_mta', 'إضافة MTA', 'قسم حشوات العصب', 640, '640 ج.م', IMG.endo, '20 دقيقة'),
+  svc('moussa_endo_mta', 'إضافة MTA', 'قسم حشوات العصب', 640, '640 ج.م', IMG.filling, '20 دقيقة'),
 
   // قسم الحشو التجميلي
   svc('moussa_fill_amalgam', 'حشو بلاتيني', 'قسم الحشو التجميلي', 840, '840 ج.م', IMG.filling),
-  svc('moussa_fill_glass', 'حشو جلاس', 'قسم الحشو التجميلي', 1105, '1,105 ج.م', IMG.filling),
+  svc('moussa_fill_glass', 'حشو جلاس', 'قسم الحشو التجميلي', 1105, '1,105 ج.م', IMG.crowns),
   svc('moussa_fill_composite', 'حشو كومبوزيت', 'قسم الحشو التجميلي', 1230, '1,230 ج.م', IMG.filling),
-  svc('moussa_fill_kids', 'حشو كومبوزيت أطفال', 'قسم الحشو التجميلي', 650, '650 ج.م', IMG.filling),
-  svc('moussa_fill_front', 'حشو كومبوزيت تجميلي أمامي', 'قسم الحشو التجميلي', 1620, '1,620 ج.م', IMG.filling, '45–60 دقيقة'),
-  svc('moussa_fill_post', 'دعامة فايبر أو ميتال', 'قسم الحشو التجميلي', 1120, '1,120 ج.م', IMG.filling),
-  svc('moussa_fill_crystal', 'فص كريستال', 'قسم الحشو التجميلي', 350, '350 ج.م', IMG.cleaning, '20 دقيقة'),
+  svc('moussa_fill_kids', 'حشو كومبوزيت أطفال', 'قسم الحشو التجميلي', 650, '650 ج.م', IMG.kids),
+  svc('moussa_fill_front', 'حشو كومبوزيت تجميلي أمامي', 'قسم الحشو التجميلي', 1620, '1,620 ج.م', IMG.emax, '45–60 دقيقة'),
+  svc('moussa_fill_post', 'دعامة فايبر أو ميتال', 'قسم الحشو التجميلي', 1120, '1,120 ج.م', IMG.implant),
+  svc('moussa_fill_crystal', 'فص كريستال', 'قسم الحشو التجميلي', 350, '350 ج.م', IMG.whitening, '20 دقيقة'),
 
   // قسم التقويم
-  svc('moussa_ortho_hawley', 'مثبت التقويم (هولي)', 'قسم التقويم', 2210, '2,210 ج.م', IMG.ortho),
-  svc('moussa_ortho_clear', 'مثبت التقويم (رابر)', 'قسم التقويم', 1840, '1,840 ج.م', IMG.ortho),
-  svc('moussa_ortho_remove', 'فك التقويم', 'قسم التقويم', 1550, '1,550 ج.م', IMG.ortho),
+  svc('moussa_ortho_hawley', 'مثبت التقويم (هولي)', 'قسم التقويم', 2210, '2,210 ج.م', IMG.retainer),
+  svc('moussa_ortho_clear', 'مثبت التقويم (رابر)', 'قسم التقويم', 1840, '1,840 ج.م', IMG.retainer),
+  svc('moussa_ortho_remove', 'فك التقويم', 'قسم التقويم', 1550, '1,550 ج.م', IMG.cleaning),
   svc('moussa_ortho_bracket', 'تركيب الفص في البراكت', 'قسم التقويم', 510, '510 ج.م', IMG.ortho, '20 دقيقة'),
   svc('moussa_ortho_install', 'تركيب التقويم', 'قسم التقويم', 5180, 'يبدأ من 5,180 ج.م', IMG.ortho, '60–90 دقيقة'),
 
   // قسم التنظيف والتجميل
   svc('moussa_clean_scaling', 'تنظيف جير', 'قسم التنظيف والتجميل', 640, '640 ج.م', IMG.cleaning),
-  svc('moussa_clean_pocket', 'تنظيف بوكيت', 'قسم التنظيف والتجميل', 410, '410 ج.م', IMG.cleaning),
+  svc('moussa_clean_pocket', 'تنظيف بوكيت', 'قسم التنظيف والتجميل', 410, '410 ج.م', IMG.gum),
   svc('moussa_clean_polish', 'تلميع الأسنان', 'قسم التنظيف والتجميل', 350, '350 ج.م', IMG.cleaning, '20 دقيقة'),
   svc('moussa_clean_depig', 'توريد اللثة', 'قسم التنظيف والتجميل', 3130, '3,130 ج.م', IMG.gum, '45–60 دقيقة'),
-  svc('moussa_clean_antispot', 'أنتي سبوت للسنة (تبييض داخلي للأسنان اللبنية)', 'قسم التنظيف والتجميل', 1510, '1,510 ج.م', IMG.cleaning),
-  svc('moussa_clean_whitespot', 'إزالة التصبغات البيضاء (للفك)', 'قسم التنظيف والتجميل', 3210, '3,210 ج.م', IMG.cleaning),
-  svc('moussa_clean_laser', 'تبييض ليزر', 'قسم التنظيف والتجميل', 4350, '4,350 ج.م', IMG.cleaning, '45–60 دقيقة'),
+  svc('moussa_clean_antispot', 'أنتي سبوت للسنة (تبييض داخلي للأسنان اللبنية)', 'قسم التنظيف والتجميل', 1510, '1,510 ج.م', IMG.kids),
+  svc('moussa_clean_whitespot', 'إزالة التصبغات البيضاء (للفك)', 'قسم التنظيف والتجميل', 3210, '3,210 ج.م', IMG.emax),
+  svc('moussa_clean_laser', 'تبييض ليزر', 'قسم التنظيف والتجميل', 4350, '4,350 ج.م', IMG.whitening, '45–60 دقيقة'),
 
   // قسم التركيبات الثابتة
   svc('moussa_crown_porcelain', 'طربوش بورسلين', 'قسم التركيبات الثابتة', 1690, '1,690 ج.م', IMG.crowns),
   svc('moussa_crown_zircon', 'طربوش زيركون', 'قسم التركيبات الثابتة', 3430, '3,430 ج.م', IMG.crowns),
-  svc('moussa_crown_emax', 'طربوش / عدسة إيماكس', 'قسم التركيبات الثابتة', 3870, '3,870 ج.م', IMG.crowns),
-  svc('moussa_crown_zircomax', 'طربوش زركوماكس', 'قسم التركيبات الثابتة', 4110, '4,110 ج.م', IMG.crowns),
-  svc('moussa_crown_kids', 'طربوش أطفال استانلس', 'قسم التركيبات الثابتة', 1250, '1,250 ج.م', IMG.crowns),
-  svc('moussa_crown_cement', 'لزق الطربوش', 'قسم التركيبات الثابتة', 350, '350 ج.م', IMG.crowns, '15 دقيقة'),
+  svc('moussa_crown_emax', 'طربوش / عدسة إيماكس', 'قسم التركيبات الثابتة', 3870, '3,870 ج.م', IMG.emax),
+  svc('moussa_crown_zircomax', 'طربوش زركوماكس', 'قسم التركيبات الثابتة', 4110, '4,110 ج.م', IMG.emax),
+  svc('moussa_crown_kids', 'طربوش أطفال استانلس', 'قسم التركيبات الثابتة', 1250, '1,250 ج.م', IMG.kids),
+  svc('moussa_crown_cement', 'لزق الطربوش', 'قسم التركيبات الثابتة', 350, '350 ج.م', IMG.filling, '15 دقيقة'),
 
   // قسم التركيبات المتحركة
   svc('moussa_dent_acrylic_1', 'طقم إكليرك متحرك (فك واحد)', 'قسم التركيبات المتحركة', 3550, '3,550 ج.م', IMG.dentures),
   svc('moussa_dent_acrylic_2', 'طقم إكليرك متحرك (فكين)', 'قسم التركيبات المتحركة', 7440, '7,440 ج.م', IMG.dentures),
-  svc('moussa_dent_acrylic_tooth', 'سنة إكليرك أو ضرس', 'قسم التركيبات المتحركة', 1230, '1,230 ج.م', IMG.dentures),
+  svc('moussa_dent_acrylic_tooth', 'سنة إكليرك أو ضرس', 'قسم التركيبات المتحركة', 1230, '1,230 ج.م', IMG.crowns),
   svc('moussa_dent_flex_1', 'طقم فليكسبول ألماني متحرك (فك واحد)', 'قسم التركيبات المتحركة', 5600, '5,600 ج.م', IMG.dentures),
   svc('moussa_dent_flex_2', 'طقم فليكسبول ألماني متحرك (فكين)', 'قسم التركيبات المتحركة', 11200, '11,200 ج.م', IMG.dentures),
-  svc('moussa_dent_flex_tooth', 'سنة فليكس أو ضرس', 'قسم التركيبات المتحركة', 1840, '1,840 ج.م', IMG.dentures),
-  svc('moussa_dent_ng_1', 'نايت جارد (للفك)', 'قسم التركيبات المتحركة', 1210, '1,210 ج.م', IMG.dentures),
-  svc('moussa_dent_ng_2', 'نايت جارد (للفكين)', 'قسم التركيبات المتحركة', 2420, '2,420 ج.م', IMG.dentures),
-  svc('moussa_dent_spacer', 'حافظ مسافة', 'قسم التركيبات المتحركة', 1550, '1,550 ج.م', IMG.dentures),
+  svc('moussa_dent_flex_tooth', 'سنة فليكس أو ضرس', 'قسم التركيبات المتحركة', 1840, '1,840 ج.م', IMG.crowns),
+  svc('moussa_dent_ng_1', 'نايت جارد (للفك)', 'قسم التركيبات المتحركة', 1210, '1,210 ج.م', IMG.nightGuard),
+  svc('moussa_dent_ng_2', 'نايت جارد (للفكين)', 'قسم التركيبات المتحركة', 2420, '2,420 ج.م', IMG.nightGuard),
+  svc('moussa_dent_spacer', 'حافظ مسافة', 'قسم التركيبات المتحركة', 1550, '1,550 ج.م', IMG.kids),
 
   // قسم علاج اللثة
   svc('moussa_gum_full', 'قص لثة فك كامل', 'قسم علاج اللثة', 4550, '4,550 ج.م', IMG.gum),
