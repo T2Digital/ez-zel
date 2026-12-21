@@ -445,7 +445,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         phone: canonicalPhone,
         address: savedHub.address || storefront.address || brand?.address || "",
         appUrl,
-        adminUrl: ssoStoreAdminUrl || `${appUrl.replace(/\/$/, "")}/?admin=1`,
+        adminUrl: ssoStoreAdminUrl || `${publicBase}/client/${encodeURIComponent(brand?.slug || slug)}?token=${encodeURIComponent(portalTok)}`,
         ssoStoreAdminUrl: ssoStoreAdminUrl,
         clientPortalUrl: `${publicBase}/client/${encodeURIComponent(brand?.slug || slug)}?token=${encodeURIComponent(portalTok)}`,
         portalToken: portalTok,

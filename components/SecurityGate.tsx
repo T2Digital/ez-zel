@@ -131,8 +131,10 @@ const SecurityGate: React.FC<Props> = ({ user, onUnlock, onLogout }) => {
                 )}
             </div>
             <h1 className="text-2xl font-black text-white tracking-tight">خزنة {user.shadowName || 'الظل'}</h1>
-            <p className="text-white/40 text-xs font-bold uppercase tracking-[0.2em] mt-1">
-                {isSettingPin ? 'إعداد رمز المرور الجديد' : (status === 'error' ? 'المصادقة فشلت' : 'Biometric Security Active')}
+            <p className="text-white/60 text-xs font-bold mt-2 max-w-xs mx-auto leading-relaxed">
+                {isSettingPin
+                  ? 'قفل أمان اختياري (4 أرقام) لحماية بياناتك وملاحظاتك الخاصة — يمكنك إعداده الآن أو تخطيه والدخول مباشرة.'
+                  : (status === 'error' ? 'المصادقة فشلت — حاول مرة أخرى' : 'قفل الأمان مفعّل لحماية حسابك')}
             </p>
         </div>
 
@@ -170,8 +172,17 @@ const SecurityGate: React.FC<Props> = ({ user, onUnlock, onLogout }) => {
                     />
                 </div>
                 <button className="w-full py-4 bg-white text-black font-black rounded-2xl hover:scale-[1.02] active:scale-95 transition-all">
-                    {isSettingPin ? 'إعداد الـ PIN' : 'فتح الخزنة'}
+                    {isSettingPin ? 'حفظ الـ PIN والدخول' : 'فتح الخزنة'}
                 </button>
+                {isSettingPin && (
+                    <button
+                        type="button"
+                        onClick={onUnlock}
+                        className="w-full py-3 text-xs font-bold text-cyan-300 hover:text-cyan-200 border border-cyan-500/30 rounded-2xl mt-3 bg-cyan-500/10 cursor-pointer transition-colors"
+                    >
+                        إعداد لاحقاً (تخطي والدخول للوحة التحكم)
+                    </button>
+                )}
                 {!isSettingPin && (
                     <button type="button" onClick={() => setShowPin(false)} className="w-full py-4 text-xs font-bold text-white/30 hover:text-white mt-2">
                         العودة للبصمة
