@@ -127,25 +127,40 @@ export function resolveRealStudioClinicFromList(
     return { clinicId: "brand_1779847291377", matchedBrand: found || null };
   }
 
-  const needle = String(explicitArg || targetBrand?.name || brandId || message || "").toLowerCase();
-  // Prefer brands that actually have a connected Meta page or genuine name match
+  const needle = String(explicitArg || targetBrand?.name || brandId || message || "").toLowerCase().trim();
+  const isSafeSubstring = (a: string, b: string) => a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a));
+  // 1) Exact match FIRST (prevents 2-letter brands like "ai" from colliding with unrelated names)
+  const exactMatch = validList.find((sb: any) => {
+    const idL = String(sb.id || "").toLowerCase();
+    const slugL = String(sb.slug || sb.landingPageConfig?.brandSlug || "").toLowerCase();
+    const nameL = String(sb.name || "").toLowerCase().trim();
+    const enL = String(sb.englishName || "").toLowerCase().trim();
+    const tId = String(brandId || "").toLowerCase().trim();
+    const tName = String(targetBrand?.name || "").toLowerCase().trim();
+    return (
+      (tId && (idL === tId || slugL === tId)) ||
+      (tName && (nameL === tName || enL === tName)) ||
+      (needle && (idL === needle || slugL === needle || nameL === needle || enL === needle))
+    );
+  });
+  if (exactMatch?.id) {
+    return { clinicId: String(exactMatch.id), matchedBrand: exactMatch };
+  }
+  // 2) Fuzzy match ONLY for names >= 4 chars (prefer brands with connected Meta page)
   const matched =
     validList.find(
       (sb: any) =>
         sb.selectedMetaPage?.id &&
-        (String(sb.id).toLowerCase() === String(brandId || "").toLowerCase() ||
-          (sb.name && needle.includes(String(sb.name).toLowerCase())) ||
-          (sb.englishName && needle.includes(String(sb.englishName).toLowerCase())) ||
+        ((sb.name && isSafeSubstring(needle, String(sb.name).toLowerCase())) ||
+          (sb.englishName && isSafeSubstring(needle, String(sb.englishName).toLowerCase())) ||
           (targetBrand?.name &&
-            (String(sb.name || "").includes(targetBrand.name) || targetBrand.name.includes(String(sb.name || "")))))
+            (isSafeSubstring(String(sb.name || ""), targetBrand.name))))
     ) ||
     validList.find(
       (sb: any) =>
-        String(sb.id).toLowerCase() === String(brandId || "").toLowerCase() ||
-        (sb.name && needle.includes(String(sb.name).toLowerCase())) ||
-        (sb.englishName && needle.includes(String(sb.englishName).toLowerCase())) ||
-        (targetBrand?.name &&
-          (String(sb.name || "").includes(targetBrand.name) || targetBrand.name.includes(String(sb.name || ""))))
+        (sb.name && isSafeSubstring(needle, String(sb.name).toLowerCase())) ||
+        (sb.englishName && isSafeSubstring(needle, String(sb.englishName).toLowerCase())) ||
+        (targetBrand?.name && isSafeSubstring(String(sb.name || ""), targetBrand.name))
     );
 
   if (matched?.id) {

@@ -599,17 +599,30 @@ ${isAdminLiveSession ? "- لمعرفة كل البراندات في المنظو
                           normArBrand(liveBrandName),
                           normArBrand(liveBrandId),
                         ].filter(Boolean);
-                        const matchStudio = listArr.find((s: any) => {
+                        // 1) Exact match FIRST (prevents 2-letter names like "ai" from colliding with unrelated brands via .includes())
+                        const matchStudioExact = listArr.find((s: any) => {
                           const sId = normArBrand(s?.id);
                           const sSlug = normArBrand(s?.slug || s?.landingPageConfig?.brandSlug);
-                          const sName = normArBrand(s?.name || s?.englishName);
+                          const sName = normArBrand(s?.name);
+                          const sEn = normArBrand(s?.englishName);
                           return candNorms.some(
                             (cn) =>
                               (sId && sId === cn) ||
                               (sSlug && sSlug === cn) ||
-                              (sName && cn.length >= 2 && (sName === cn || sName.includes(cn) || cn.includes(sName)))
+                              (sName && sName === cn) ||
+                              (sEn && sEn === cn)
                           );
                         });
+                        // 2) Substring fallback ONLY for names >= 4 chars (never "ai"!)
+                        const matchStudioFuzzy = !matchStudioExact
+                          ? listArr.find((s: any) => {
+                              const sName = normArBrand(s?.name || s?.englishName);
+                              return candNorms.some(
+                                (cn) => sName && cn.length >= 4 && (sName.includes(cn) || cn.includes(sName))
+                              );
+                            })
+                          : null;
+                        const matchStudio = matchStudioExact || matchStudioFuzzy;
                         if (matchStudio?.id) clinicId = String(matchStudio.id);
                       } catch {}
                     }
