@@ -3775,11 +3775,13 @@ test("87) 7th App Engine (personal_brand) & Jarvis Knowledge of Virtual Computer
 
   const brainSrc = fs.readFileSync(path.join(process.cwd(), "services", "jarvisBrainEngine.ts"), "utf8");
   assert.ok(
-    brainSrc.includes("run_flow_tool") &&
+    brainSrc.includes("run_google_flow_video") &&
+      brainSrc.includes("launch_four_split_ad_campaign") &&
+      brainSrc.includes("run_google_seo_ga4_agent") &&
       brainSrc.includes("run_pain_radar_scan") &&
       brainSrc.includes("run_mystery_shopper_audit") &&
       brainSrc.includes("personal_brand"),
-    "jarvisBrainEngine.ts Tito Master prompt must document Virtual Computer, Pain Radar, Swarm & all 7 engines"
+    "jarvisBrainEngine.ts Tito Master prompt must document Virtual Computer, 4-Split Ads, SEO/GA4 Agent, Pain Radar, Swarm & all 7 engines"
   );
 });
 

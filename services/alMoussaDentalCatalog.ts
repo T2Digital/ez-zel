@@ -276,7 +276,7 @@ export async function ensureAlMoussaDentalClinicsSeeded(): Promise<{ updatedCoun
       : fallbackIdentity.primaryColor;
     const existingCat = Array.isArray(cur.productsCatalog) ? cur.productsCatalog : [];
     const usesLocalAssets = existingCat.some((it: any) =>
-      typeof it?.imageUrl === 'string' && it.imageUrl.startsWith(`${ASSET_BASE}/services/`)
+      typeof it?.imageUrl === 'string' && it.imageUrl.includes('/dental-assets/services/teeth_whitening.jpg')
     );
     const alreadySynced =
       existingCat.length >= 58 &&

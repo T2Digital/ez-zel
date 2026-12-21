@@ -514,10 +514,11 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     if (downloadSelector) {
       try {
-        await page.waitForSelector(downloadSelector, { timeout: timeoutMs });
+        const dlBtn = scope.locator(downloadSelector).first();
+        await dlBtn.waitFor({ state: "visible", timeout: timeoutMs });
         const [dl] = await Promise.all([
           page.waitForEvent("download", { timeout: 30000 }),
-          page.locator(downloadSelector).first().click(),
+          dlBtn.click(),
         ]);
         await dl.saveAs(outPath);
         savedFile = true;
@@ -538,13 +539,22 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     }
 
     if (!savedFile) {
-      const videoSrc = await page
-        .evaluate(() => {
-          const vids = Array.from(document.querySelectorAll("video"));
-          const hit = vids.find((v) => v.currentSrc || v.src);
-          return hit ? hit.currentSrc || hit.src : "";
-        })
-        .catch(() => "");
+      let videoSrc = "";
+      try {
+        const innerVideo = scope.locator("video").first();
+        if ((await innerVideo.count()) > 0) {
+          videoSrc = (await innerVideo.getAttribute("src")) || (await innerVideo.evaluate((v) => v.currentSrc || v.src).catch(() => ""));
+        }
+      } catch {}
+      if (!videoSrc) {
+        videoSrc = await page
+          .evaluate(() => {
+            const vids = Array.from(document.querySelectorAll("video"));
+            const hit = vids.find((v) => v.currentSrc || v.src);
+            return hit ? hit.currentSrc || hit.src : "";
+          })
+          .catch(() => "");
+      }
 
       if (videoSrc && /^https?:\/\//i.test(videoSrc)) {
         const resp = await fetch(videoSrc);
@@ -578,6 +588,11 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
   } catch (err) {
     return res.status(500).json({ ok: false, status: "error", error: err?.message || "Flow job failed", logs });
   } finally {
+    for (const f of tempFiles) {
+      try {
+        if (f && fs.existsSync(f)) fs.unlinkSync(f);
+      } catch {}
+    }
     activeJobs = Math.max(0, activeJobs - 1);
     pruneOldDownloads();
   }
