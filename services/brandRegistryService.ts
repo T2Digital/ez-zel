@@ -34,6 +34,7 @@ export interface CanonicalBrandEntry {
 interface BrandRegistryState {
   defaultStage: BrandLifecycleStage;
   coreNineSeededV1?: boolean;
+  canonicalTenCuratedV1?: boolean;
   brands: Record<string, CanonicalBrandEntry>;
   updatedAt?: string;
 }
@@ -297,6 +298,78 @@ export const CORE_ADMIN_MANAGED_IDS = new Set(CORE_ACTIVE_BRANDS_SEED.map((s) =>
 
 function normalizeKey(id: string): string {
   return String(id || '').trim().toLowerCase();
+}
+
+export const CANONICAL_TEN_ACTIVE_IDS = [
+  'al_shomoukh_dentistry',
+  'crystal_teeth',
+  'mecca_dental',
+  'alkhalig_dental',
+  'socotra_dental',
+  'dental_district',
+  'tito_media',
+  't2_digital_os',
+  'clean_master',
+  'ai',
+] as const;
+
+/**
+ * One-time safe brand curation requested by owner:
+ * - Keeps strictly the 10 canonical brands active (6 dental clinics + tito_media + t2_digital_os + clean_master + ai).
+ * - Safely archives all other legacy/test brands into `paused_archive` WITHOUT deleting any record or OAuth token.
+ */
+export function ensureCanonicalTenActiveBrands(): { activeCount: number; archivedCount: number } {
+  const state = getBrandRegistryState();
+  if (state.canonicalTenCuratedV1) {
+    return { activeCount: CANONICAL_TEN_ACTIVE_IDS.length, archivedCount: 0 };
+  }
+
+  const keepSet = new Set<string>(CANONICAL_TEN_ACTIVE_IDS);
+  let archivedCount = 0;
+
+  for (const [k, entry] of Object.entries(state.brands || {})) {
+    const canon = String(entry?.canonicalId || k || '').toLowerCase();
+    const isKept =
+      keepSet.has(canon) ||
+      CANONICAL_TEN_ACTIVE_IDS.some((id) => areBrandIdsEquivalent(id, canon) || areBrandIdsEquivalent(id, entry?.slug || ''));
+    if (isKept) {
+      if (entry.lifecycleStage === 'paused_archive') {
+        entry.lifecycleStage = ['tito_media', 't2_digital_os', 'ai'].includes(canon) ? 'self_growth' : 'active_client';
+      }
+      entry.updatedAt = new Date().toISOString();
+    } else if (entry.lifecycleStage !== 'paused_archive') {
+      entry.lifecycleStage = 'paused_archive';
+      entry.updatedAt = new Date().toISOString();
+      archivedCount++;
+    }
+  }
+
+  for (const id of CANONICAL_TEN_ACTIVE_IDS) {
+    const existingKey = Object.keys(state.brands || {}).find(
+      (k) => areBrandIdsEquivalent(k, id) || areBrandIdsEquivalent(state.brands[k]?.canonicalId || '', id)
+    );
+    if (!existingKey) {
+      state.brands[id] = {
+        canonicalId: id,
+        slug: id,
+        name:
+          id === 't2_digital_os'
+            ? 'الظل — T2OS'
+            : id === 'ai'
+              ? 'ai'
+              : id,
+        lifecycleStage: ['tito_media', 't2_digital_os', 'ai'].includes(id) ? 'self_growth' : 'active_client',
+        accountOrigin: 'admin_managed',
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  state.canonicalTenCuratedV1 = true;
+  state.updatedAt = new Date().toISOString();
+  savePersistentJson(REGISTRY_DOC_KEY, REGISTRY_FILE, state);
+  console.log(`[BrandRegistry] Curated strictly to 10 active canonical brands; safely archived ${archivedCount} legacy/test entries.`);
+  return { activeCount: CANONICAL_TEN_ACTIVE_IDS.length, archivedCount };
 }
 
 export function getBrandRegistryState(): BrandRegistryState {

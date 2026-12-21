@@ -13,7 +13,7 @@ const QUADRANTS: Array<{
   { key: 'tl', label: 'TL Core', src: '/wall?matrix=1', title: 'T2OS Core TL', accent: '#38bdf8' },
   { key: 'tr', label: 'TR Tech', src: 'https://tech.t2os.app/wall?matrix=1', title: 'T2 Tech TR', accent: '#818cf8' },
   { key: 'bl', label: 'BL Studio', src: 'https://studio.t2os.app/wall?matrix=1', title: 'T2 Studio BL', accent: '#22d3ee' },
-  { key: 'br', label: 'BR Sales', src: 'https://sales.t2os.app/wall?matrix=1', title: 'T2 Sales BR', accent: '#34d399' },
+  { key: 'br', label: 'BR Sales', src: 'https://agent.t2os.app/wall?matrix=1', title: 'T2 Sales BR', accent: '#34d399' },
 ];
 
 /**

@@ -69,7 +69,7 @@ export function registerGeminiLiveSocketServer(
     try {
       const originHeader = String(req.headers.origin || req.headers.referer || "");
       if (originHeader) {
-        const allowedHosts = ["t2os.app", "www.t2os.app", "studio.t2os.app", "sales.t2os.app", "localhost", "127.0.0.1"];
+        const allowedHosts = ["t2os.app", "www.t2os.app", "studio.t2os.app", "agent.t2os.app", "sales.t2os.app", "localhost", "127.0.0.1"];
         let parsedHost = "";
         try {
           parsedHost = new URL(originHeader).hostname.toLowerCase();

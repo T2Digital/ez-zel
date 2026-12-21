@@ -366,7 +366,7 @@ export const CommandWallTL: React.FC = () => {
                 <a href="https://studio.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-cyan-300 flex items-center gap-1">
                   BL•03 Studio <ExternalLink className="w-2.5 h-2.5" />
                 </a>
-                <a href="https://sales.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-emerald-300 flex items-center gap-1">
+                <a href="https://agent.t2os.app/wall" target="_blank" rel="noreferrer" className="t2-obsidian-pill px-2.5 py-1 rounded-lg text-emerald-300 flex items-center gap-1">
                   BR•04 Sales <ExternalLink className="w-2.5 h-2.5" />
                 </a>
                 <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 flex items-center gap-1">

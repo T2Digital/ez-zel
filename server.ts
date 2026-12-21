@@ -209,6 +209,9 @@ async function startServer() {
   await import("./services/alMoussaDentalCatalog")
     .then((m) => m.ensureAlMoussaDentalClinicsSeeded())
     .catch((e: any) => console.warn("[AlMoussa Seed Warning]:", e?.message));
+  await import("./services/brandRegistryService")
+    .then((m) => m.ensureCanonicalTenActiveBrands())
+    .catch((e: any) => console.warn("[Canonical10 Curation Warning]:", e?.message));
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
 
