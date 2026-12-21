@@ -210,6 +210,64 @@ app.get("/api/screenshot", requireWorkerSecret, async (_req, res) => {
   }
 });
 
+async function downloadImageToTemp(urlOrData, prefix) {
+  const raw = String(urlOrData || "").trim();
+  if (!raw) return null;
+  if (raw.startsWith("data:image/")) {
+    const m = raw.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+    if (!m) return null;
+    const ext = m[1].includes("png") ? "png" : m[1].includes("webp") ? "webp" : "jpg";
+    const outPath = path.join("/tmp", `${prefix}_${Date.now()}.${ext}`);
+    fs.writeFileSync(outPath, Buffer.from(m[2], "base64"));
+    return outPath;
+  }
+  if (!/^https?:\/\//i.test(raw)) return null;
+  const resp = await fetch(raw, { signal: AbortSignal.timeout(20000) });
+  if (!resp.ok) return null;
+  const ctype = String(resp.headers.get("content-type") || "").toLowerCase();
+  const ext = ctype.includes("png") ? "png" : ctype.includes("webp") ? "webp" : "jpg";
+  const outPath = path.join("/tmp", `${prefix}_${Date.now()}.${ext}`);
+  const buf = Buffer.from(await resp.arrayBuffer());
+  fs.writeFileSync(outPath, buf);
+  return outPath;
+}
+
+async function resolveFlowScope(page, logs) {
+  for (const sel of ['iframe[src*="flow-applet-runner"]', 'iframe[src*="scf.usercontent.goog"]']) {
+    try {
+      const count = await page.locator(sel).count();
+      if (count > 0) {
+        logs.push(`Targeting Flow cross-origin iframe: ${sel}`);
+        return page.frameLocator(sel).first();
+      }
+    } catch {}
+  }
+  logs.push("Using outer page scope (no Flow iframe detected)");
+  return page;
+}
+
+async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
+  if (!filePath || !fs.existsSync(filePath)) return false;
+  try {
+    const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}"), div:has-text("${slotLabel}")`).last();
+    if ((await btn.count()) > 0) {
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null),
+        btn.click({ timeout: 5000 }).catch(() => null),
+      ]);
+      if (chooser) {
+        await chooser.setFiles(filePath);
+        logs.push(`Uploaded file to slot "${slotLabel}" via filechooser`);
+        await page.waitForTimeout(800);
+        return true;
+      }
+    }
+  } catch (e) {
+    logs.push(`Slot "${slotLabel}" upload warning: ${e?.message || e}`);
+  }
+  return false;
+}
+
 app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
   const jobId = String(req.body?.jobId || `flow_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
   const toolUrl = String(req.body?.toolUrl || "").trim();
@@ -218,6 +276,17 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
   const submitSelector = String(req.body?.submitSelector || "").trim();
   const downloadSelector = String(req.body?.downloadSelector || "").trim();
   const timeoutMs = Math.max(30000, Math.min(600000, Number(req.body?.timeoutSec || 360) * 1000));
+  const logoUrl = String(req.body?.logoUrl || "").trim();
+  const actorImageUrl = String(req.body?.actorImageUrl || "").trim();
+  const locationImageUrl = String(req.body?.locationImageUrl || "").trim();
+  const productImageUrl = String(req.body?.productImageUrl || "").trim();
+  const dialect = String(req.body?.dialect || "مصري").trim();
+  const duration = String(req.body?.duration || "8 ثوانٍ").trim();
+  const aspectRatio = String(req.body?.aspectRatio || "9:16").trim();
+  const resolution = String(req.body?.resolution || "720p").trim();
+  const engine = String(req.body?.engine || "Omni 1.2 Flash").trim();
+  const logoMode = String(req.body?.logoMode || "دمج ذكي (خام)").trim();
+  const autoProduce = req.body?.autoProduce !== false;
 
   if (!/^https?:\/\//i.test(toolUrl) || !prompt) {
     return res.status(400).json({ ok: false, error: "toolUrl and prompt are required" });
@@ -225,12 +294,13 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
   activeJobs++;
   const logs = [];
+  const tempFiles = [];
   const runSerialized = async () => {
   try {
     const page = await ensureBrowserPage();
     logs.push(`Opening tool URL: ${toolUrl}`);
     await page.goto(toolUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3500);
 
     const bodyText = await page.evaluate(() => document.body?.innerText?.slice(0, 4000) || "").catch(() => "");
     const gate = detectHumanVerificationGate(page.url(), bodyText);
@@ -247,8 +317,66 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       });
     }
 
+    // Target inside Google Flow cross-origin applet iframe
+    const scope = await resolveFlowScope(page, logs);
+    await page.waitForTimeout(1500);
+
+    // Best-effort option selection matching Studio Media | Logo Fusion Engine v3
+    const clickOption = async (label) => {
+      if (!label) return;
+      try {
+        const opt = scope.locator(`button:has-text("${label}")`).first();
+        if ((await opt.count()) > 0 && (await opt.isVisible())) {
+          await opt.click({ timeout: 3000 });
+          logs.push(`Selected option: ${label}`);
+        }
+      } catch {}
+    };
+
+    await clickOption(engine);
+    await clickOption(aspectRatio);
+    await clickOption(resolution);
+    await clickOption(duration);
+    await clickOption(dialect);
+    await clickOption(logoMode);
+
+    // Enable Auto-Production toggle ("إنتاج تلقائي") so all 4 stages execute automatically
+    if (autoProduce) {
+      try {
+        const autoBtn = scope.locator('button:has-text("إنتاج تلقائي"), label:has-text("إنتاج تلقائي")').first();
+        if ((await autoBtn.count()) > 0) {
+          const isChecked = (await autoBtn.getAttribute("aria-checked")) === "true";
+          if (!isChecked) {
+            await autoBtn.click({ timeout: 3000 });
+            logs.push("Enabled auto-production toggle (إنتاج تلقائي)");
+          }
+        }
+      } catch {}
+    }
+
+    // Download & upload real brand assets into exact Arabic slots
+    const slotMap = [
+      { label: "اللوجو", url: logoUrl, prefix: "logo" },
+      { label: "الممثل الثابت", url: actorImageUrl, prefix: "actor" },
+      { label: "إضافة موقع", url: locationImageUrl, prefix: "location" },
+      { label: "إضافة منتج", url: productImageUrl, prefix: "product" },
+    ];
+    for (const slot of slotMap) {
+      if (!slot.url) continue;
+      try {
+        const tmp = await downloadImageToTemp(slot.url, `${jobId}_${slot.prefix}`);
+        if (tmp) {
+          tempFiles.push(tmp);
+          await uploadToSlotByLabel(page, scope, slot.label, tmp, logs);
+        }
+      } catch (dlErr) {
+        logs.push(`Asset download skipped (${slot.label}): ${dlErr?.message || dlErr}`);
+      }
+    }
+
     const inputCandidates = [
       inputSelector,
+      'textarea[placeholder*="اوصف فكرة الإعلان"]',
       'textarea[placeholder]',
       'textarea',
       '[contenteditable="true"]',
@@ -258,7 +386,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     let filled = false;
     for (const sel of inputCandidates) {
       try {
-        const el = page.locator(sel).first();
+        const el = scope.locator(sel).first();
         if ((await el.count()) > 0 && (await el.isVisible())) {
           await el.click({ timeout: 5000 });
           await el.fill(prompt);
@@ -276,12 +404,13 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
         status: "selector_not_found",
         screenshotDataUrl,
         logs,
-        message: "تعذر العثور على حقل إدخال الأمر داخل أداة Google Flow. افتح شاشة الحاسوب الافتراضي واضبط Input Selector.",
+        message: "تعذر العثور على حقل إدخال الأمر داخل أداة Google Flow (تأكد من تسجيل الدخول وفتح أداة ستوديو ميديا).",
       });
     }
 
     const submitCandidates = [
       submitSelector,
+      'button:has-text("توليد الإعلان المدمج")',
       'button[type="submit"]',
       'button:has-text("Generate")',
       'button:has-text("Create")',
@@ -294,7 +423,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     for (const sel of submitCandidates) {
       try {
-        const btn = page.locator(sel).first();
+        const btn = scope.locator(sel).first();
         if ((await btn.count()) > 0 && (await btn.isVisible())) {
           await btn.click({ timeout: 5000 });
           clicked = true;

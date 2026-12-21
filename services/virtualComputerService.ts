@@ -21,12 +21,12 @@ const FLOW_JOBS_FILE = "flow_jobs.json";
 const DEFAULT_FLOW_TOOLS: FlowToolConfig[] = [
   {
     id: "flow_tool_1",
-    name: "أداة فلو 1 — ريلز المنتجات والإعلانات السريعة",
-    description: "الأداة المخصّصة الأولى داخل Google Flow لتوليد فيديوهات الريلز القصيرة بضغطة واحدة ورفعها لصالة الاعتماد.",
+    name: "ستوديو ميديا | Logo Fusion Engine v3 (أداة فلو 1)",
+    description: "الأداة المخصّصة الأولى داخل Google Flow: إنتاج تلقائي (إعداد + سيناريو + تصوير + نهائي) مع دمج الشعار والممثل والموقع والمنتج.",
     toolUrl: "https://flow.google.com/shared/tool/7805d68f-1983-4937-982c-c72e33d41810",
-    inputSelector: 'textarea[placeholder], textarea, [contenteditable="true"]',
-    submitSelector: 'button:has-text("Generate"), button:has-text("Create"), button[type="submit"]',
-    downloadSelector: 'button:has-text("Download"), a[download]',
+    inputSelector: 'textarea[placeholder*="اوصف فكرة الإعلان"], textarea[placeholder], textarea',
+    submitSelector: 'button:has-text("توليد الإعلان المدمج"), button:has-text("Generate"), button[type="submit"]',
+    downloadSelector: 'button:has-text("تحميل"), button:has-text("Download"), a[download]',
     defaultAspectRatio: "9:16",
     timeoutSec: 360,
     enabled: true,
@@ -248,6 +248,17 @@ export async function runGoogleFlowVideoJob(input: {
   prompt: string;
   title?: string;
   autoUploadToShowroom?: boolean;
+  logoUrl?: string;
+  actorImageUrl?: string;
+  productImageUrl?: string;
+  locationImageUrl?: string;
+  dialect?: string;
+  duration?: string;
+  aspectRatio?: string;
+  resolution?: string;
+  engine?: string;
+  logoMode?: string;
+  autoProduce?: boolean;
 }) {
   const tools = await listFlowTools();
   const tool = tools.find((t) => t.id === input.toolId) || tools[0];
@@ -307,6 +318,17 @@ export async function runGoogleFlowVideoJob(input: {
         submitSelector: tool.submitSelector || "",
         downloadSelector: tool.downloadSelector || "",
         timeoutSec: tool.timeoutSec || 360,
+        logoUrl: input.logoUrl || matchedBrand?.logoUrl || matchedBrand?.logo || "",
+        actorImageUrl: input.actorImageUrl || "",
+        productImageUrl: input.productImageUrl || matchedBrand?.productsCatalog?.[0]?.imageUrl || "",
+        locationImageUrl: input.locationImageUrl || "",
+        dialect: input.dialect || "مصري",
+        duration: input.duration || "8 ثوانٍ",
+        aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
+        resolution: input.resolution || "720p",
+        engine: input.engine || "Omni 1.2 Flash",
+        logoMode: input.logoMode || "دمج ذكي (خام)",
+        autoProduce: input.autoProduce !== false,
       }),
       signal: AbortSignal.timeout((Number(tool.timeoutSec || 360) + 30) * 1000),
     });
