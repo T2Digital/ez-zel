@@ -2,6 +2,7 @@ import { readPersistentJson, savePersistentJson } from './persistentStorage';
 
 export type SaasPlanId =
   | 'trial_7d'
+  | 'growth_6000'
   | 'starter_1750'
   | 'growth_5000'
   | 'pro_10000'
@@ -14,10 +15,13 @@ export interface SaasPlanSpec {
   priceEgp: number;
   adsBudgetEgp: number; // 50% dedicated Meta/TikTok/Google ads budget
   systemFeeEgp: number; // 50% system, AI agent & studio production
-  monthlyDesignsQuota: number; // -1 = unlimited
-  monthlyVideosQuota: number;  // -1 = unlimited
+  platformsCount: number; // Connected social/publishing platforms
+  domainIncluded: boolean; // Direct .com domain while subscription is active
+  hostingMode: 'multi_tenant' | 'dedicated_vercel';
+  monthlyDesignsQuota: number;
+  monthlyVideosQuota: number;
   monthlyWhatsappChats: number; // Explicit monthly WhatsApp quota pushed to T2 Agent
-  maxRevisionsPerPost: number; // -1 = unlimited
+  maxRevisionsPerPost: number;
   appAccessMode: 'full_app' | 'landing_page';
   featuresAr: string[];
 }
@@ -29,107 +33,135 @@ export const SAAS_PLANS: Record<SaasPlanId, SaasPlanSpec> = {
     priceEgp: 0,
     adsBudgetEgp: 0,
     systemFeeEgp: 0,
+    platformsCount: 2,
+    domainIncluded: false,
+    hostingMode: 'multi_tenant',
     monthlyDesignsQuota: 2,
     monthlyVideosQuota: 1,
     monthlyWhatsappChats: 500,
     maxRevisionsPerPost: 1,
     appAccessMode: 'full_app',
     featuresAr: [
-      'تطبيق ويب (متجر ERP أو تطبيق حجوزات CRM) جاهز للنشر طوال أسبوع التجربة بدون بطاقة بنكية',
-      'خطة محتوى أسبوع التجربة (2 تصميم + 1 فيديو ريلز — إجمالي 3 منشورات من تيتو ستوديو)',
+      'تطبيق ويب حي (متجر / عيادة / مطعم / كافيه / سيارات / عقارات / براند شخصي) بدون بطاقة بنكية',
+      'سرب التسويق الأورجانيك من قلب ألم جمهورك لجلب أول مبيعات قبل أي إعلانات ممولة',
+      'خطة محتوى أسبوع التجربة (2 تصميم + 1 فيديو ريلز من تيتو ستوديو)',
       'تجربة وكيل المبيعات والواتساب 24/7',
     ],
   },
-  starter_1750: {
-    id: 'starter_1750',
-    nameAr: 'باقة البداية — سيستم فقط بدون إعلانات (1,750 ج.م / شهر)',
-    priceEgp: 1750,
-    adsBudgetEgp: 0,
-    systemFeeEgp: 1750,
-    monthlyDesignsQuota: 8,
-    monthlyVideosQuota: 2,
-    monthlyWhatsappChats: 1500,
-    maxRevisionsPerPost: 2,
-    appAccessMode: 'full_app',
-    featuresAr: [
-      'تطبيق ويب كامل (متجر إلكتروني ERP/POS أو تطبيق حجوزات CRM) بدون إلزام بميزانية إعلانات',
-      'وكيل مبيعات ذكي 24/7 على واتساب وماسنجر والتعليقات (حتى 1,500 محادثة/شهر)',
-      '8 تصميمات احترافية + 2 فيديو ريلز شهرياً من تيتو ستوديو',
-      'نصف الباقة غير مخصوم للإعلانات — تشغيل كامل للمنصة والأدوات',
-    ],
-  },
-  growth_5000: {
-    id: 'growth_5000',
-    nameAr: 'باقة النمو (5,000 ج.م / شهر)',
-    priceEgp: 5000,
-    adsBudgetEgp: 2500,
-    systemFeeEgp: 2500,
-    monthlyDesignsQuota: 16,
+  growth_6000: {
+    id: 'growth_6000',
+    nameAr: 'باقة النمو (6,000 ج.م / شهر)',
+    priceEgp: 6000,
+    adsBudgetEgp: 3000,
+    systemFeeEgp: 3000,
+    platformsCount: 3,
+    domainIncluded: false,
+    hostingMode: 'multi_tenant',
+    monthlyDesignsQuota: 12,
     monthlyVideosQuota: 4,
-    monthlyWhatsappChats: 4000,
+    monthlyWhatsappChats: 2000,
     maxRevisionsPerPost: 2,
     appAccessMode: 'full_app',
     featuresAr: [
-      '50% ميزانية إعلانات ممولة مُدارة (2,500 ج.م) + 50% سيستم وأجنت (2,500 ج.م)',
-      'تطبيق ويب متكامل (PWA + ERP/POS + سلة + فواتير مطبوعة + SEO/GEO)',
-      '16 تصميم جرافيك احترافي شهرياً',
-      '4 فيديوهات إعلانية/ريلز شهرياً',
-      'وكيل مبيعات ذكي 24/7 + ربط كامل للبكسلات والتحليلات',
-    ],
-  },
-  pro_10000: {
-    id: 'pro_10000',
-    nameAr: 'باقة البرو (10,000 ج.م / شهر)',
-    priceEgp: 10000,
-    adsBudgetEgp: 5000,
-    systemFeeEgp: 5000,
-    monthlyDesignsQuota: 30,
-    monthlyVideosQuota: 8,
-    monthlyWhatsappChats: 10000,
-    maxRevisionsPerPost: 3,
-    appAccessMode: 'full_app',
-    featuresAr: [
-      '50% ميزانية إعلانات ممولة مُدارة (5,000 ج.م) + 50% سيستم وأجنت (5,000 ج.م)',
-      'تطبيق ويب متكامل متعدد الفروع والموظفين',
-      '30 تصميم جرافيك شهرياً (محتوى يومي)',
-      '8 فيديوهات إعلانية شهرياً',
+      '50% ميزانية إعلانات ممولة مُدارة (3,000 ج.م) + 50% سيستم وأجنت (3,000 ج.م)',
+      'ربط وتشغيل 3 منصات تواصل اجتماعي + رادار ألم أسبوعي',
+      'تطبيق ويب/متجر متكامل على النظام المتعدد السريع (brand.t2os.app)',
+      '12 تصميم جرافيك احترافي + 4 فيديوهات ريلز شهرياً من تيتو ستوديو',
+      'وكيل مبيعات ذكي 24/7 حتى 2,000 رسالة AI/واتساب شهرياً',
     ],
   },
   enterprise_20000: {
     id: 'enterprise_20000',
-    nameAr: 'باقة المؤسسات والهيمنة VIP (25,000 ج.م / شهر)',
-    priceEgp: 25000,
-    adsBudgetEgp: 12500,
-    systemFeeEgp: 12500,
-    monthlyDesignsQuota: 45,
-    monthlyVideosQuota: 16,
-    monthlyWhatsappChats: 25000,
-    maxRevisionsPerPost: 5,
+    nameAr: 'باقة التوسع (20,000 ج.م / شهر)',
+    priceEgp: 20000,
+    adsBudgetEgp: 10000,
+    systemFeeEgp: 10000,
+    platformsCount: 5,
+    domainIncluded: true,
+    hostingMode: 'dedicated_vercel',
+    monthlyDesignsQuota: 25,
+    monthlyVideosQuota: 10,
+    monthlyWhatsappChats: 6000,
+    maxRevisionsPerPost: 4,
     appAccessMode: 'full_app',
     featuresAr: [
-      '50% ميزانية إعلانات ممولة مُدارة (12,500 ج.م) + 50% سيستم وأجنت (12,500 ج.م)',
-      'تطبيق ويب متكامل + إدارة حملات متعددة المنصات',
-      '45 تصميم جرافيك شهرياً + 16 فيديو إعلاني',
-      'تقارير أداء أسبوعية وأولوية دعم',
+      '50% ميزانية إعلانات ممولة مُدارة (10,000 ج.م) + 50% سيستم وأجنت (10,000 ج.م)',
+      'ربط وتشغيل 5 منصات + حملات رباعية مؤتمتة وسرب تسويق مستمر',
+      'متجر/تطبيق مستقل على Vercel + دومين .com مباشر طوال فترة سريان الاشتراك',
+      '25 تصميم جرافيك شهرياً + 10 فيديوهات ريلز شهرياً من تيتو ستوديو',
+      'وكيل مبيعات ذكي 24/7 حتى 6,000 رسالة AI/واتساب شهرياً',
     ],
   },
   sovereign_50000: {
     id: 'sovereign_50000',
-    nameAr: 'الشركات والوكالات — Corporate (حسب الطلب / 50,000 ج.م)',
+    nameAr: 'باقة السيادة (50,000 ج.م / شهر)',
     priceEgp: 50000,
     adsBudgetEgp: 25000,
     systemFeeEgp: 25000,
-    monthlyDesignsQuota: 80,
-    monthlyVideosQuota: 25,
-    monthlyWhatsappChats: 60000,
-    maxRevisionsPerPost: 10,
+    platformsCount: 8,
+    domainIncluded: true,
+    hostingMode: 'dedicated_vercel',
+    monthlyDesignsQuota: 60,
+    monthlyVideosQuota: 20,
+    monthlyWhatsappChats: 20000,
+    maxRevisionsPerPost: 8,
     appAccessMode: 'full_app',
     featuresAr: [
       '50% ميزانية إعلانات ممولة مُدارة (25,000 ج.م) + 50% سيستم وأجنت (25,000 ج.م)',
-      'سقف استخدام عادل شهري يصل إلى 80 تصميم + 25 فيديو ريلز (قابل للتوسعة بباقات إضافية)',
-      'تطبيق ويب مستقل بالكامل + دومين مخصص',
-      'مدير حساب وفريق تشغيل مخصص',
+      'ربط وتشغيل 8 منصات كاملة بأولوية تنفيذ ودعم مخصص',
+      'متجر/تطبيق مستقل على Vercel + دومين .com مباشر طوال فترة سريان الاشتراك',
+      'سقف استخدام عادل مرن: 60 تصميم + 20 فيديو ريلز شهرياً',
+      'وكيل مبيعات ذكي 24/7 حتى 20,000 رسالة AI/واتساب شهرياً',
     ],
+  },
+  // Legacy aliases kept strictly for existing database records
+  starter_1750: {
+    id: 'starter_1750',
+    nameAr: 'باقة النمو (6,000 ج.م / شهر)',
+    priceEgp: 6000,
+    adsBudgetEgp: 3000,
+    systemFeeEgp: 3000,
+    platformsCount: 3,
+    domainIncluded: false,
+    hostingMode: 'multi_tenant',
+    monthlyDesignsQuota: 12,
+    monthlyVideosQuota: 4,
+    monthlyWhatsappChats: 2000,
+    maxRevisionsPerPost: 2,
+    appAccessMode: 'full_app',
+    featuresAr: ['تم توحيد الباقات إلى 6,000 / 20,000 / 50,000 ج.م'],
+  },
+  growth_5000: {
+    id: 'growth_5000',
+    nameAr: 'باقة النمو (6,000 ج.م / شهر)',
+    priceEgp: 6000,
+    adsBudgetEgp: 3000,
+    systemFeeEgp: 3000,
+    platformsCount: 3,
+    domainIncluded: false,
+    hostingMode: 'multi_tenant',
+    monthlyDesignsQuota: 12,
+    monthlyVideosQuota: 4,
+    monthlyWhatsappChats: 2000,
+    maxRevisionsPerPost: 2,
+    appAccessMode: 'full_app',
+    featuresAr: ['تم توحيد الباقات إلى 6,000 / 20,000 / 50,000 ج.م'],
+  },
+  pro_10000: {
+    id: 'pro_10000',
+    nameAr: 'باقة النمو (6,000 ج.م / شهر)',
+    priceEgp: 6000,
+    adsBudgetEgp: 3000,
+    systemFeeEgp: 3000,
+    platformsCount: 3,
+    domainIncluded: false,
+    hostingMode: 'multi_tenant',
+    monthlyDesignsQuota: 12,
+    monthlyVideosQuota: 4,
+    monthlyWhatsappChats: 2000,
+    maxRevisionsPerPost: 2,
+    appAccessMode: 'full_app',
+    featuresAr: ['تم توحيد الباقات إلى 6,000 / 20,000 / 50,000 ج.م'],
   },
 };
 
@@ -169,20 +201,11 @@ export function resolveBrandPlanSpec(brand: any): SaasPlanSpec {
   if (rawPlan.includes('sovereign') || rawPlan.includes('50000') || amount >= (plans.sovereign_50000?.priceEgp || 50000)) {
     return plans.sovereign_50000 || SAAS_PLANS.sovereign_50000;
   }
-  if (rawPlan.includes('enterprise') || rawPlan.includes('25000') || rawPlan.includes('20000') || (amount >= (plans.enterprise_20000?.priceEgp || 25000) && amount < (plans.sovereign_50000?.priceEgp || 50000))) {
+  if (rawPlan.includes('enterprise') || rawPlan.includes('20000') || rawPlan.includes('25000') || (amount >= (plans.enterprise_20000?.priceEgp || 20000) && amount < (plans.sovereign_50000?.priceEgp || 50000))) {
     return plans.enterprise_20000 || SAAS_PLANS.enterprise_20000;
   }
-  if (rawPlan.includes('pro') || rawPlan.includes('10000') || (amount >= (plans.pro_10000?.priceEgp || 10000) && amount < (plans.enterprise_20000?.priceEgp || 25000))) {
-    return plans.pro_10000 || SAAS_PLANS.pro_10000;
-  }
-  if (rawPlan.includes('growth') || rawPlan.includes('5000') || amount >= 5000) {
-    return plans.growth_5000 || SAAS_PLANS.growth_5000;
-  }
-  if (rawPlan.includes('starter') || rawPlan.includes('1750') || (amount >= 1500 && amount < 5000)) {
-    return plans.starter_1750 || SAAS_PLANS.starter_1750;
-  }
-  if (amount > 0) {
-    return plans.starter_1750 || SAAS_PLANS.starter_1750;
+  if (rawPlan.includes('growth') || rawPlan.includes('6000') || rawPlan.includes('5000') || rawPlan.includes('pro') || rawPlan.includes('10000') || rawPlan.includes('starter') || rawPlan.includes('1750') || amount > 0) {
+    return plans.growth_6000 || SAAS_PLANS.growth_6000;
   }
   return plans.trial_7d || SAAS_PLANS.trial_7d;
 }

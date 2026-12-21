@@ -26,66 +26,46 @@ interface Props {
   onBack: () => void;
 }
 
-type PlanKey = 'starter_1750' | 'tier_5000' | 'tier_10000' | 'tier_25000' | 'tier_50000';
+type PlanKey = 'tier_6000' | 'tier_20000' | 'tier_50000';
 
 const PLAN_PRICING: Record<
   PlanKey,
   { id: PlanKey; shortLabel: string; name: string; monthly: number; yearly: number; yearlySavings: number; adsNote: string }
 > = {
-  starter_1750: {
-    id: 'starter_1750',
-    shortLabel: 'البداية 1,750',
-    name: 'باقة البداية — سيستم فقط بدون إعلانات',
-    monthly: 1750,
-    yearly: 17500,
-    yearlySavings: 3500,
-    adsNote: '100% للمنصة والوكيل الذكي بدون إلزام بميزانية إعلانات',
+  tier_6000: {
+    id: 'tier_6000',
+    shortLabel: 'النمو 6,000',
+    name: 'باقة النمو — 3 منصات (شاملة 3,000 ج.م إعلانات)',
+    monthly: 6000,
+    yearly: 60000,
+    yearlySavings: 12000,
+    adsNote: '3 منصات + تطبيق متعدد سريع + 12 تصميم و4 ريلز + 2,000 رسالة AI',
   },
-  tier_5000: {
-    id: 'tier_5000',
-    shortLabel: 'النمو 5,000',
-    name: 'باقة النمو الذهبي (شاملة 2,500 ج.م إعلانات)',
-    monthly: 5000,
-    yearly: 50000,
-    yearlySavings: 10000,
-    adsNote: 'نصف القيمة إعلانات ممولة مُدارة + تطبيق ومحتوى تيتو ستوديو',
-  },
-  tier_10000: {
-    id: 'tier_10000',
-    shortLabel: 'الريادة 10,000',
-    name: 'باقة الريادة Pro (شاملة 5,000 ج.م إعلانات)',
-    monthly: 10000,
-    yearly: 100000,
-    yearlySavings: 20000,
-    adsNote: 'محتوى يومي + 5,000 ج.م ميزانية إعلانات ممولة',
-  },
-  tier_25000: {
-    id: 'tier_25000',
-    shortLabel: 'المؤسسات 25,000',
-    name: 'باقة المؤسسات VIP (شاملة 12,500 ج.م إعلانات)',
-    monthly: 25000,
-    yearly: 250000,
-    yearlySavings: 50000,
-    adsNote: 'توسع متعدد الفروع + استراتيجية تسويق وإنتاج مرئي كامل',
+  tier_20000: {
+    id: 'tier_20000',
+    shortLabel: 'التوسع 20,000',
+    name: 'باقة التوسع — 5 منصات + دومين .com (شاملة 10,000 ج.م إعلانات)',
+    monthly: 20000,
+    yearly: 200000,
+    yearlySavings: 40000,
+    adsNote: '5 منصات + متجر Vercel مستقل + دومين .com طوال الاشتراك + 25 تصميم و10 ريلز',
   },
   tier_50000: {
     id: 'tier_50000',
-    shortLabel: 'الشركات 50,000',
-    name: 'باقة الشركات والوكالات Corporate',
+    shortLabel: 'السيادة 50,000',
+    name: 'باقة السيادة — 8 منصات + دومين .com (شاملة 25,000 ج.م إعلانات)',
     monthly: 50000,
     yearly: 500000,
     yearlySavings: 100000,
-    adsNote: 'أسطول براندات متعدد + دومينات مستقلة + إدارة شاملة 50/50',
+    adsNote: '8 منصات + متجر Vercel مستقل + دومين .com طوال الاشتراك + 60 تصميم و20 ريلز',
   },
 };
 
 function normalizePlanKey(raw?: string): PlanKey {
   const s = String(raw || '').trim().toLowerCase();
-  if (s === 'starter_1750' || s === 'starter') return 'starter_1750';
-  if (s === 'tier_10000' || s === 'pro_10000' || s === 'agency_unlimited') return 'tier_10000';
-  if (s === 'tier_25000' || s === 'enterprise_20000') return 'tier_25000';
   if (s === 'tier_50000' || s === 'sovereign_50000') return 'tier_50000';
-  return 'tier_5000';
+  if (s === 'tier_20000' || s === 'tier_25000' || s === 'enterprise_20000') return 'tier_20000';
+  return 'tier_6000';
 }
 
 const Payment: React.FC<Props> = ({
@@ -143,15 +123,11 @@ const Payment: React.FC<Props> = ({
   const basePrice = currentCycle === 'yearly' ? planSpec.yearly : planSpec.monthly;
   const finalPrice = Math.max(0, basePrice - discount);
   const priceEGP = finalPrice.toLocaleString();
-  const adsAllocation = activePlanKey === 'starter_1750' ? 0 : Math.round(basePrice / 2);
+  const adsAllocation = Math.round(basePrice / 2);
   const platformAllocation = basePrice - adsAllocation;
   const baseLabel = planSpec.name.replace(/\s*\(شاملة[^)]+\)/, '');
-  const planName = activePlanKey === 'starter_1750'
-    ? `${baseLabel} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'})`
-    : `${baseLabel} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'} — شاملة ${adsAllocation.toLocaleString()} ج.م إعلانات)`;
-  const dynamicAdsNote = activePlanKey === 'starter_1750'
-    ? '100% للمنصة والوكيل الذكي بدون إلزام بميزانية إعلانات'
-    : `${platformAllocation.toLocaleString()} ج.م للمنصة + ${adsAllocation.toLocaleString()} ج.م لمحفظة الإعلانات (50%)`;
+  const planName = `${baseLabel} (${currentCycle === 'yearly' ? 'سنوي' : 'شهري'} — شاملة ${adsAllocation.toLocaleString()} ج.م إعلانات)`;
+  const dynamicAdsNote = `${platformAllocation.toLocaleString()} ج.م للمنصة + ${adsAllocation.toLocaleString()} ج.م لمحفظة الإعلانات (50%)`;
 
   const WALLET_NUMBER = String((import.meta as any).env?.VITE_BUSINESS_WALLET_NUMBER || '').trim();
   const BUSINESS_INSTAPAY_HANDLE = String((import.meta as any).env?.VITE_BUSINESS_INSTAPAY_HANDLE || '').trim();
@@ -362,9 +338,9 @@ const Payment: React.FC<Props> = ({
           <p className="text-white/50 text-[11px]">{dynamicAdsNote}</p>
         </div>
 
-        {/* Compact Plan Switcher */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {(['starter_1750', 'tier_5000', 'tier_10000', 'tier_25000'] as PlanKey[]).map((key) => {
+        {/* Compact 3-Tier Plan Switcher */}
+        <div className="grid grid-cols-3 gap-2">
+          {(['tier_6000', 'tier_20000', 'tier_50000'] as PlanKey[]).map((key) => {
             const active = activePlanKey === key;
             return (
               <button

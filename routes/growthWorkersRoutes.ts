@@ -341,4 +341,31 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       return res.status(500).json({ ok: false, error: err?.message || "Outreach dispatch failed" });
     }
   });
+
+  // 3. Per-Brand Organic Pain Swarm (7-Day Trial Sales Engine — 0 EGP Ad Spend)
+  app.post("/api/admin/brands/:brandId/organic-pain-swarm", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const brandId = String(req.params.brandId || "").trim();
+      const { runBrandOrganicPainSwarm } = await import("../services/organicPainSwarmService");
+      const { getUnifiedGrowthBrands } = await import("../services/obsidianVaultService");
+      const found = getUnifiedGrowthBrands().find(
+        (b: any) =>
+          String(b?.id || "").toLowerCase() === brandId.toLowerCase() ||
+          String(b?.slug || "").toLowerCase() === brandId.toLowerCase()
+      );
+      const result = runBrandOrganicPainSwarm({
+        brandId,
+        brandName: String(req.body?.brandName || found?.name || brandId),
+        businessType: String(req.body?.businessType || found?.businessType || ""),
+        appTemplate: String(req.body?.appTemplate || found?.appTemplate || ""),
+        city: String(req.body?.city || found?.city || "مصر"),
+        liveUrl: String(req.body?.liveUrl || found?.liveUrl || found?.appUrl || "https://t2os.app"),
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Organic pain swarm failed" });
+    }
+  });
 }

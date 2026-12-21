@@ -8,24 +8,24 @@ const WhitePaper = lazy(() => import('./WhitePaper'));
 const JarvisBattleStationModal = lazy(() => import('./JarvisBattleStationModal').then(m => ({ default: m.JarvisBattleStationModal })));
 
 const JARVIS_WELCOME_SCRIPT =
-  'أهلاً بيك في منظومة T2OS من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال! عندك 7 أيام تجربة مجانية كاملة بكل المميزات بدون بطاقة بنكية، وبعدها باقة البداية 1,750 ج.م للسيستم فقط، أو باقات النمو من 5,000 ج.م نصفها إعلانات ممولة لنشاطك.';
+  'أهلاً بيك في منظومة T2OS من تيتو ديجيتال! عندك 7 أيام تجربة مجانية كاملة ومعاها سرب تسويق أورجانيك يجيب لك أول مبيعات قبل الإعلانات، وبعدها 3 باقات واضحة: النمو 6,000 ج.م لـ 3 منصات، التوسع 20,000 ج.م لـ 5 منصات ودومين خاص مباشر، والسيادة 50,000 ج.م لـ 8 منصات كاملة.';
 
 const PRICING_FAQS = [
   {
     q: 'ماذا تشمل فترة التجربة المجانية (7 أيام)؟',
-    a: 'تشمل متجر أو تطبيق حجز خاص ببراندك جاهز للنشر، وكيل مبيعات ذكي على واتساب وماسنجر والتعليقات، بالإضافة إلى 2 بوست احترافي و1 فيديو ريل لتبدأ التسويق فوراً بدون بطاقة بنكية.',
+    a: 'تشمل تطبيقك الحي (متجر / عيادة / مطعم / كافيه / سيارات / عقارات / براند شخصي)، سرب التسويق الأورجانيك من قلب ألم جمهورك لجلب أول مبيعات قبل الإعلانات الممولة، وكيل واتساب 24/7، بالإضافة إلى 2 تصميم و1 فيديو ريل بدون بطاقة بنكية.',
   },
   {
-    q: 'ما الفرق بين باقة البداية (1,750 ج.م) وباقة النمو الذهبي (5,000 ج.م)؟',
-    a: 'باقة البداية (1,750 ج.م شهرياً) تشغل لك السيستم كاملاً (المتجر أو تطبيق الحجوزات + الأجنت + 8 تصميمات و2 ريلز) بدون ميزانية إعلانات إجبارية. أما باقة النمو الذهبي (5,000 ج.م) فتشمل 2,500 ج.م للسيستم والإنتاج + 2,500 ج.م محفظة إعلانات ممولة مُدارة على ميتا وتيك توك.',
+    q: 'كيف يعمل الدومين الخاص والمستودع المستقل في باقتَي 20,000 و50,000؟',
+    a: 'بمجرد تفعيل باقة التوسع (20,000 ج.م) أو السيادة (50,000 ج.م) تحصل مباشرةً على متجر/تطبيق بمستودع مستقل على Vercel ودومين .com مخصص بدون اشتراط دفع 3 شهور مقدماً — ويبقى الدومين فعّالاً باسم براندك طوال فترة سريان الاشتراك، وعند عدم التجديد يُفصل تلقائياً.',
   },
   {
-    q: 'هل يوجد التزام طويل أو رسوم خفية؟',
-    a: 'لا توجد قيود تعاقد طويلة — تبدأ بـ 0 ج.م اليوم لمدة 7 أيام، ويمكنك الترقية أو الإيقاف في أي وقت.',
+    q: 'كيف تُقسّم ميزانية كل باقة (50% / 50%)؟',
+    a: 'نصف قيمة أي باقة يُخصص كمحفظة إعلانات ممولة مُدارة لنشاطك (3,000 / 10,000 / 25,000 ج.م)، والنصف الآخر لتشغيل المنصة والفريق الذكي وإنتاج المحتوى.',
   },
   {
     q: 'كيف يعمل نظام الإحالة والربح (10% عمولة مدى الحياة)؟',
-    a: 'تحصل على عمولة 10% كاش فوري ومدى الحياة على كل عميل يشترك عن طريق رابط الإحالة الخاص بك من باقة البداية حتى باقات المؤسسات.',
+    a: 'تحصل على عمولة 10% كاش فوري ومدى الحياة على كل عميل يشترك عن طريق رابط الإحالة الخاص بك في أي باقة.',
   },
 ];
 
@@ -121,7 +121,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
   const [isGreetingPlaying, setIsGreetingPlaying] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [selectedTier, setSelectedTier] = useState<'starter_1750' | 'tier_5000' | 'tier_10000' | 'tier_25000'>('tier_5000');
+  const [selectedTier, setSelectedTier] = useState<'tier_6000' | 'tier_20000' | 'tier_50000'>('tier_20000');
   const [selectedSectorId, setSelectedSectorId] = useState<string>(() => {
     try {
       const p = window.location.pathname.toLowerCase();
@@ -174,66 +174,55 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
 
   const tierList = [
     {
-      key: 'starter_1750' as const,
-      title: 'البداية (سيستم فقط)',
-      badge: 'بدون إعلانات إجبارية',
-      monthlyEgp: 1750,
-      monthlyUsd: 35,
-      adsMonthly: '0 ج.م (سيستم فقط)',
+      key: 'tier_6000' as const,
+      title: 'باقة النمو',
+      badge: '3 منصات',
+      monthlyEgp: 6000,
+      monthlyUsd: 120,
+      adsMonthly: '3,000 ج.م',
       features: [
-        '100% للمنصة — بدون إلزام بإعلانات',
-        'تطبيق متجر ERP أو تطبيق حجوزات CRM',
-        'أجنت واتساب وماسنجر وتعليقات 24/7',
-        '8 تصميمات + 2 فيديو ريلز شهرياً',
+        '3,000 ج.م منصة + 3,000 ج.م محفظة إعلانات (50%)',
+        'ربط وتشغيل 3 منصات تواصل اجتماعي + رادار ألم أسبوعي',
+        'تطبيق حي على النظام المتعدد السريع (brand.t2os.app)',
+        '12 تصميم + 4 فيديوهات ريلز شهرياً',
+        '2,000 رسالة AI/واتساب شهرياً',
       ],
     },
     {
-      key: 'tier_5000' as const,
-      title: 'النمو الذهبي',
-      badge: 'الأكثر مبيعاً',
-      monthlyEgp: 5000,
-      monthlyUsd: 100,
-      adsMonthly: '2,500 ج.م',
+      key: 'tier_20000' as const,
+      title: 'باقة التوسع',
+      badge: 'الأكثر مبيعاً • 5 منصات',
+      monthlyEgp: 20000,
+      monthlyUsd: 400,
+      adsMonthly: '10,000 ج.م',
       features: [
-        '2,500 ج.م منصة + 2,500 ج.م محفظة إعلانات (50%)',
-        'تطبيق ويب ومتجر PWA متكامل',
-        'أجنت واتساب وماسنجر وتعليقات 24/7',
-        '16 تصميم + 4 فيديوهات ريلز شهرياً',
+        '10,000 ج.م منصة + 10,000 ج.م محفظة إعلانات (50%)',
+        'ربط وتشغيل 5 منصات + حملات رباعية مؤتمتة',
+        'متجر/تطبيق مستقل على Vercel + دومين .com مباشر طوال الاشتراك',
+        '25 تصميم + 10 فيديوهات ريلز شهرياً',
+        '6,000 رسالة AI/واتساب شهرياً',
       ],
     },
     {
-      key: 'tier_10000' as const,
-      title: 'الريادة Pro',
-      badge: 'نمو متسارع',
-      monthlyEgp: 10000,
-      monthlyUsd: 200,
-      adsMonthly: '5,000 ج.م',
+      key: 'tier_50000' as const,
+      title: 'باقة السيادة',
+      badge: '8 منصات • كاملة',
+      monthlyEgp: 50000,
+      monthlyUsd: 1000,
+      adsMonthly: '25,000 ج.م',
       features: [
-        '5,000 ج.م منصة + 5,000 ج.م محفظة إعلانات (50%)',
-        'حملات متقدمة Meta & TikTok',
-        '30 تصميم + 8 ريلز + فحص Vision QA',
-        'تقارير أداء وتحويلات أسبوعية',
-      ],
-    },
-    {
-      key: 'tier_25000' as const,
-      title: 'المؤسسات',
-      badge: 'توسع متعدد الفروع',
-      monthlyEgp: 25000,
-      monthlyUsd: 500,
-      adsMonthly: '12,500 ج.م',
-      features: [
-        '12,500 ج.م منصة + 12,500 ج.م إعلانات (50%)',
-        'استراتيجية تسويق كاملة + إنتاج مرئي',
-        'ربط فروع متعدد + صلاحيات فريق',
-        'أولوية تنفيذ ودعم استراتيجي مخصص',
+        '25,000 ج.م منصة + 25,000 ج.م محفظة إعلانات (50%)',
+        'ربط وتشغيل 8 منصات كاملة بأولوية تنفيذ ودعم',
+        'متجر/تطبيق مستقل على Vercel + دومين .com مباشر طوال الاشتراك',
+        '60 تصميم + 20 فيديو ريلز شهرياً (سقف استخدام عادل)',
+        '20,000 رسالة AI/واتساب شهرياً',
       ],
     },
   ];
 
   const handleJoinFromGuide = () => {
     setShowCapabilities(false);
-    onSelectPlan('tier_5000', billingCycle);
+    onSelectPlan('tier_6000', billingCycle);
   };
 
   const handleAffiliateFromGuide = () => {
@@ -362,19 +351,17 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
           </div>
         </div>
 
-        {/* Crisp 4-Tier Comparison Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Crisp 3-Tier Comparison Grid (6,000 / 20,000 / 50,000) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {tierList.map((tier) => {
             const isSelected = selectedTier === tier.key;
             const displayEgp = billingCycle === 'yearly' ? tier.monthlyEgp * 10 : tier.monthlyEgp;
             const displayUsd = billingCycle === 'yearly' ? tier.monthlyUsd * 10 : tier.monthlyUsd;
-            const adsEgpNum = tier.key === 'starter_1750' ? 0 : Math.round(displayEgp / 2);
+            const adsEgpNum = Math.round(displayEgp / 2);
             const platformEgpNum = displayEgp - adsEgpNum;
-            const adsTotal = adsEgpNum > 0 ? `${adsEgpNum.toLocaleString()} ج.م` : '0 ج.م';
+            const adsTotal = `${adsEgpNum.toLocaleString()} ج.م`;
             const computedFeatures = [
-              tier.key === 'starter_1750'
-                ? '100% للمنصة — بدون إلزام بميزانية إعلانات'
-                : `${platformEgpNum.toLocaleString()} ج.م منصة + ${adsEgpNum.toLocaleString()} ج.م محفظة إعلانات (50%)${billingCycle === 'yearly' ? ' سنوياً' : ''}`,
+              `${platformEgpNum.toLocaleString()} ج.م منصة + ${adsEgpNum.toLocaleString()} ج.م محفظة إعلانات (50%)${billingCycle === 'yearly' ? ' سنوياً' : ''}`,
               ...tier.features.slice(1),
             ];
             return (
@@ -402,7 +389,7 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
                       <span className="text-[11px] text-white/45">/ {billingCycle === 'yearly' ? 'سنوياً' : 'شهرياً'}</span>
                     </div>
                     <div className="text-[11px] text-white/50">
-                      (${displayUsd.toLocaleString()} USD) • {tier.key === 'starter_1750' ? 'سيستم فقط بدون إعلانات' : `يشمل ${adsTotal} إعلانات`}
+                      (${displayUsd.toLocaleString()} USD) • يشمل {adsTotal} إعلانات
                     </div>
                   </div>
 
@@ -413,8 +400,8 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
                       <span className="text-emerald-300 font-bold">📣 محفظة الإعلانات: {adsEgpNum.toLocaleString()} ج.م</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden flex">
-                      <div className="bg-cyan-400 h-full" style={{ width: tier.key === 'starter_1750' ? '100%' : '50%' }} />
-                      {tier.key !== 'starter_1750' && <div className="bg-emerald-400 h-full" style={{ width: '50%' }} />}
+                      <div className="bg-cyan-400 h-full" style={{ width: '50%' }} />
+                      <div className="bg-emerald-400 h-full" style={{ width: '50%' }} />
                     </div>
                   </div>
 
@@ -448,18 +435,18 @@ const Pricing: React.FC<Props> = ({ onSelectPlan, onTrialStart, onAffiliateStart
           })}
         </div>
 
-        {/* Corporate / Agency Custom Tier */}
+        {/* Domain & Hosting Clarity Note */}
         <div className="rounded-2xl p-4 bg-violet-950/30 border border-violet-400/35 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-black text-white">🏢 باقة الشركات والوكالات (Corporate — حسب الطلب / بدءاً من 50,000 ج.م)</div>
-            <div className="text-xs text-violet-200/80">تجهيز أسطول براندات متعدد + دومينات مستقلة + وكلاء مبيعات مخصصين + إدارة إعلانات شاملة 50/50.</div>
+            <div className="text-sm font-black text-white">🌐 سياسة الدومين الخاص (.com) والمستودع المستقل على Vercel</div>
+            <div className="text-xs text-violet-200/80">من باقة التوسع (20,000 ج.م) والسيادة (50,000 ج.م) مباشرةً بدون التزام 3 شهور مقدماً — الدومين يعمل باسم براندك طوال فترة سريان الاشتراك، وعند عدم التجديد يُفصل تلقائياً.</div>
           </div>
           <button
             type="button"
-            onClick={() => onSelectPlan('tier_50000', billingCycle)}
+            onClick={() => onSelectPlan('tier_20000', billingCycle)}
             className="px-4 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-xs font-black cursor-pointer shrink-0"
           >
-            اطلب باقة Corporate
+            ابدأ بباقة التوسع 20,000
           </button>
         </div>
 
