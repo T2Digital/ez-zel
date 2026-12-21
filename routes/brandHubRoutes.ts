@@ -1260,14 +1260,16 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
         return res.status(400).json({ ok: false, error: "معرف البراند غير صالح" });
       }
       const protectedCoreBrands = new Set([
-        "t2-digital-os",
-        "tito-media",
-        "clean-master",
-        "atwr-fkhama-alshrq",
-        "al-genedy",
-        "auto-house",
-        "mm-shoes",
-        "battah",
+        "t2-digital-os", "t2_digital_os",
+        "tito-media", "tito_media",
+        "clean-master", "clean_master",
+        "ai",
+        "al-shomoukh-dentistry", "al_shomoukh_dentistry",
+        "crystal-teeth", "crystal_teeth",
+        "mecca-dental", "mecca_dental",
+        "alkhalig-dental", "alkhalig_dental",
+        "socotra-dental", "socotra_dental",
+        "dental-district", "dental_district",
       ]);
       if (protectedCoreBrands.has(normSlug)) {
         return res.status(403).json({
@@ -1335,7 +1337,37 @@ ${catalogLines || "لا توجد منتجات مسجلة بعد"}
         } catch {}
       }
 
-      return res.json({ ok: true, deletedId: brand?.id || normSlug, deletedSlug: normSlug });
+      // Cross-app cascade delete (Agent + Studio) unless triggered by cascade
+      let cascadeResults: Record<string, any> = {};
+      if (String(req.query.cascade || "1") !== "0") {
+        const origin = String(req.headers["x-cascade-origin"] || "").toLowerCase();
+        const tasks: Array<Promise<[string, any]>> = [];
+        if (origin !== "agent") {
+          tasks.push(
+            t2AgentApi
+              .deleteBrand(normSlug, false)
+              .then((r) => ["agent", { ok: true, result: r }] as [string, any])
+              .catch((e: any) => ["agent", { ok: false, error: e?.message }] as [string, any])
+          );
+        }
+        if (origin !== "studio") {
+          tasks.push(
+            titoStudioApi
+              .deleteBrand(String(brand?.titoStudioClinicId || normSlug), false)
+              .then((r) => ["studio", { ok: true, result: r }] as [string, any])
+              .catch((e: any) => ["studio", { ok: false, error: e?.message }] as [string, any])
+          );
+        }
+        const settled = await Promise.all(tasks);
+        cascadeResults = Object.fromEntries(settled);
+      }
+
+      return res.json({
+        ok: true,
+        deletedId: brand?.id || normSlug,
+        deletedSlug: normSlug,
+        cascade: cascadeResults,
+      });
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "تعذر حذف البراند" });
     }

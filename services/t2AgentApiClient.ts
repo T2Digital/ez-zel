@@ -105,6 +105,10 @@ export const t2AgentApi = {
     }),
   togglePauseBot: (brandId: string) =>
     agentRequest("POST", `/api/brands/${encodeURIComponent(brandId)}/toggle-pause`, {}),
+  deleteBrand: (brandId: string, cascade = false) =>
+    agentRequest("DELETE", `/api/admin/brands/${encodeURIComponent(brandId)}`, undefined, {
+      cascade: cascade ? "1" : "0",
+    }),
 
   // Unified CRM, Bookings & Financials
   getConversations: (brandId: string) =>

@@ -80,6 +80,10 @@ export const titoStudioApi = {
   }) => studioRequest("POST", "/api/brands", payload),
   updateBrand: (id: string, payload: Record<string, any>) =>
     studioRequest("PATCH", `/api/brands/${encodeURIComponent(id)}`, payload),
+  deleteBrand: (id: string, cascade = false) =>
+    studioRequest("DELETE", `/api/brands/${encodeURIComponent(id)}`, undefined, {
+      cascade: cascade ? "1" : "0",
+    }),
   generateBrandKit: (payload: {
     brandName: string;
     industry: string;
