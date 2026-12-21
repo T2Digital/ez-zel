@@ -180,51 +180,6 @@ export function getEzZelPersonalClients(): any[] {
             affiliateEarningsEgp: 0,
             joinedAt: '2026-10-15',
             linkedBrandId: 'crystal_teeth'
-        },
-        {
-            id: 'ezzel_usr_03',
-            name: 'م. محمود خضر (شركة الخضر للسيارات)',
-            role: 'عميل إدارة حالي (خارج حسابات الظل)',
-            plan: 'Admin Managed',
-            voicePersona: 'Gemini Puck 24kHz',
-            status: 'active',
-            accountOrigin: 'admin_managed',
-            activeTasksCount: 11,
-            memoryNodesCount: 64,
-            monthlySubscriptionEgp: 0,
-            affiliateEarningsEgp: 0,
-            joinedAt: '2026-10-20',
-            linkedBrandId: 'alkhedr_car_rental'
-        },
-        {
-            id: 'ezzel_usr_04',
-            name: 'أ. بيشوي (Sale Gates Egypt)',
-            role: 'عميل إدارة حالي (خارج حسابات الظل)',
-            plan: 'Admin Managed',
-            voicePersona: 'Gemini Puck 24kHz',
-            status: 'active',
-            accountOrigin: 'admin_managed',
-            activeTasksCount: 9,
-            memoryNodesCount: 53,
-            monthlySubscriptionEgp: 0,
-            affiliateEarningsEgp: 0,
-            joinedAt: '2026-10-25',
-            linkedBrandId: 'besho'
-        },
-        {
-            id: 'ezzel_usr_05',
-            name: 'أ. محمد بطاح (بطاح لقطع الغيار)',
-            role: 'عميل إدارة حالي (خارج حسابات الظل)',
-            plan: 'Admin Managed',
-            voicePersona: 'Gemini Kore 24kHz',
-            status: 'trial',
-            accountOrigin: 'admin_managed',
-            activeTasksCount: 4,
-            memoryNodesCount: 19,
-            monthlySubscriptionEgp: 0,
-            affiliateEarningsEgp: 0,
-            joinedAt: '2026-11-08',
-            linkedBrandId: 'battah_system'
         }
     ];
 
