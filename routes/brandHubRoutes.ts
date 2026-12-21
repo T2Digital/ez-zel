@@ -464,8 +464,14 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
         lastPlanAt: savedHub.lastPlanAt || brand?.lastPlanAt || null,
         mediaAssets,
         stats: {
-          bookingsCount: durableBookingsCount,
-          conversationsCount: liveConversationsRes ? rawConvs.length : Number(brand?.conversationsCount || 0),
+          bookingsCount: isBookingBiz ? durableBookingsCount : 0,
+          conversationsCount: liveConversationsRes
+            ? rawConvs.filter((c: any) =>
+                !c?.brandId ||
+                areBrandIdsEquivalent(String(c.brandId), slug) ||
+                areBrandIdsEquivalent(String(c.brandId), String(agentBrandId))
+              ).length
+            : Number(brand?.conversationsCount || 0),
           ordersCount: erpOrders.length,
           postsCount: weekContentPlan.length,
           approvedPostsCount: weekContentPlan.filter((p: any) => p?.approved || p?.status === "scheduled" || p?.status === "published" || p?.status === "PUBLISHED").length,
