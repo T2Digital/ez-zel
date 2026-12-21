@@ -351,7 +351,9 @@ export async function triggerTrialOnboardingCycle(input: {
   const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
   const appTemplate = classifyBrandArchetype(brand);
 
-  // Strictly 2 image posts + 1 reel video for 7-day free trial delegated 100% to Tito Studio
+  // Full 3-item strategy plan (2 designs + 1 reel) is saved for the free week,
+  // but ONLY the 1st design image is generated automatically on signup so paid quota stays protected
+  // until the admin triggers the remaining week content.
   const strategyPack = await conductAIMarketResearchAndStrategy({
     clinicId,
     brandName,
@@ -362,11 +364,30 @@ export async function triggerTrialOnboardingCycle(input: {
     dialect: input.dialect || brand?.dialect || "اللهجة المصرية الاحترافية",
     planMode: "trial_3",
     planPriceEgp: 0,
-    autoEnqueueExecution: true,
+    autoEnqueueExecution: false,
   });
 
-  const studioEnqueued = Boolean(strategyPack.studioEnqueued);
-  const studioJobId = strategyPack.studioJobId;
+  let studioEnqueued = Boolean(strategyPack.studioEnqueued);
+  let studioJobId = strategyPack.studioJobId;
+  const firstDesignItem =
+    (strategyPack.contentPlan || []).find((it: any) => it?.type !== "reel" && it?.type !== "video") ||
+    strategyPack.contentPlan?.[0];
+
+  if (firstDesignItem) {
+    try {
+      const { titoStudioApi } = await import("../services/titoStudioApiClient");
+      const firstGenRes: any = await titoStudioApi.executeRemoteAction("content.generate_design", clinicId, {
+        topic: firstDesignItem.title || brandName,
+        prompt: firstDesignItem.visualPrompt || firstDesignItem.caption || firstDesignItem.title || brandName,
+        platforms: ["instagram", "facebook"],
+        saveToCalendar: true,
+        sendToShowroom: true,
+        status: "scheduled",
+      });
+      studioEnqueued = true;
+      studioJobId = firstGenRes?.result?.savedId || firstGenRes?.savedId || studioJobId;
+    } catch {}
+  }
 
   // Ensure T2 Agent channels (WhatsApp + Messenger + Comments) & 7-day trial limits are flagged
   try {
