@@ -104,25 +104,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة كريستال لطب الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "socotra_dental": {
     "id": "socotra_dental",
     "studioId": "3",
@@ -144,25 +143,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة سقطرى لطب الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "alkhalig_dental": {
     "id": "alkhalig_dental",
     "studioId": "4",
@@ -184,25 +182,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة الخليج لطب الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "dental_district": {
     "id": "dental_district",
     "studioId": "5",
@@ -224,25 +221,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة حي الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "mecca_dental": {
     "id": "mecca_dental",
     "studioId": "6",
@@ -264,105 +260,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة مكة لطب الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "dr_abdelaziz_moussa": {
-    "id": "dr_abdelaziz_moussa",
-    "studioId": "7",
-    "name": "عيادة د. عبدالعزيز الموسى",
-    "englishName": "",
-    "category": "رعاية صحية وطب أسنان",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "920000007",
-    "whatsapp": "920000007",
-    "primaryColor": "#0f172a",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://picsum.photos/seed/almousa/200/200",
-    "address": "الرياض، حي الملقا",
-    "locationUrl": "",
-    "metaPageId": "1120073281192800",
-    "metaPageName": "SKY VIP",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ عيادة د. عبدالعزيز الموسى. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "crypto_bel_arabi": {
-    "id": "crypto_bel_arabi",
-    "studioId": "brand_1779846650608",
-    "name": "كريبتو بالعربي",
-    "englishName": "Crypto Bel Arabi",
-    "category": "تسويق ونمو رقمي وأتمتة",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "201000000000",
-    "whatsapp": "201000000000",
-    "primaryColor": "#f59e0b",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://api.dicebear.com/7.x/initials/svg?seed=%D9%83%D8%B1%D9%8A%D8%A8%D8%AA%D9%88%20%D8%A8%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A",
-    "address": "المملكة العربية السعودية",
-    "locationUrl": "",
-    "metaPageId": "103390919014781",
-    "metaPageName": "كريبتو بالعربى -Crypto bel Arabi",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "contentProduction": {
-            "name": "إنتاج محتوى مرئي وتصوير إعلانات سوشيال ميديا احترافية",
-            "price": "باقات شهرية"
-        },
-        "sponsoredAds": {
-            "name": "إدارة وتوجيه الحملات الإعلانية الممولة على فيسبوك وتيك توك وجوجل",
-            "price": "استهداف دقيق"
-        },
-        "aiAutomations": {
-            "name": "ربط وكلاء الذكاء الاصطناعي وأنظمة الرد الآلي للواتساب والماسنجر",
-            "price": "تكامل كامل"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ كريبتو بالعربي. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "tito_media": {
     "id": "tito_media",
     "studioId": "brand_1779847291377",
@@ -384,206 +299,20 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "تجربة مجانية 7 أيام",
     "catalog": {
-        "saasBots": {
-            "name": "بناء وكلاء الذكاء الاصطناعي والأتمتة السحابية للشركات",
-            "price": "باقات شهرية وحلول مخصصة"
-        },
-        "growthMarketing": {
-            "name": "إدارة الحملات الإعلانية الممولة وتأسيس العلامة التجارية",
-            "price": "إشراف كامل واستراتيجيات نمو ROI"
-        }
+      "saasBots": {
+        "name": "بناء وكلاء الذكاء الاصطناعي والأتمتة السحابية للشركات",
+        "price": "باقات شهرية وحلول مخصصة"
+      },
+      "growthMarketing": {
+        "name": "إدارة الحملات الإعلانية الممولة وتأسيس العلامة التجارية",
+        "price": "إشراف كامل واستراتيجيات نمو ROI"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت تيتو، مطور أعمال وخبير النمو والتسويق الرقمي لمنظومة T2 Media. تقدم المشورة والخطط التسويقية وحلول الذكاء الاصطناعي للشركات."
-},
-
-  "sky_vip": {
-    "id": "sky_vip",
-    "studioId": "brand_1780593467882",
-    "name": "SKY VIP",
-    "englishName": "Sky VIP",
-    "category": "تأجير سيارات وسياحة",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "201154040041",
-    "whatsapp": "201154040041",
-    "primaryColor": "#dec67c",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/TDCpGh8D/image.png",
-    "address": "247 شارع السودان - ميدان لبنان - المهندسين - الجيزة",
-    "locationUrl": "",
-    "metaPageId": "1120073281192800",
-    "metaPageName": "SKY VIP",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "dailyRentals": {
-            "name": "تأجير سيارات يومي وأسبوعي (موديلات حديثة)",
-            "price": "أسعار تبدأ من 700 ج.م"
-        },
-        "vipChauffeur": {
-            "name": "خدمات الليموزين وسيارات VIP بالسائق للمشاوير والمطارات",
-            "price": "تغطية 24/7"
-        },
-        "corporateLease": {
-            "name": "عقود تأجير سيارات شهرية وسنوية للشركات والمؤسسات",
-            "price": "خصومات للشركات"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ SKY VIP. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "baraka_motors": {
-    "id": "baraka_motors",
-    "studioId": "brand_1780863827841",
-    "name": "البركة موتورز",
-    "englishName": "Al Baraka Motors",
-    "category": "تأجير سيارات وسياحة",
-    "source": "unified",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "01147418358",
-    "whatsapp": "01147418358",
-    "primaryColor": "#ff0505",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/RG4Kv2pF/image.png",
-    "address": "محور المهندس شريف أسماعيل ( الطريق الابيض ) أمام محطة بنزين cpc",
-    "locationUrl": "https://share.google/bdeSv8GTKrd2JxAtS",
-    "metaPageId": "135852182951014",
-    "metaPageName": "Al Baraka Motors",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "تجربة مجانية 7 أيام",
-    "catalog": {
-        "cashSales": {
-            "name": "بيع وشراء سيارات جديدة ومستعملة وكسر زيرو",
-            "price": "أفضل أسعار سوق السيارات المصري"
-        },
-        "installments": {
-            "name": "برامج تقسيط مباشر بنكية وبدون حظر بيع",
-            "price": "بمقدم يبدأ من 20% وفترات سداد حتى 5 سنوات"
-        }
-    },
-    "pricingRules": {
-        "electronicDiscountPct": 10,
-        "currency": "EGP"
-    },
-    "systemPrompt": "أنت المساعد الذكي لشركة بركة موتورز لتجارة وتأجير السيارات. تجيب عن استفسارات الموديلات والمقدمات والأوراق المطلوبة للتقسيط."
-},
-
-  "kyan_store": {
-    "id": "kyan_store",
-    "studioId": "brand_1782148514207",
-    "name": "كيان",
-    "englishName": "Kyan",
-    "category": "متجر إلكتروني وتجارة رقمية",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "01038690400",
-    "whatsapp": "201038690400",
-    "primaryColor": "#968267",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/V8y1sgn/image.png",
-    "address": "توصيل لكل مكان فى مصر",
-    "locationUrl": "https://kyan-fashion.com/",
-    "metaPageId": "1035185613007730",
-    "metaPageName": "كيان - KYAN",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "ecommerceCatalog": {
-            "name": "منتجات وسلع استهلاكية وتجارة إلكترونية فورية",
-            "price": "شحن لجميع المحافظات والدفع عند الاستلام"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ كيان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "fazaa_express": {
-    "id": "fazaa_express",
-    "studioId": "brand_1783239457203",
-    "name": "فزعه إكسبريس",
-    "englishName": "Fazaa Express",
-    "category": "خدمات شحن ولوجستيات وسياحة",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "01141244184",
-    "whatsapp": "01141244184",
-    "primaryColor": "#f7b602",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/svT4X246/image.jpg",
-    "address": "30 شارع غزة - من شارع فوزى رماح -  المهندسين  - الجيزه",
-    "locationUrl": "",
-    "metaPageId": "1120073281192800",
-    "metaPageName": "SKY VIP",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "generalServices": {
-            "name": "خدمات تخصصية وحلول متكاملة",
-            "price": "حسب الطلب"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ فزعه إكسبريس . تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "alkhedr_car_rental": {
-    "id": "alkhedr_car_rental",
-    "studioId": "brand_1785774967683",
-    "name": "الخضر لتأجير السيارات",
-    "englishName": "Alkhedr car rental",
-    "category": "تأجير سيارات وسياحة",
-    "source": "unified",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "+966112973666",
-    "whatsapp": "+966112973666",
-    "primaryColor": "#0284c7",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/hxn3LhHn/image.jpg",
-    "address": "المملكة العربية السعودية",
-    "locationUrl": "",
-    "metaPageId": "1120073281192800",
-    "metaPageName": "SKY VIP",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "VIP غير محدود",
-    "catalog": {
-        "elantraCN7": {
-            "name": "هيونداي إلنترا CN7 موديل 2024",
-            "price": "800 ج.م / يوم (5000 ج.م أسبوعي)",
-            "details": "أوتوماتيك، شاشة، كاميرا، فرش جلد، تسليم فوري"
-        },
-        "kiaCerato": {
-            "name": "كيا سيراتو 2024",
-            "price": "750 ج.م / يوم (4800 ج.م أسبوعي)",
-            "details": "اقتصادية بالبنزين، عائلية، عداد مفتوح للعقود الأسبوعية"
-        },
-        "toyotaFortuner": {
-            "name": "تويوتا فورتشنر 4x4",
-            "price": "1800 ج.م / يوم (11500 ج.م أسبوعي)",
-            "details": "دفع رباعي 7 ركاب، مثالية للسفر والمشاوير الصحراوية"
-        }
-    },
-    "pricingRules": {
-        "currency": "SAR / EGP",
-        "insuranceDepositRequired": true
-    },
-    "systemPrompt": "أنت مسؤول الحجوزات لشركة الخضر لتأجير السيارات. تعرض أسطول السيارات والأسعار اليومية والأسبوعية وشروط التأجير وتستلم صور الرخص لحجز السيارة."
-},
-
+  },
   "al_shomoukh_dentistry": {
     "id": "al_shomoukh_dentistry",
     "studioId": "brand_1786261318926",
@@ -605,25 +334,24 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "خطة المؤسسات الموحدة",
     "catalog": {
-        "implants": {
-            "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
-            "price": "كشف واستشارة مجانية"
-        },
-        "hollywoodSmile": {
-            "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
-            "price": "عروض تقسيط متاحة"
-        },
-        "teethCleaning": {
-            "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
-            "price": "جلسة سريعة بدون ألم"
-        }
+      "implants": {
+        "name": "زراعة الأسنان الفورية وتجميل الفكين بأحدث التقنيات الألمانية",
+        "price": "كشف واستشارة مجانية"
+      },
+      "hollywoodSmile": {
+        "name": "ابتسامة هوليود وفينير وعدسات إيماكس عالية الدقة",
+        "price": "عروض تقسيط متاحة"
+      },
+      "teethCleaning": {
+        "name": "تنظيف الجير وتلميع الأسنان وإزالة التصبغات بجهاز الكافيترون",
+        "price": "جلسة سريعة بدون ألم"
+      }
     },
     "pricingRules": {
-        "currency": "EGP / SAR"
+      "currency": "EGP / SAR"
     },
     "systemPrompt": "أنت المساعد الذكي الرسمي لـ الشموخ لطب الأسنان. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
+  },
   "clean_master": {
     "id": "clean_master",
     "studioId": "brand_1788540631941",
@@ -645,224 +373,29 @@ export const BRAND_VAULT: Record<string, BrandConfig> = {
     "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
     "subscriptionPlan": "VIP غير محدود",
     "catalog": {
-        "mosqueCarpets": {
-            "name": "غسيل سجاد وموكيت المساجد ودور العبادة بالبخار الحار",
-            "price": "7 ج.م / م²",
-            "details": "غسيل في المكان بماكينات ضغط وشفط إيطالية وتجفيف فوري"
-        },
-        "homeDeepCleaning": {
-            "name": "تنظيف وتطهير المنازل والشقق ما بعد التشطيب والمفروشة",
-            "price": "10 - 14 ج.م / م²",
-            "details": "تطهير شامل للأرضيات والرخام والحمامات والمطابخ"
-        },
-        "sofaUpholstery": {
-            "name": "غسيل وتطهير أطقم الكنب والإنتريهات بالرغوة الجافة",
-            "price": "450 ج.م / طقم",
-            "details": "إزالة أصعب البقع والتعقيم بالبخار الحار"
-        }
-    },
-    "pricingRules": {
-        "minimumOrder": 300,
-        "inspectionFee": 0,
-        "electronicDiscountPct": 10,
-        "currency": "EGP"
-    },
-    "systemPrompt": "أنت مسؤول خدمة العملاء والحجوزات الرسمي لشركة كلين ماستر. تتحدث بلهجة مصرية محترفة وسريعة وتقوم بتأكيد مواعيد الزيارة والعناوين وتوضيح الأسعار والخصومات."
-},
-
-  "t2_studio": {
-    "id": "t2_studio",
-    "studioId": "brand_1789238625448",
-    "name": "T2 Studio",
-    "englishName": "T2 Studio",
-    "category": "تسويق ونمو رقمي وأتمتة",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "+966 50 123 4567",
-    "whatsapp": "+966 50 123 4567",
-    "primaryColor": "#2563eb",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://api.dicebear.com/7.x/initials/svg?seed=T2%20Studio",
-    "address": "القاهره - مصر",
-    "locationUrl": "",
-    "metaPageId": "111155044732876",
-    "metaPageName": "تيتو ميديا  - T2 Media",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "contentProduction": {
-            "name": "إنتاج محتوى مرئي وتصوير إعلانات سوشيال ميديا احترافية",
-            "price": "باقات شهرية"
-        },
-        "sponsoredAds": {
-            "name": "إدارة وتوجيه الحملات الإعلانية الممولة على فيسبوك وتيك توك وجوجل",
-            "price": "استهداف دقيق"
-        },
-        "aiAutomations": {
-            "name": "ربط وكلاء الذكاء الاصطناعي وأنظمة الرد الآلي للواتساب والماسنجر",
-            "price": "تكامل كامل"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ T2 Studio. تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "almeshwar_rent_car": {
-    "id": "almeshwar_rent_car",
-    "studioId": "brand_1789888817820",
-    "name": "المشوار لتأجير السيارات",
-    "englishName": "Al meshwar rent car",
-    "category": "تأجير سيارات وسياحة",
-    "source": "studio",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "0112716060",
-    "whatsapp": "0112716060",
-    "primaryColor": "#d93d42",
-    "accentColor": "#38bdf8",
-    "logoUrl": "https://i.ibb.co/PZskjJCd/00d71b914230.jpg",
-    "address": "المملكة العربية السعودية",
-    "locationUrl": "",
-    "metaPageId": "111155044732876",
-    "metaPageName": "تيتو ميديا  - T2 Media",
-    "metaToken": "EAAaEIxaL5OsBRDqt5YIdeWEbZCuU3oNoc1AnXAkiFKa8iLbQ5rUKi8TzrNXgbW5TIQwUZB3svnKiwm77XFZCM78ccb9RFRb3Ig7wzNANZAB61heN7Q8hX2Iznyxh4KyZCOuUmxZCjbuQAmSZAkZC5csct7LxelHMEL9tA73ToUGWqEO5fcb7tzo0jPa0pc0Co2YYOnjBZBKpD2DFNIl0ZAguHGnewAgEN2sXNXI9YxmWahdVQ4boWA7KPZC8rrjGXxfj3MZB91BjOp4IAz2sQhliDgEXuLA4GG1HG2m7pOAZC",
-    "subscriptionPlan": "خطة المؤسسات الموحدة",
-    "catalog": {
-        "dailyRentals": {
-            "name": "تأجير سيارات يومي وأسبوعي (موديلات حديثة)",
-            "price": "أسعار تبدأ من 700 ج.م"
-        },
-        "vipChauffeur": {
-            "name": "خدمات الليموزين وسيارات VIP بالسائق للمشاوير والمطارات",
-            "price": "تغطية 24/7"
-        },
-        "corporateLease": {
-            "name": "عقود تأجير سيارات شهرية وسنوية للشركات والمؤسسات",
-            "price": "خصومات للشركات"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP / SAR"
-    },
-    "systemPrompt": "أنت المساعد الذكي الرسمي لـ المشوار لتأجير السيارات . تتواصل مع العملاء باحترافية وتجيب عن الاستفسارات وتجمع متطلبات الخدمة لتأكيد الحجز."
-},
-
-  "battah_system": {
-    "id": "battah_system",
-    "studioId": "battah_system",
-    "name": "متجر بطاح لقطع غيار السيارات والكماليات",
-    "englishName": "Battah Auto Parts",
-    "category": "متجر إلكتروني وتجارة رقمية",
-    "source": "unified",
-    "status": "متوقف",
-    "conversationsCount": 0,
-    "phone": "01013373634",
-    "whatsapp": "201013373634",
-    "primaryColor": "#B91C1C",
-    "accentColor": "#EF4444",
-    "address": "القاهرة، مصر - شحن فوري لكافة المحافظات",
-    "subscriptionPlan": "VIP غير محدود",
-    "catalog": {
-        "brakePads": {
-            "name": "تيل فرامل أصلي معتمد",
-            "price": "خصم 10% دفع إلكتروني مسبق"
-        },
-        "engineFilters": {
-            "name": "فلاتر زيت وهواء وتكييف معتمدة",
-            "price": "خصم 10% فوري"
-        },
-        "sparkPlugs": {
-            "name": "بوجيهات إيريديوم ليزر وسير كاتينة ألماني",
-            "price": "شحن 24-48 ساعة"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP",
-        "prepayDiscountPercent": 10,
-        "paymentPhone": "01013373634"
-    },
-    "systemPrompt": "أنت مسؤول المبيعات والمشتريات الرسمي لمتجر بطاح لقطع غيار السيارات عبر واتساب. تعرض التوافق الفني وتجمع تفاصيل الطلب وتوضح خصم الدفع المسبق."
-},
-
-  "besho": {
-    "id": "besho",
-    "studioId": "besho",
-    "name": "Sale Gates Egypt",
-    "englishName": "Sale Gates Egypt",
-    "category": "منصة بيع وعقارات",
-    "source": "agent",
-    "status": "شغال",
-    "conversationsCount": 0,
-    "phone": "011111462944",
-    "whatsapp": "201111462944",
-    "primaryColor": "#059669",
-    "accentColor": "#10B981",
-    "address": "القاهرة، مصر - مشروعات العاصمة الإدارية والشيخ زايد والتجمع الخامس",
-    "subscriptionPlan": "VIP غير محدود",
-    "catalog": {
-        "residentialUnits": {
-            "name": "شقق ودوبلكس بكمبوندات راقية مع تسهيلات سداد حتى 8 سنوات"
-        },
-        "commercialOffices": {
-            "name": "محلات تجارية ومكاتب إدارية في مواقع حيوية بعائد استثماري"
-        },
-        "villasLuxury": {
-            "name": "فيلات مستقلة وتاون هاوس استلام فوري وتقسيط"
-        }
-    },
-    "pricingRules": {
-        "currency": "EGP",
-        "consultationFee": "مجاناً"
-    },
-    "systemPrompt": "أنت المستشار العقاري الذكي لمنصة Sale Gates Egypt. تتواصل مع العملاء لتحديد نوع العقار المطلوب والميزانية وترتيب المعاينة الميدانية."
-  },
-  "al_genedy": {
-    "id": "al_genedy",
-    "studioId": "al_genedy",
-    "name": "الجنيدي للإعلان",
-    "englishName": "Al-Genedy Advertising",
-    "category": "واجهات كلادنج - حروف بارزة - شاشات الكترونية - نيون",
-    "source": "unified",
-    "status": "شغال",
-    "conversationsCount": 0,
-    "phone": "01080444447",
-    "whatsapp": "201080444447",
-    "primaryColor": "#FF6B1A",
-    "accentColor": "#059669",
-    "logoUrl": "/logo-algenedy.png",
-    "address": "مصر — صالة العرض والورشة والمصنع",
-    "locationUrl": "https://al-genedy.vercel.app",
-    "subscriptionPlan": "باقة النمو الذهبي (5,000 ج.م)",
-    "catalog": {
-      "claddingFacades": {
-        "name": "واجهات كلادنج معمارية (Alucobond 4mm) شاملة الشاسيه والتركيب",
-        "price": "2,400 ج.م / م²",
-        "details": "توريد وتكسية ألواح كلادنج مقاومة للعوامل الجوية مع تصميم 3D كامل للواجهة والعمودين"
+      "mosqueCarpets": {
+        "name": "غسيل سجاد وموكيت المساجد ودور العبادة بالبخار الحار",
+        "price": "7 ج.م / م²",
+        "details": "غسيل في المكان بماكينات ضغط وشفط إيطالية وتجفيف فوري"
       },
-      "letters3D": {
-        "name": "حروف بارزة 3D (أستانلس ذهبي/فضي وأكريليك مضيء ليد كوري)",
-        "price": "3,200 ج.م / م²",
-        "details": "إضاءة أمامية وخلفية Halo واقعية 100% مع ترانسات MeanWell مقاومة للمطر"
+      "homeDeepCleaning": {
+        "name": "تنظيف وتطهير المنازل والشقق ما بعد التشطيب والمفروشة",
+        "price": "10 - 14 ج.م / م²",
+        "details": "تطهير شامل للأرضيات والرخام والحمامات والمطابخ"
       },
-      "customNeon": {
-        "name": "نيون فليكس سيليكون مخصص + دمج نيون مع طباعة UV على أكريليك وفومكس وخشب",
-        "price": "850 ج.م / متر طولي ليد",
-        "details": "تسعير دقيق بالمتر الطولي لليد مع دعم رفع الشعار أو التصميم الجاهز وتوقيعات النيون"
-      },
-      "ledScreens": {
-        "name": "شاشات عرض إعلانية إلكترونية LED (داخلي وخارجي P4 / P5 / P8)",
-        "price": "14,500 ج.م / م²",
-        "details": "شاشات عالية السطوع قابلة للبرمجة عن بُعد للواجهات والمولات والمعارض"
+      "sofaUpholstery": {
+        "name": "غسيل وتطهير أطقم الكنب والإنتريهات بالرغوة الجافة",
+        "price": "450 ج.م / طقم",
+        "details": "إزالة أصعب البقع والتعقيم بالبخار الحار"
       }
     },
     "pricingRules": {
-      "currency": "EGP",
-      "depositPercent": 50
+      "minimumOrder": 300,
+      "inspectionFee": 0,
+      "electronicDiscountPct": 10,
+      "currency": "EGP"
     },
-    "systemPrompt": "أنت المستشار الهندسي الذكي لـ الجنيدي للإعلان (واجهات كلادنج - حروف بارزة - شاشات الكترونية - نيون). تساعد العملاء في تصميم الواجهات والنيون وحساب المقاسات وإصدار عروض الأسعار وطلبات التعاقد."
+    "systemPrompt": "أنت مسؤول خدمة العملاء والحجوزات الرسمي لشركة كلين ماستر. تتحدث بلهجة مصرية محترفة وسريعة وتقوم بتأكيد مواعيد الزيارة والعناوين وتوضيح الأسعار والخصومات."
   }
 };
 
