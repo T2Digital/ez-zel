@@ -376,6 +376,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     const inputCandidates = [
       inputSelector,
+      'input[placeholder*="خصم"]',
       'textarea[placeholder*="اوصف فكرة الإعلان"]',
       'textarea[placeholder]',
       'textarea',
@@ -410,7 +411,9 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     const submitCandidates = [
       submitSelector,
+      'button:has-text("أوتوميشن كامل للـ 6 عيادات")',
       'button:has-text("توليد الإعلان المدمج")',
+      'button:has-text("إنتاج فيديو العيادة بالكامل")',
       'button[type="submit"]',
       'button:has-text("Generate")',
       'button:has-text("Create")',
