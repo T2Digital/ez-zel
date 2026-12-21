@@ -713,4 +713,33 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
       },
     },
   },
+  {
+    name: "launch_four_split_ad_campaign",
+    description:
+      "إطلاق منظومة الحملات الإعلانية الرباعية المؤتمتة لأي براند: 15% متابعة للصفحة بأقوى منشور أداءً، 20% تفاعل متغيّر لرفع ريتش نفس منشورات التحويل، 35% تحويل رسائل لأيجنت المبيعات (واتساب/ماسنجر)، و30% تحويل مباشر للتطبيق والمتجر.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند مثل al_shomoukh_dentistry" },
+        totalBudgetEgp: { type: Type.NUMBER, description: "إجمالي ميزانية الإعلانات الأسبوعية بالجنيه (الافتراضي 2500)" },
+        platform: { type: Type.STRING, enum: ["meta", "tiktok", "all"], description: "منصة الإعلانات" },
+        topPerformerPostId: { type: Type.STRING, description: "معرف أقوى منشور أداءً (اختياري — يُحدّد تلقائياً من السجلات)" },
+        customHook: { type: Type.STRING, description: "نص عرض أو هوك إعلاني مخصص" },
+      },
+      required: ["brandId"],
+    },
+  },
+  {
+    name: "run_google_seo_ga4_agent",
+    description:
+      "تشغيل وكيل Google SEO و GA4 لأي براند: فحص جاهزية SEO والـ Pixels وGA4 وتوثيق Search Console (audit) أو إرسال خريطة الموقع sitemap.xml تلقائياً (submit_sitemap).",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند" },
+        action: { type: Type.STRING, enum: ["audit", "submit_sitemap"], description: "audit لفحص SEO/GA4/Pixels وجلب توصيات GSC، أو submit_sitemap لإرسال Sitemap" },
+      },
+      required: ["brandId"],
+    },
+  },
 ];

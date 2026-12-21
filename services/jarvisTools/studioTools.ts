@@ -159,21 +159,30 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
         publishNow,
       },
     });
+    const studioBaseUrl = (process.env.TITO_STUDIO_PUBLIC_URL || "https://studio.t2os.app").replace(/\/+$/, "");
+    const postPreviewUrl = studioSavedId
+      ? `${studioBaseUrl}/?clinicId=${encodeURIComponent(studioClinicId)}&contentId=${encodeURIComponent(studioSavedId)}`
+      : `${studioBaseUrl}/?clinicId=${encodeURIComponent(studioClinicId)}&tab=showroom`;
+
     backendExecutionResult = {
       ...backendExecutionResult,
       brandId: targetBrand.id,
       brandName: targetBrand.name,
       studioClinicId,
       studioSavedId,
+      postPreviewUrl,
+      openStudioTab: studioSavedId ? "studio_post_preview" : "studio_showroom",
       visualUrl: publicMediaUrl,
       studioDesignWarning,
       post: {
         ...(backendExecutionResult?.post || {}),
+        id: studioSavedId || backendExecutionResult?.post?.id,
         brandId: targetBrand.id,
         brandName: targetBrand.name,
         brandPhone: targetBrand.phone || "01013372674",
         hook: customHook,
         caption: customCaption,
+        postPreviewUrl,
         visualUrl: publicMediaUrl || backendExecutionResult?.post?.visualUrl || undefined,
       },
     };
