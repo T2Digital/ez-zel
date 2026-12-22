@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
     <!-- SEO, GEO & Metadata -->
     <title>T2OS | منظومة تشغيل الأعمال بالذكاء الاصطناعي من تيتو ديجيتال للحلول الرقمية وتطوير الأعمال</title>
@@ -113,7 +113,7 @@
               "name": "ما هي أسعار الباقات المدفوعة في T2OS؟",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "تبدأ الباقات المدفوعة في منظومة T2OS من 5,000 ج.م شهرياً (باقة النمو الذهبي)، مع تخصيص 50% من قيمة الاشتراك كرصيد إعلانات ممولة مباشرة لنمو مبيعاتك."
+                "text": "تبدأ الباقات المدفوعة في منظومة T2OS من 6,000 ج.م شهرياً (باقة النمو — 3 منصات)، ثم التوسع 20,000 ج.م (5 منصات + دومين .com مباشر)، ثم السيادة 50,000 ج.م (8 منصات + دومين .com مباشر)، مع تخصيص 50% من قيمة الاشتراك كمحفظة إعلانات ممولة لنمو مبيعاتك."
               }
             },
             {
@@ -148,6 +148,38 @@
         ::-webkit-scrollbar { width: 0px; }
         @media print { .print\:hidden { display: none !important; } .printable-invoice { padding: 40px !important; } }
     </style>
+    <script>
+      (function () {
+        function recoverStaleShell() {
+          try {
+            if (sessionStorage.getItem('t2_sw_recovered') === '1') return;
+            sessionStorage.setItem('t2_sw_recovered', '1');
+            var tasks = [];
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                return Promise.all(rs.map(function (r) { return r.unregister(); }));
+              }));
+            }
+            if (window.caches && caches.keys) {
+              tasks.push(caches.keys().then(function (ks) {
+                return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+              }));
+            }
+            Promise.all(tasks).finally(function () {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_r', String(Date.now()));
+              window.location.replace(u.toString());
+            });
+          } catch (e) {}
+        }
+        window.addEventListener('error', function (ev) {
+          var t = ev && ev.target;
+          if (t && t.tagName === 'SCRIPT' && /\/assets\/index-/.test(String(t.src || ''))) {
+            recoverStaleShell();
+          }
+        }, true);
+      })();
+    </script>
 </head>
 <body>
     <div id="root"></div>
