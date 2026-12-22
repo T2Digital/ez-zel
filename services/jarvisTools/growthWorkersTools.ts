@@ -3,6 +3,8 @@ import { runPainRadarScan } from "../painRadarService";
 import { runMysteryShopperSwarm } from "../mysteryShopperSwarmService";
 import { launchFourSplitAdCampaign } from "../growthAgencyEngine";
 import { runGoogleSeoAndGa4Audit, submitSitemapToSearchConsole } from "../googleSeoGrowthAgent";
+import { enqueueBrandReelRender } from "../reelsEngineClient";
+import { runBrandOrganicPainSwarm } from "../organicPainSwarmService";
 import type { JarvisToolDispatchResult, JarvisToolExecutionContext } from "./types";
 
 export async function executeGrowthWorkersTool(
@@ -15,9 +17,61 @@ export async function executeGrowthWorkersTool(
     callName !== "run_pain_radar_scan" &&
     callName !== "run_mystery_shopper_audit" &&
     callName !== "launch_four_split_ad_campaign" &&
-    callName !== "run_google_seo_ga4_agent"
+    callName !== "run_google_seo_ga4_agent" &&
+    callName !== "render_brand_reel" &&
+    callName !== "run_brand_organic_pain_swarm"
   ) {
     return { handled: false };
+  }
+
+  if (callName === "run_brand_organic_pain_swarm") {
+    const targetId = String(args.brandId || targetBrand?.slug || brandId || "").trim();
+    if (!targetId) {
+      return { handled: true, backendExecutionResult: { ok: false, message: "يرجى تحديد البراند أولاً لتشغيل سرب التسويق الأورجانيك." } };
+    }
+    const result = runBrandOrganicPainSwarm({
+      brandId: targetId,
+      brandName: String(targetBrand?.name || targetId),
+      businessType: String(targetBrand?.businessType || ""),
+      appTemplate: String(targetBrand?.appTemplate || ""),
+      city: String(args.city || targetBrand?.city || "مصر"),
+      liveUrl: String(targetBrand?.liveUrl || targetBrand?.appUrl || "https://t2os.app"),
+    });
+    return { handled: true, backendExecutionResult: result };
+  }
+
+  if (callName === "render_brand_reel") {
+    if (persona !== "tito") {
+      return {
+        handled: true,
+        backendExecutionResult: { ok: false, forbidden: true, message: "تشغيل محرك المونتاج متاح لوضع الماستر أدمن فقط." },
+      };
+    }
+    const targetId = String(args.brandId || targetBrand?.slug || brandId || "").trim();
+    const videoUrl = String(args.videoUrl || "").trim();
+    if (!targetId || !videoUrl) {
+      return { handled: true, backendExecutionResult: { ok: false, message: "يرجى تحديد البراند ورابط الفيديو الخام (videoUrl)." } };
+    }
+    const rendered = await enqueueBrandReelRender({
+      videoUrl,
+      brand: {
+        id: targetId,
+        industry: String(targetBrand?.businessType || "general"),
+        name_ar: String(targetBrand?.name || targetId),
+        subtitle_ar: String(targetBrand?.slogan || targetBrand?.businessType || ""),
+        phone: String(targetBrand?.phone || ""),
+        address_ar: String(targetBrand?.address || ""),
+      },
+      logoUrl: String(args.logoUrl || targetBrand?.logoUrl || ""),
+      outroBgUrl: args.outroBgUrl ? String(args.outroBgUrl) : undefined,
+      beforeUrl: args.beforeUrl ? String(args.beforeUrl) : undefined,
+      afterUrl: args.afterUrl ? String(args.afterUrl) : undefined,
+      hookTag: args.hookTag ? String(args.hookTag) : undefined,
+      hookLine1: args.hookLine1 ? String(args.hookLine1) : undefined,
+      hookLine2: args.hookLine2 ? String(args.hookLine2) : undefined,
+      musicStyle: args.musicStyle ? String(args.musicStyle) : undefined,
+    });
+    return { handled: true, backendExecutionResult: rendered };
   }
 
   if (callName === "launch_four_split_ad_campaign") {

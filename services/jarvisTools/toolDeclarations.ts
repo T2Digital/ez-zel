@@ -742,4 +742,38 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
       required: ["brandId"],
     },
   },
+  {
+    name: "render_brand_reel",
+    description:
+      "تشغيل محرك المونتاج Universal Reels Engine v5.0 لإنتاج فيديو ريلز احترافي 1080×1920 بخط Cairo والزجاج الضبابي من فيديو خام (videoUrl) + شعار وهوية البراند + صور قبل/بعد وموقع العمل من مكتبة الوسائط.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند" },
+        videoUrl: { type: Type.STRING, description: "رابط الفيديو الخام المصوّر بالموبايل (MP4)" },
+        hookTag: { type: Type.STRING, description: "وسم الهوك (مثال: معلومة مهمة / عرض خاص)" },
+        hookLine1: { type: Type.STRING, description: "السطر الأول من هوك البداية" },
+        hookLine2: { type: Type.STRING, description: "السطر الثاني من هوك البداية (اختياري)" },
+        logoUrl: { type: Type.STRING, description: "رابط شعار البراند (اختياري — يُسحب تلقائياً من السجلات)" },
+        outroBgUrl: { type: Type.STRING, description: "رابط صورة المقر/البيئة للخاتمة" },
+        beforeUrl: { type: Type.STRING, description: "رابط صورة قبل (اختياري)" },
+        afterUrl: { type: Type.STRING, description: "رابط صورة بعد (اختياري)" },
+        musicStyle: { type: Type.STRING, enum: ["luxury_ambient", "energetic_pulse", "modern_corporate", "soft_piano"], description: "نمط الموسيقى الخلفية" },
+      },
+      required: ["brandId", "videoUrl"],
+    },
+  },
+  {
+    name: "run_brand_organic_pain_swarm",
+    description:
+      "تشغيل سرب التسويق الأورجانيك الخاص ببراند معيّن (أسبوع التجربة — 0 ج.م إعلانات): يستخرج آلام الجمهور والترندات الرائجة وكلمات نية الشراء من الكومنتات وطعم التحويل المجاني وخطة المحتوى ورسالة إغلاق واتساب لأي قطاع من الـ 7 قطاعات.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند" },
+        city: { type: Type.STRING, description: "المدينة أو المنطقة المستهدفة" },
+      },
+      required: ["brandId"],
+    },
+  },
 ];

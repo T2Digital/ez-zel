@@ -368,4 +368,69 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       return res.status(500).json({ ok: false, error: err?.message || "Organic pain swarm failed" });
     }
   });
+
+  // 4. Universal Reels Engine v5.0 Routes (Health, Render, Status)
+  app.get("/api/admin/reels/health", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    const { checkReelsEngineHealth } = await import("../services/reelsEngineClient");
+    return res.json(await checkReelsEngineHealth());
+  });
+
+  app.get("/api/admin/reels/status/:jobId", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const { getReelsJobStatus } = await import("../services/reelsEngineClient");
+      return res.json(await getReelsJobStatus(String(req.params.jobId || "")));
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "Failed reading reels status" });
+    }
+  });
+
+  app.post("/api/admin/brands/:brandId/render-reel", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const brandId = String(req.params.brandId || "").trim();
+      const videoUrl = String(req.body?.videoUrl || "").trim();
+      if (!videoUrl) return res.status(400).json({ ok: false, error: "videoUrl is required" });
+      const { enqueueBrandReelRender } = await import("../services/reelsEngineClient");
+      const { getUnifiedGrowthBrands } = await import("../services/obsidianVaultService");
+      const found = getUnifiedGrowthBrands().find(
+        (b: any) =>
+          String(b?.id || "").toLowerCase() === brandId.toLowerCase() ||
+          String(b?.slug || "").toLowerCase() === brandId.toLowerCase()
+      );
+      const out = await enqueueBrandReelRender({
+        videoUrl,
+        brand: {
+          id: brandId,
+          industry: String(req.body?.industry || found?.businessType || "general"),
+          name_ar: String(req.body?.brandName || found?.name || brandId),
+          subtitle_ar: String(req.body?.subtitle || found?.slogan || found?.businessType || ""),
+          feature_ar: String(req.body?.feature || ""),
+          address_ar: String(req.body?.address || found?.address || ""),
+          phone: String(req.body?.phone || found?.phone || ""),
+          cta_text: String(req.body?.ctaText || "احجز الآن"),
+          theme: String(req.body?.theme || "obsidian_gold"),
+        },
+        logoUrl: String(req.body?.logoUrl || found?.logoUrl || ""),
+        outroBgUrl: req.body?.outroBgUrl ? String(req.body.outroBgUrl) : undefined,
+        beforeUrl: req.body?.beforeUrl ? String(req.body.beforeUrl) : undefined,
+        afterUrl: req.body?.afterUrl ? String(req.body.afterUrl) : undefined,
+        wipeStart: req.body?.wipeStart !== undefined ? Number(req.body.wipeStart) : undefined,
+        wipeEnd: req.body?.wipeEnd !== undefined ? Number(req.body.wipeEnd) : undefined,
+        hookTag: req.body?.hookTag ? String(req.body.hookTag) : undefined,
+        hookLine1: req.body?.hookLine1 ? String(req.body.hookLine1) : undefined,
+        hookLine2: req.body?.hookLine2 ? String(req.body.hookLine2) : undefined,
+        segments: Array.isArray(req.body?.segments) ? req.body.segments : undefined,
+        musicStyle: req.body?.musicStyle ? String(req.body.musicStyle) : undefined,
+        sfxEnabled: req.body?.sfxEnabled !== false,
+      });
+      return res.status(out.ok ? 200 : 502).json(out);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Reel render failed" });
+    }
+  });
 }
