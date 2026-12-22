@@ -264,7 +264,7 @@ export function ensureCanonicalTenActiveBrands(): { activeCount: number; archive
 
 export function getBrandRegistryState(): BrandRegistryState {
   const raw = readPersistentJson<BrandRegistryState>(REGISTRY_FILE, {
-    defaultStage: 'paused_archive',
+    defaultStage: 'trial',
     brands: {},
   });
   const brands = raw?.brands && typeof raw.brands === 'object' ? { ...raw.brands } : {};
