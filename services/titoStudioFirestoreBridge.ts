@@ -438,7 +438,8 @@ export async function generateBrandMarketingStrategy(brand: {
         .join('، ');
 
     let strategy: BrandMarketingStrategy | null = null;
-    const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
+    const rawApiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
+    const apiKey = rawApiKey.split(/[,;\n\s]+/).map(s => s.trim()).filter(Boolean)[0] || '';
 
     if (apiKey) {
         try {
