@@ -476,6 +476,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         } catch {}
         if (portalTok) headers['x-portal-token'] = portalTok;
         if (!headers['Authorization'] && !headers['x-admin-token'] && !portalTok) return;
+        if (!selectedBrandId || selectedBrandId === '__ALL__' || selectedBrandId === '__all__') return;
         const res = await fetch(`/api/brand-hub/${encodeURIComponent(selectedBrandId)}/channels-status`, {
           credentials: 'include',
           headers,

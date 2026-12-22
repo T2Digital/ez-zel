@@ -346,7 +346,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black flex items-center gap-1.5 hover:brightness-110 shadow-lg shadow-amber-500/20 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{upgradeBusy ? 'جاري التجهيز...' : '⚡ تفعيل باقة 5,000 ج.م'}</span>
+                <span>{upgradeBusy ? 'جاري التجهيز...' : '⚡ تفعيل باقة 6,000 ج.م'}</span>
               </button>
             )}
           </div>
@@ -358,7 +358,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
             <span className="font-bold text-amber-200">
               {authBanner ||
                 (subscriptionStatus === 'expired'
-                  ? 'انتهت مدة التجربة المجانية (7 أيام) — للاستكمال بنفس التطبيق والوكيل الذكي يرجى التفعيل بدايةً من باقة 5,000 ج.م (50% إعلانات ممولة).'
+                  ? 'انتهت مدة التجربة المجانية (7 أيام) — للاستكمال بنفس التطبيق والوكيل الذكي يرجى التفعيل بدايةً من باقة النمو 6,000 ج.م (3 منصات • 50% إعلانات ممولة).'
                   : 'هذا الرابط للمعاينة فقط — لفتح لوحة المتجر بضغطة واحدة أو اعتماد المنشورات افتح الرابط الموثق (?token=...).')}
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +373,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({ slug }) => {
                 onClick={handleTriggerUpgrade5000}
                 className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black hover:bg-amber-300 transition cursor-pointer"
               >
-                تفعيل باقة 5,000 ج.م أو أعلى الآن
+                تفعيل باقة 6,000 ج.م أو أعلى الآن
               </button>
             </div>
           </div>
