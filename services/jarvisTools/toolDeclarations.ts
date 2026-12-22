@@ -776,4 +776,22 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
       required: ["brandId"],
     },
   },
+  {
+    name: "update_brand_identity",
+    description:
+      "تعديل أو تغيير اسم براند قائم (أو الهاتف / الشعار / الوصف / نوع النشاط / اللون الأساسي) ومزامنة التعديل فوراً في الظل والاستوديو والأيجنت.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند الحالي" },
+        name: { type: Type.STRING, description: "الاسم الجديد للبراند" },
+        businessType: { type: Type.STRING, description: "نوع النشاط أو التخصص الجديد (اختياري)" },
+        phone: { type: Type.STRING, description: "رقم الهاتف/الواتساب الجديد (اختياري)" },
+        slogan: { type: Type.STRING, description: "الشعار اللفظي الجديد (اختياري)" },
+        logoUrl: { type: Type.STRING, description: "رابط اللوجو الجديد (اختياري)" },
+        primaryColor: { type: Type.STRING, description: "اللون الأساسي Hex (اختياري)" },
+      },
+      required: ["brandId"],
+    },
+  },
 ];

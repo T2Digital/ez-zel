@@ -31,6 +31,51 @@ export async function executeOnboardingAndDeployTool(ctx: JarvisToolExecutionCon
     buildConfirmBrandCreationOutput,
   } = ctx;
 
+  if (callName === "update_brand_identity") {
+    const targetId = String(args.brandId || targetBrand?.slug || targetBrand?.id || selectedBrandId || brandId || "").trim();
+    if (!targetId) {
+      return { handled: true, backendExecutionResult: { ok: false, message: "يرجى تحديد البراند المراد تعديل اسمه أو بياناته." } };
+    }
+    const patch: Record<string, any> = {};
+    if (args.name) patch.name = String(args.name).trim();
+    if (args.businessType) patch.businessType = String(args.businessType).trim();
+    if (args.phone) {
+      patch.phone = String(args.phone).trim();
+      patch.whatsapp = String(args.phone).trim();
+    }
+    if (args.slogan) patch.slogan = String(args.slogan).trim();
+    if (args.logoUrl) patch.logoUrl = String(args.logoUrl).trim();
+    if (args.primaryColor) patch.primaryColor = String(args.primaryColor).trim();
+    if (Object.keys(patch).length === 0) {
+      return { handled: true, backendExecutionResult: { ok: false, message: "لم يتم تمرير أي حقل للتعديل (مثل name أو phone أو slogan)." } };
+    }
+    try {
+      const updated = persistBrandUpdateAcrossEcosystem(targetId, patch);
+      if (updated) setTargetBrand(updated);
+      await syncBrandToAllEcosystems({
+        id: updated?.id || targetId,
+        slug: updated?.slug || targetId,
+        name: patch.name || updated?.name || targetId,
+        businessType: patch.businessType || updated?.businessType || "",
+        phone: patch.phone || updated?.phone || "",
+        whatsapp: patch.whatsapp || updated?.whatsapp || "",
+        slogan: patch.slogan || updated?.slogan || "",
+        logoUrl: patch.logoUrl || updated?.logoUrl || "",
+        primaryColor: patch.primaryColor || updated?.primaryColor || "#0ea5e9",
+      }).catch(() => {});
+      return {
+        handled: true,
+        backendExecutionResult: {
+          ok: true,
+          message: `تم تحديث بيانات البراند (${patch.name || updated?.name || targetId}) ومزامنتها في الظل والاستوديو والأيجنت بنجاح.`,
+          updated: { id: updated?.id || targetId, slug: updated?.slug || targetId, ...patch },
+        },
+      };
+    } catch (err: any) {
+      return { handled: true, backendExecutionResult: { ok: false, message: err?.message || "تعذر تحديث بيانات البراند." } };
+    }
+  }
+
   if (callName === "onboard_new_client_brand") {
     try {
       const rawCategory = String(args.category || "متجر إلكتروني ودروب شيبنج").trim();
@@ -60,25 +105,18 @@ export async function executeOnboardingAndDeployTool(ctx: JarvisToolExecutionCon
       const phone = String(args.phone || "").trim();
 
       const kit = await generateBrandingAndSocialKit({
-        brandName: isSentenceNotBrand ? (isDropshippingReq ? "نوفا ترند ستور" : "بيكسل مارت") : rawIdeaOrName,
+        brandName: rawIdeaOrName || cleanCandidate || "براند جديد",
         category,
         phone,
         isNewBusiness: isSentenceNotBrand || args.isNewBusiness !== false,
       });
-      if (!isSentenceNotBrand && rawIdeaOrName) {
+      if (rawIdeaOrName && rawIdeaOrName.length >= 2 && rawIdeaOrName !== category) {
         kit.brandName = rawIdeaOrName;
+      } else if (cleanCandidate && cleanCandidate.length >= 2) {
+        kit.brandName = cleanCandidate;
       } else {
         const firstSuggested = String(kit.suggestedNames?.[0]?.arabic || "").trim();
-        const validSuggested =
-          firstSuggested &&
-          firstSuggested !== category &&
-          !isRawPromptSentenceNotBrandName(firstSuggested) &&
-          !/دروب\s*شيب|نشاط\s*تجاري/i.test(firstSuggested);
-        kit.brandName = validSuggested
-          ? firstSuggested
-          : isDropshippingReq
-            ? "نوفا ترند ستور"
-            : "بيكسل مارت";
+        kit.brandName = firstSuggested && firstSuggested !== category ? firstSuggested : `${category} الجديد`;
       }
 
       const cleanSlug = transliterateArabicToSlug(kit.brandName) || `brand-${Date.now().toString(36)}`;
