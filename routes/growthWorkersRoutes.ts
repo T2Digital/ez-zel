@@ -546,7 +546,7 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
                   type: "video",
                   caption: String(req.body?.feature || req.body?.hookLine1 || `ريل جديد لـ ${ctx.brandName}`),
                   visualUrl: proxiedUrl,
-                  status: "pending_approval",
+                  status: "in_showroom",
                   date: new Date().toISOString().slice(0, 10),
                   scheduledPlatforms: ["instagram", "tiktok", "facebook", "youtube"],
                 });

@@ -94,13 +94,36 @@ export function verifyVncToken(token: string): boolean {
 }
 
 export async function listFlowTools(): Promise<FlowToolConfig[]> {
+  const migrateLegacyTools = async (arr: FlowToolConfig[]): Promise<FlowToolConfig[]> => {
+    let changed = false;
+    const next = arr.map((t) => {
+      const def = DEFAULT_FLOW_TOOLS.find((d) => d.id === t.id);
+      if (def && (!t.toolUrl || t.toolUrl.includes("labs.google/fx/tools/flow"))) {
+        changed = true;
+        return { ...def, enabled: t.enabled !== false, updatedAt: new Date().toISOString() };
+      }
+      return t;
+    });
+    for (const def of DEFAULT_FLOW_TOOLS) {
+      if (!next.some((x) => x.id === def.id)) {
+        changed = true;
+        next.push(def);
+      }
+    }
+    if (changed) {
+      for (const u of next) await pgUpsertFlowTool(u).catch(() => false);
+      savePersistentJson("t2_flow_tools_v1", FLOW_TOOLS_FILE, next);
+    }
+    return next;
+  };
+
   const pgList = await pgListFlowTools().catch(() => null);
   if (Array.isArray(pgList) && pgList.length > 0) {
-    return pgList;
+    return await migrateLegacyTools(pgList);
   }
   const local = readPersistentJson<FlowToolConfig[]>(FLOW_TOOLS_FILE, []);
   if (Array.isArray(local) && local.length > 0) {
-    return local;
+    return await migrateLegacyTools(local);
   }
   for (const t of DEFAULT_FLOW_TOOLS) {
     await pgUpsertFlowTool(t).catch(() => false);
@@ -655,7 +678,7 @@ export async function runGoogleFlowVideoJob(input: {
           type: "video",
           caption: rawPrompt,
           visualUrl: proxiedMediaUrl,
-          status: "pending_approval",
+          status: "in_showroom",
           date: new Date().toISOString().slice(0, 10),
           scheduledPlatforms: ["instagram", "tiktok", "facebook", "youtube"],
         });

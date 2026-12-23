@@ -778,6 +778,32 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     await page.waitForTimeout(4000);
 
     while (!savedFile && Date.now() < pollDeadline) {
+      // 0) Auto-approve Google Flow credit/project confirmation dialog ("الموافقة دائمًا في المشروع" / "موافقة" / "Always approve")
+      const approvalSelectors = [
+        'button:has-text("الموافقة دائمًا في المشروع")',
+        'button:has-text("Always approve")',
+        'button:has-text("موافقة")',
+        'button:has-text("Approve")',
+        '[role="button"]:has-text("الموافقة دائمًا في المشروع")',
+        '[role="button"]:has-text("موافقة")',
+      ];
+      for (const targetCtx of [page, scope]) {
+        let approved = false;
+        for (const aSel of approvalSelectors) {
+          try {
+            const aBtn = targetCtx.locator(aSel).first();
+            if ((await aBtn.count().catch(() => 0)) > 0 && (await aBtn.isVisible().catch(() => false))) {
+              await aBtn.click({ timeout: 4000 });
+              logs.push(`Auto-approved Google Flow credit confirmation: ${aSel}`);
+              approved = true;
+              await page.waitForTimeout(2000);
+              break;
+            }
+          } catch {}
+        }
+        if (approved) break;
+      }
+
       // 1) Browser download event fired automatically
       if (capturedDownload) {
         try {
