@@ -645,30 +645,44 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                 </div>
                 {flowBrandContext?.mediaAssets && (
                   <div className="grid grid-cols-1 gap-1.5 pt-1">
-                    {flowBrandContext.mediaAssets.products?.length > 0 && (
+                    {((flowBrandContext.mediaAssets.products?.length || 0) > 0 || (flowBrandContext.mediaAssets.other?.length || 0) > 0) && (
                       <select
                         value={selectedProductUrl}
                         onChange={(e) => setSelectedProductUrl(e.target.value)}
                         className="w-full bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-emerald-200"
                       >
-                        <option value="">المنتج التلقائي ({flowBrandContext.mediaAssets.products.length} متاح في الاستوديو)</option>
-                        {flowBrandContext.mediaAssets.products.map((a: any) => (
+                        <option value="">
+                          المنتج التلقائي ({(flowBrandContext.mediaAssets.products?.length || 0) + (flowBrandContext.mediaAssets.other?.length || 0)} متاح في الاستوديو)
+                        </option>
+                        {(flowBrandContext.mediaAssets.products || []).map((a: any) => (
                           <option key={a.id} value={a.url}>
                             منتج: {a.name || a.id}
                           </option>
                         ))}
+                        {(flowBrandContext.mediaAssets.other || []).map((a: any) => (
+                          <option key={`other_p_${a.id}`} value={a.url}>
+                            مكتبة: {a.name || a.id}
+                          </option>
+                        ))}
                       </select>
                     )}
-                    {flowBrandContext.mediaAssets.places?.length > 0 && (
+                    {((flowBrandContext.mediaAssets.places?.length || 0) > 0 || (flowBrandContext.mediaAssets.other?.length || 0) > 0) && (
                       <select
                         value={selectedLocationUrl}
                         onChange={(e) => setSelectedLocationUrl(e.target.value)}
                         className="w-full bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-sky-200"
                       >
-                        <option value="">المكان/العيادة التلقائي ({flowBrandContext.mediaAssets.places.length} متاح)</option>
-                        {flowBrandContext.mediaAssets.places.map((a: any) => (
+                        <option value="">
+                          المكان/العيادة التلقائي ({(flowBrandContext.mediaAssets.places?.length || 0) + (flowBrandContext.mediaAssets.other?.length || 0)} متاح)
+                        </option>
+                        {(flowBrandContext.mediaAssets.places || []).map((a: any) => (
                           <option key={a.id} value={a.url}>
                             مقر: {a.name || a.id}
+                          </option>
+                        ))}
+                        {(flowBrandContext.mediaAssets.other || []).map((a: any) => (
+                          <option key={`other_l_${a.id}`} value={a.url}>
+                            مكتبة: {a.name || a.id}
                           </option>
                         ))}
                       </select>
@@ -690,7 +704,8 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                     {!(
                       flowBrandContext.mediaAssets.products?.length ||
                       flowBrandContext.mediaAssets.places?.length ||
-                      flowBrandContext.mediaAssets.staff?.length
+                      flowBrandContext.mediaAssets.staff?.length ||
+                      flowBrandContext.mediaAssets.other?.length
                     ) && (
                       <p className="text-[10px] text-white/50">
                         المدخلات الجاهزة: شعار البراند {flowBrandContext.logoUrl ? '✅' : '⚠️'} • صورة منتج {selectedProductUrl ? '✅' : '—'} • مقر/خلفية {selectedLocationUrl ? '✅' : '—'}

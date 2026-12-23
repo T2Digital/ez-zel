@@ -397,11 +397,57 @@ async function enterGoogleFlowSharedTool(page, logs) {
 }
 
 async function resolveFlowScope(page, logs) {
+  const deadline = Date.now() + 25_000;
+  let bestFrame = null;
+  let bestScore = 0;
+
+  while (Date.now() < deadline) {
+    const main = page.mainFrame();
+    const allFrames = page.frames().filter((f) => f !== main);
+    for (const f of allFrames) {
+      try {
+        const stats = await f
+          .evaluate(() => ({
+            buttons: document.querySelectorAll("button").length,
+            inputs: document.querySelectorAll("input").length,
+            textareas: document.querySelectorAll("textarea").length,
+            fileInputs: document.querySelectorAll('input[type="file"]').length,
+            textLen: (document.body?.innerText || "").trim().length,
+          }))
+          .catch(() => null);
+        if (!stats) continue;
+        const score = stats.buttons + stats.inputs + stats.textareas + (stats.textLen > 30 ? 2 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFrame = f;
+        }
+        if (stats.buttons > 0 || stats.textareas > 0 || stats.inputs > 0 || stats.textLen > 80) {
+          let depth = 0;
+          let cur = f;
+          while (cur.parentFrame()) {
+            depth++;
+            cur = cur.parentFrame();
+          }
+          logs.push(
+            `Targeting nested Flow applet frame (depth=${depth}, buttons=${stats.buttons}, inputs=${stats.inputs}, textareas=${stats.textareas}, files=${stats.fileInputs}, textLen=${stats.textLen}): ${String(f.url() || "").slice(0, 120)}`
+          );
+          return f;
+        }
+      } catch {}
+    }
+    await page.waitForTimeout(1200);
+  }
+
+  if (bestFrame) {
+    logs.push(`Targeting best available Flow child frame (score=${bestScore}): ${String(bestFrame.url() || "").slice(0, 120)}`);
+    return bestFrame;
+  }
+
   for (const sel of ['iframe[src*="flow-applet-runner"]', 'iframe[src*="scf.usercontent.goog"]']) {
     try {
       const count = await page.locator(sel).count();
       if (count > 0) {
-        logs.push(`Targeting Flow cross-origin iframe: ${sel}`);
+        logs.push(`Fallback targeting Flow cross-origin iframe: ${sel}`);
         return page.frameLocator(sel).first();
       }
     } catch {}
@@ -877,6 +923,24 @@ app.post("/api/flow/inspect-tool", requireWorkerSecret, async (req, res) => {
     };
 
     const scope = await resolveFlowScope(tmpPage, logs);
+    const framesSummary = [];
+    const mainFrame = tmpPage.mainFrame();
+    for (const f of tmpPage.frames()) {
+      const stats = await f
+        .evaluate(() => ({
+          buttons: document.querySelectorAll("button").length,
+          inputs: document.querySelectorAll("input").length,
+          textareas: document.querySelectorAll("textarea").length,
+          fileInputs: document.querySelectorAll('input[type="file"]').length,
+          textLen: (document.body?.innerText || "").trim().length,
+        }))
+        .catch(() => null);
+      framesSummary.push({
+        url: String(f.url() || "").slice(0, 160),
+        isMain: f === mainFrame,
+        ...(stats || { buttons: -1, inputs: -1, textareas: -1, fileInputs: -1, textLen: -1 }),
+      });
+    }
     const dom = await inspectScope(scope);
     const screenshotDataUrl = await capturePageScreenshot(tmpPage);
 
@@ -885,6 +949,7 @@ app.post("/api/flow/inspect-tool", requireWorkerSecret, async (req, res) => {
       currentUrl: tmpPage.url(),
       hasIframe,
       iframeSrc: String(iframeSrc || "").slice(0, 160),
+      framesSummary,
       logs,
       ...dom,
       screenshotLength: screenshotDataUrl.length,
