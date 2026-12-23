@@ -476,22 +476,59 @@ async function resolveFlowScope(page, logs) {
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
-    // Prefer button + filechooser first (critical for Tool #2 where the only static <input type=file> is JSON clinic import!)
     const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
     if ((await btn.count().catch(() => 0)) > 0) {
-      const [chooser] = await Promise.all([
-        page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null),
+      // 1) Click slot button inside applet: either opens native filechooser OR opens Google Flow's outer Media Picker modal
+      const [directChooser] = await Promise.all([
+        page.waitForEvent("filechooser", { timeout: 2500 }).catch(() => null),
         btn.click({ timeout: 5000 }).catch(() => null),
       ]);
-      if (chooser) {
-        await chooser.setFiles(filePath);
-        logs.push(`Uploaded file to slot "${slotLabel}" via filechooser`);
+      if (directChooser) {
+        await directChooser.setFiles(filePath);
+        logs.push(`Uploaded file to slot "${slotLabel}" via direct filechooser`);
         await page.waitForTimeout(800);
         return true;
       }
+
+      // 2) Handle Google Flow outer Media Picker modal ("تحميل وسائط" -> filechooser -> wait -> "إضافة وسائط")
+      await page.waitForTimeout(900);
+      const uploadMediaBtn = page
+        .locator('button:has-text("تحميل وسائط"), button:has-text("Upload media"), [role="button"]:has-text("تحميل وسائط")')
+        .first();
+      if ((await uploadMediaBtn.count().catch(() => 0)) > 0 && (await uploadMediaBtn.isVisible().catch(() => false))) {
+        const [modalChooser] = await Promise.all([
+          page.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null),
+          uploadMediaBtn.click({ timeout: 5000 }).catch(() => null),
+        ]);
+        if (modalChooser) {
+          await modalChooser.setFiles(filePath);
+          logs.push(`Uploaded file into Google Flow Media Library for slot "${slotLabel}"`);
+          // Wait up to 15s for upload processing & click "إضافة وسائط" / "Add media"
+          const addMediaBtn = page
+            .locator('button:has-text("إضافة وسائط"), button:has-text("Add media"), [role="button"]:has-text("إضافة وسائط")')
+            .first();
+          const addDeadline = Date.now() + 15_000;
+          let attached = false;
+          await page.waitForTimeout(1800);
+          while (Date.now() < addDeadline) {
+            if ((await addMediaBtn.count().catch(() => 0)) > 0 && (await addMediaBtn.isVisible().catch(() => false))) {
+              const dis = await addMediaBtn.isDisabled().catch(() => false);
+              if (!dis) {
+                await addMediaBtn.click({ timeout: 4000 });
+                logs.push(`Confirmed 'إضافة وسائط' for slot "${slotLabel}"`);
+                attached = true;
+                await page.waitForTimeout(1200);
+                break;
+              }
+            }
+            await page.waitForTimeout(1000);
+          }
+          if (attached) return true;
+        }
+      }
     }
 
-    // Fallback: direct hidden/inline image input[type="file"] scoped tightly to slotLabel
+    // 3) Fallback: direct hidden/inline image input[type="file"] scoped tightly to slotLabel
     const containerFileInput = scope
       .locator(`label:has-text("${slotLabel}") input[type="file"][accept*="image"], div:has-text("${slotLabel}") input[type="file"][accept*="image"]`)
       .last();
@@ -503,6 +540,15 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
     }
   } catch (e) {
     logs.push(`Slot "${slotLabel}" upload warning: ${e?.message || e}`);
+  } finally {
+    // Safety guard: ensure outer Flow Media Picker modal never stays open blocking the applet textarea
+    try {
+      const stillModal = page.locator('button:has-text("تحميل وسائط"), button:has-text("Upload media")').first();
+      if ((await stillModal.count().catch(() => 0)) > 0 && (await stillModal.isVisible().catch(() => false))) {
+        await page.keyboard.press("Escape").catch(() => {});
+        await page.waitForTimeout(600);
+      }
+    } catch {}
   }
   return false;
 }
