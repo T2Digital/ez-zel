@@ -307,8 +307,8 @@ export const titoStudioApi = {
   listRemoteActions: () => studioRequest("GET", "/api/v1/actions"),
   getRemoteViews: (clinicId?: string) =>
     studioRequest("GET", "/api/v1/views", undefined, clinicId ? { clinicId } : undefined),
-  executeRemoteAction: (action: string, clinicId: string, payload: Record<string, any> = {}) =>
-    studioRequest("POST", "/api/v1/execute", { action, clinicId, payload }),
+  executeRemoteAction: (action: string, clinicId: string, payload: Record<string, any> = {}, timeoutMs = 55000) =>
+    studioRequest("POST", "/api/v1/execute", { action, clinicId, payload }, undefined, timeoutMs),
   sendUiCommand: (command: string, view: string, clinicId: string, payload?: Record<string, any>) =>
     studioRequest("POST", "/api/v1/ui/command", { command, view, clinicId, payload }),
   buildStudioEmbedUrl: (view: string, clinicId: string, apiKey?: string, allowedViews?: string[]) => {
