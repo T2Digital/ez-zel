@@ -404,7 +404,14 @@ async function resolveFlowScope(page, logs) {
   while (Date.now() < deadline) {
     const main = page.mainFrame();
     const allFrames = page.frames().filter((f) => f !== main);
+    let roundBest = null;
+    let roundScore = 0;
+    let roundStats = null;
+
     for (const f of allFrames) {
+      const fUrl = String(f.url() || "");
+      // Skip non-applet Google chrome/auth/recaptcha iframes
+      if (/accounts\.google\.com|ogs\.google\.com|recaptcha/i.test(fUrl)) continue;
       try {
         const stats = await f
           .evaluate(() => ({
@@ -416,24 +423,34 @@ async function resolveFlowScope(page, logs) {
           }))
           .catch(() => null);
         if (!stats) continue;
-        const score = stats.buttons + stats.inputs + stats.textareas + (stats.textLen > 30 ? 2 : 0);
+        // Require real interactive controls (skip esbuild compiler blob frames with 0 buttons/inputs)
+        const hasInteractiveUi = stats.buttons >= 2 || stats.textareas > 0 || stats.fileInputs > 0;
+        if (!hasInteractiveUi) continue;
+        const isAppletOrigin = /scf\.usercontent\.goog|flow-applet-runner/i.test(fUrl);
+        const score = (isAppletOrigin ? 1000 : 0) + stats.buttons * 2 + stats.inputs * 3 + stats.textareas * 5 + stats.fileInputs * 10;
+        if (score > roundScore) {
+          roundScore = score;
+          roundBest = f;
+          roundStats = stats;
+        }
         if (score > bestScore) {
           bestScore = score;
           bestFrame = f;
         }
-        if (stats.buttons > 0 || stats.textareas > 0 || stats.inputs > 0 || stats.textLen > 80) {
-          let depth = 0;
-          let cur = f;
-          while (cur.parentFrame()) {
-            depth++;
-            cur = cur.parentFrame();
-          }
-          logs.push(
-            `Targeting nested Flow applet frame (depth=${depth}, buttons=${stats.buttons}, inputs=${stats.inputs}, textareas=${stats.textareas}, files=${stats.fileInputs}, textLen=${stats.textLen}): ${String(f.url() || "").slice(0, 120)}`
-          );
-          return f;
-        }
       } catch {}
+    }
+
+    if (roundBest && roundStats) {
+      let depth = 0;
+      let cur = roundBest;
+      while (cur.parentFrame()) {
+        depth++;
+        cur = cur.parentFrame();
+      }
+      logs.push(
+        `Targeting live Flow applet UI frame (depth=${depth}, buttons=${roundStats.buttons}, inputs=${roundStats.inputs}, textareas=${roundStats.textareas}, files=${roundStats.fileInputs}, textLen=${roundStats.textLen}): ${String(roundBest.url() || "").slice(0, 120)}`
+      );
+      return roundBest;
     }
     await page.waitForTimeout(1200);
   }
