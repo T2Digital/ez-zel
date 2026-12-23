@@ -156,10 +156,9 @@ export const SPECIALIZED_ENGINES: SpecializedEngineOption[] = [
 ];
 
 const PAID_PLAN_OPTIONS = [
-  { amount: 5000, label: 'النمو 5,000 ج' },
-  { amount: 10000, label: 'البرو 10,000 ج' },
-  { amount: 25000, label: 'VIP 25,000 ج' },
-  { amount: 50000, label: 'السيادية 50,000 ج' },
+  { amount: 6000, label: 'النمو 6,000 ج' },
+  { amount: 20000, label: 'التوسع 20,000 ج' },
+  { amount: 50000, label: 'السيادة 50,000 ج' },
 ];
 
 const ENGINE_BY_CATEGORY_ALIAS: Record<string, string> = {

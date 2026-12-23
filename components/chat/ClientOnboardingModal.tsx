@@ -12,10 +12,9 @@ interface ClientOnboardingModalProps {
 }
 
 export const UNIFIED_PLAN_TIERS = [
-  { amount: 5000, label: 'باقة النمو الذهبي (5,000 ج)' },
-  { amount: 10000, label: 'باقة البرو (10,000 ج)' },
-  { amount: 25000, label: 'باقة المؤسسات VIP (25,000 ج)' },
-  { amount: 50000, label: 'الباقة السيادية (50,000 ج)' },
+  { amount: 6000, label: 'باقة النمو — 3 منصات (6,000 ج)' },
+  { amount: 20000, label: 'باقة التوسع — 5 منصات + .com (20,000 ج)' },
+  { amount: 50000, label: 'باقة السيادة — 8 منصات + .com (50,000 ج)' },
 ];
 
 export function createOnboardingAbortController() {

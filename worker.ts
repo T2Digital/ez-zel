@@ -402,11 +402,14 @@ export async function processAgentTask(job: Job) {
 
             const call = response.functionCalls?.[0];
             const textResponse = response.text || "";
-
-            if (textResponse) history.push({ role: 'model', parts: [{ text: textResponse }] });
+            const modelContent = response.candidates?.[0]?.content;
 
             if (call) {
-                 history.push({ role: 'model', parts: [{ functionCall: call }] } as any);
+                 if (modelContent && Array.isArray(modelContent.parts) && modelContent.parts.length > 0) {
+                     history.push(modelContent as any);
+                 } else {
+                     history.push({ role: 'model', parts: [{ functionCall: call }] } as any);
+                 }
                  let toolResult: any = "Success";
                  
                  if (call.name === 'adk_finish') {
@@ -803,7 +806,16 @@ export async function processAgentTask(job: Job) {
                      toolResult = "Tool not implemented.";
                  }
                  
-                 history.push({ role: 'function', parts: [{ functionResponse: { name: call.name, response: { result: toolResult } } }] } as any);
+                 history.push({
+                     role: 'user',
+                     parts: [{
+                         functionResponse: {
+                             ...(call.id ? { id: call.id } : {}),
+                             name: call.name,
+                             response: { result: toolResult }
+                         }
+                     }]
+                 } as any);
             } else if (!call && textResponse) {
                 // He just answered text
                 isDone = true;

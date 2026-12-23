@@ -139,7 +139,7 @@ export const FLAGSHIP_TEMPLATES: Record<FlagshipTemplateId, FlagshipTemplateSpec
     archetype: 'services_bookings_crm',
     name: 'منظومة تأجير السيارات والليموزين (أسطول + عقود رسمية مطبوعة + عدادات وصيانة)',
     repoUrl: 'https://github.com/T2Digital/master-key-car-rental-template.git',
-    referenceLiveUrl: 'https://master-key-mu.vercel.app',
+    referenceLiveUrl: 'https://t2os-car-rental.vercel.app',
     modulesEnabled: [
       'Fleet & Booking Portal (معرض وحجز سيارات الأسطول أونلاين)',
       'Printable Official Contracts (توليد وطباعة عقود الإيجار الرسمية)',

@@ -893,7 +893,7 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                       href={`/pricing?brandId=${encodeURIComponent(String(brandSlug || ''))}&upgrade=1`}
                       className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-emerald-500 text-black text-[10px] font-black hover:opacity-95 transition"
                     >
-                      ⚡ ترقية لباقة النمو (5,000 ج.م + 2,500 إعلانات)
+                      ⚡ ترقية لباقة النمو (6,000 ج.م شاملة 3,000 إعلانات)
                     </a>
                   )}
                 </div>

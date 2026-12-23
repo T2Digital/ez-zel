@@ -23,9 +23,24 @@ export const resolveBrandWebUrl = (brand: any): string => {
     return 'https://elgenedy.com';
   }
   if (canonicalSlug) {
+    const metaText = `${brand?.appTemplate || ''} ${brand?.templateId || ''} ${brand?.businessType || ''} ${brand?.industry || ''} ${brand?.name || ''}`;
+    if (/car_rental|master_key|تأجير\s*سيار|ايجار\s*سيار|إيجار\s*سيار|ليموزين|car\s*rental|rent\s*a?\s*car/i.test(metaText)) {
+      return `https://t2os-car-rental.vercel.app/?tenant=${encodeURIComponent(canonicalSlug)}`;
+    }
+    if (/real_estate|nile_real_estate|عقار|تطوير\s*عقاري|سمسار|مقاولات|real\s*estate/i.test(metaText)) {
+      return `https://nile-real-estate-demo.vercel.app/?tenant=${encodeURIComponent(canonicalSlug)}`;
+    }
+    if (/harb_restaurant|\brestaurant\b|مطعم|شاورما|مشويات|برجر|بيتزا/i.test(metaText)) {
+      return `https://harb-rosy.vercel.app/?tenant=${encodeURIComponent(canonicalSlug)}`;
+    }
+    if (/sehraya_cafe|\bcafe\b|كافيه|مقهى|قهوة|كوفي/i.test(metaText)) {
+      return `https://sahraya-cafe.vercel.app/?tenant=${encodeURIComponent(canonicalSlug)}`;
+    }
     const isBookingBiz =
       brand?.appTemplate === 'services_booking' ||
-      /تنظيف|نظاف|عياد|دكتور|صيان|سيار|ليموزين|clinic|clean|car|service/i.test(`${brand?.businessType || ''} ${brand?.name || ''}`);
+      brand?.appTemplate === 'medical_clinic' ||
+      brand?.appTemplate === 'clean_master' ||
+      /تنظيف|نظاف|عياد|دكتور|صيان|طب\s*الأسنان|clinic|clean|service|medical|dental/i.test(metaText);
     return isBookingBiz
       ? `https://book.t2os.app/b/${encodeURIComponent(canonicalSlug)}`
       : `https://store.t2os.app/s/${encodeURIComponent(canonicalSlug)}`;

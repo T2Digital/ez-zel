@@ -78,8 +78,8 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
         });
       }
 
-      const cleanPlanId = String(planId || "tier_5000").trim();
-      const matchedPlan = (PAYMOB_PLANS as any)[cleanPlanId] || PAYMOB_PLANS.tier_5000;
+      const cleanPlanId = String(planId || "tier_6000").trim();
+      const matchedPlan = (PAYMOB_PLANS as any)[cleanPlanId] || PAYMOB_PLANS.tier_6000;
       const cleanBrandId = String(brandId || `manual_${Date.now()}`).trim();
       const cleanBrandName = String(brandName || customerName || cleanBrandId).trim();
       const orderId = `MAN_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -249,15 +249,14 @@ export function registerPaymobRoutes(app: Express, deps: PaymobRoutesDeps): void
   app.post("/api/payments/paymob/create-checkout", async (req: Request, res: Response) => {
     try {
       const { brandId, brandName, planId, amountEgp, customerName, customerEmail, customerPhone } = req.body || {};
-      const rawPlan = String(planId || "growth_5000").toLowerCase();
-      const requestedAmount = amountEgp !== undefined && amountEgp !== null && amountEgp !== "" ? Number(amountEgp) : 5000;
-      const minAllowed = rawPlan.includes("starter_1750") || rawPlan === "starter" ? 1750 : 1750;
+      const requestedAmount = amountEgp !== undefined && amountEgp !== null && amountEgp !== "" ? Number(amountEgp) : 6000;
+      const minAllowed = 6000;
       if (!Number.isFinite(requestedAmount) || requestedAmount < minAllowed) {
         return res.status(400).json({
           ok: false,
           minUpgradeEgp: minAllowed,
           error:
-            "الحد الأدنى للاشتراك هو باقة البداية (1,750 ج.م سيستم فقط) أو باقة النمو (5,000 ج.م شاملة 2,500 ج.م إعلانات ممولة).",
+            "الحد الأدنى للاشتراك هو باقة النمو (6,000 ج.م شاملة 3,000 ج.م إعلانات ممولة و3 منصات).",
         });
       }
       const checkout = await createPaymobCheckoutSession({

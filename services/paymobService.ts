@@ -38,120 +38,84 @@ export const PAYMOB_PLANS: Record<string, {
     platforms: string[];
     features: string[];
 }> = {
-    starter_1750: {
-        id: 'starter_1750',
-        name: 'باقة البداية — سيستم فقط بدون إعلانات (1,750 ج.م / شهر)',
-        amountEgp: 1750,
-        originalAmountEgp: 3500,
+    tier_6000: {
+        id: 'tier_6000',
+        name: 'باقة النمو — 3 منصات (6,000 ج.م / شهر)',
+        amountEgp: 6000,
+        originalAmountEgp: 12000,
         discountPercentage: 50,
-        adBudgetEgp: 0,
-        offerCondition: 'خصم 50% لإطلاق المتجر أو نظام الحجوزات ووكيل الواتساب الآلي',
-        yearlyDiscountedTotal: 21000,
-        videosPerMonth: 2,
-        designsPerMonth: 8,
-        platforms: ['whatsapp', 'facebook', 'instagram'],
-        features: [
-            '📱 تطبيق ويب كامل (متجر ERP/POS أو تطبيق حجوزات CRM) بدون إلزام بميزانية إعلانات',
-            '🤖 وكيل مبيعات ذكي 24/7 على واتساب وماسنجر والتعليقات',
-            '🎬 2 فيديو ريلز + 8 تصميمات جرافيك شهرياً من تيتو ستوديو'
-        ]
-    },
-    tier_5000: {
-        id: 'tier_5000',
-        name: 'باقة النمو الذهبي (5,000 ج.م / شهر)',
-        amountEgp: 5000,
-        originalAmountEgp: 10000,
-        discountPercentage: 50,
-        adBudgetEgp: 2500,
-        offerCondition: 'خصم 50% حصري لأول 100 براند (3 شهور بالدفع الشهري أو سنة كاملة بالدفع السنوي)',
+        adBudgetEgp: 3000,
+        offerCondition: 'نصف القيمة (3,000 ج.م) محفظة إعلانات ممولة مُدارة + النصف (3,000 ج.م) للمنظومة والمحتوى',
         yearlyDiscountedTotal: 60000,
         videosPerMonth: 4,
-        designsPerMonth: 16,
+        designsPerMonth: 12,
+        platforms: ['whatsapp', 'facebook', 'instagram'],
+        features: [
+            '🎯 3,000 ج.م ميزانية إعلانات ممولة مُدارة (50% من قيمة الباقة)',
+            '📲 3 منصات: WhatsApp + Facebook + Instagram',
+            '📱 تطبيق ويب سريع على النطاق المتعدد + 2,000 رسالة AI شهرياً',
+            '🎬 12 تصميم جرافيك + 4 فيديوهات ريلز شهرياً من تيتو ستوديو'
+        ]
+    },
+    tier_20000: {
+        id: 'tier_20000',
+        name: 'باقة التوسع — 5 منصات + دومين .com (20,000 ج.م / شهر)',
+        amountEgp: 20000,
+        originalAmountEgp: 40000,
+        discountPercentage: 50,
+        adBudgetEgp: 10000,
+        offerCondition: 'نصف القيمة (10,000 ج.م) محفظة إعلانات ممولة مُدارة + دومين .com مفعّل طوال سريان الاشتراك',
+        yearlyDiscountedTotal: 200000,
+        videosPerMonth: 10,
+        designsPerMonth: 25,
         platforms: ['whatsapp', 'facebook', 'instagram', 'tiktok', 'google_business'],
         features: [
-            '🎯 2,500 ج.م ميزانية إعلانات ممولة مباشرة (Meta & TikTok) لنصف القيمة',
-            '🎬 4 فيديوهات ريلز احترافية شهرياً (Veo & Turbo Flow) + 16 تصميم جرافيك عبر تيتو ستوديو',
-            '📲 المنصات المشمولة: WhatsApp + Meta (Facebook & Instagram) + TikTok + Google Business & Maps',
-            '📱 نسخة تطبيق وموقع PWA متكامل (Battah Store+ERP+POS أو Clean Master Bookings+Calendar)',
-            '🤖 وكيل مبيعات واتساب تفاوضي لتأكيد وإغلاق الحجوزات آلياً + رد ذكي على تقييمات جوجل'
-        ]
-    },
-    tier_10000: {
-        id: 'tier_10000',
-        name: 'باقة التوسع البلاتيني (10,000 ج.م / شهر)',
-        amountEgp: 10000,
-        originalAmountEgp: 20000,
-        discountPercentage: 50,
-        adBudgetEgp: 5000,
-        offerCondition: 'خصم 50% حصري لأول 100 براند (3 شهور بالدفع الشهري أو سنة كاملة بالدفع السنوي)',
-        yearlyDiscountedTotal: 120000,
-        videosPerMonth: 8,
-        designsPerMonth: 30,
-        platforms: ['whatsapp', 'facebook', 'instagram', 'tiktok', 'youtube', 'google_business'],
-        features: [
-            '🎯 5,000 ج.م ميزانية إعلانات ممولة مستهدفة لحصد المبيعات (نصف القيمة إعلانات!)',
-            '🎬 8 فيديوهات احترافية شهرياً (Veo & Flow) + 30 تصميم جرافيك يومي عبر تيتو ستوديو',
-            '📲 جميع المنصات الأساسية: WhatsApp + Meta (FB & IG) + TikTok + YouTube + Google Business & Maps',
-            '📱 تطبيق PWA متقدم (Battah ERP/CRM/POS أو Clean Master Calendar/Financials) مخصص لنشاطك',
-            '💳 بوابة دفع إلكتروني Paymob لتأكيد الحجوزات والطلبات فوراً'
-        ]
-    },
-    tier_25000: {
-        id: 'tier_25000',
-        name: 'باقة الهيمنة السوقية VIP (25,000 ج.م / شهر)',
-        amountEgp: 25000,
-        originalAmountEgp: 50000,
-        discountPercentage: 50,
-        adBudgetEgp: 12500,
-        offerCondition: 'خصم 50% حصري لأول 100 براند (3 شهور بالدفع الشهري أو سنة كاملة بالدفع السنوي)',
-        yearlyDiscountedTotal: 300000,
-        videosPerMonth: 16,
-        designsPerMonth: 45,
-        platforms: ['whatsapp', 'facebook', 'instagram', 'tiktok', 'youtube', 'snapchat', 'google_business'],
-        features: [
-            '🎯 12,500 ج.م ميزانية إعلانات ممولة قوية للسيطرة على السوق (نصف القيمة إعلانات!)',
-            '🎥 16 فيديو احترافي شهرياً + 45 تصميم جرافيك شهرياً وإدارة الحملات الإعلانية اليومية',
-            '📲 كل المنصات + Snapchat & Google Maps: WhatsApp + Meta + TikTok + YouTube + Snapchat + Google Business',
-            '🏢 تطبيق ومنظومة متكاملة متعددة الفروع ونقاط البيع + تخصيص كامل للذكاء الاصطناعي',
-            '👑 دعم تنفيذي مباشر 24/7 مع مدير حساب ذكي وخبير نمو مخصص'
+            '🎯 10,000 ج.م ميزانية إعلانات ممولة مُدارة (50% من قيمة الباقة)',
+            '📲 5 منصات: WhatsApp + Facebook + Instagram + TikTok + Google Business',
+            '🌐 متجر Vercel مستقل + دومين .com مفعّل طوال سريان الاشتراك',
+            '🎬 25 تصميم جرافيك + 10 فيديوهات ريلز شهرياً من تيتو ستوديو'
         ]
     },
     tier_50000: {
         id: 'tier_50000',
-        name: 'باقة الشركات الكبرى والمؤسسات (50,000 ج.م / شهر)',
+        name: 'باقة السيادة — 8 منصات + دومين .com (50,000 ج.م / شهر)',
         amountEgp: 50000,
         originalAmountEgp: 100000,
         discountPercentage: 50,
         adBudgetEgp: 25000,
-        offerCondition: 'خصم 50% حصري لأول 100 براند (3 شهور بالدفع الشهري أو سنة كاملة بالدفع السنوي)',
-        yearlyDiscountedTotal: 600000,
-        videosPerMonth: 32,
+        offerCondition: 'نصف القيمة (25,000 ج.م) محفظة إعلانات ممولة مُدارة + دومين .com مفعّل طوال سريان الاشتراك',
+        yearlyDiscountedTotal: 500000,
+        videosPerMonth: 20,
         designsPerMonth: 60,
         platforms: ['whatsapp', 'facebook', 'instagram', 'tiktok', 'youtube', 'snapchat', 'google_business', 'x'],
         features: [
-            '🎯 25,000 ج.م ميزانية حملات إعلانية ضخمة عبر كافة المنصات (نصف القيمة إعلانات!)',
-            '🎥 إنتاج محتوى وفيديو غير محدود حسب الطلب — أولوية قصوى 60+ تصميم و32+ فيديو شهرياً',
-            '📲 تغطية شاملة لكل المنصات: WhatsApp + Meta + TikTok + YouTube + Snapchat + Google Business & Maps + X',
-            '🌐 بناء وتخصيص أنظمة وتطبيقات متكاملة (Battah Enterprise ERP/POS & Clean Master Suite) وسيرفرات مخصصة',
-            '📊 تحليل تنبؤي ومراقبة سلوك الزوار وتحسين معدلات التحويل 24/7'
+            '🎯 25,000 ج.م ميزانية إعلانات ممولة مُدارة (50% من قيمة الباقة)',
+            '📲 8 منصات: WhatsApp + Facebook + Instagram + TikTok + YouTube + Snapchat + Google Business + X',
+            '🌐 متجر Vercel مستقل + دومين .com مفعّل طوال سريان الاشتراك + دعم تنفيذي 24/7',
+            '🎬 60 تصميم جرافيك + 20 فيديو ريلز شهرياً من تيتو ستوديو'
         ]
     }
 };
 
-// Clean array of official active upgrade tiers (minimum 5,000 EGP post-trial)
+// Official active upgrade tiers (strictly 3 plans: 6,000 / 20,000 / 50,000 EGP)
 export const PAYMOB_TIERS = [
-    PAYMOB_PLANS.tier_5000,
-    PAYMOB_PLANS.tier_10000,
-    PAYMOB_PLANS.tier_25000,
+    PAYMOB_PLANS.tier_6000,
+    PAYMOB_PLANS.tier_20000,
     PAYMOB_PLANS.tier_50000
 ];
 
-// Aliases for legacy and UI plan ids
-(PAYMOB_PLANS as any).starter = PAYMOB_PLANS.starter_1750;
-(PAYMOB_PLANS as any).growth_5000 = PAYMOB_PLANS.tier_5000;
-(PAYMOB_PLANS as any).starter_monthly = PAYMOB_PLANS.tier_5000;
-(PAYMOB_PLANS as any).growth_pro = PAYMOB_PLANS.tier_5000;
-(PAYMOB_PLANS as any).agency_unlimited = PAYMOB_PLANS.tier_10000;
+// Backward-compatible aliases so legacy bookmarks/links never break
+(PAYMOB_PLANS as any).starter = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).starter_1750 = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).tier_5000 = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).growth_5000 = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).starter_monthly = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).growth_pro = PAYMOB_PLANS.tier_6000;
+(PAYMOB_PLANS as any).tier_10000 = PAYMOB_PLANS.tier_20000;
+(PAYMOB_PLANS as any).tier_25000 = PAYMOB_PLANS.tier_20000;
+(PAYMOB_PLANS as any).enterprise_20000 = PAYMOB_PLANS.tier_20000;
+(PAYMOB_PLANS as any).agency_unlimited = PAYMOB_PLANS.tier_20000;
+(PAYMOB_PLANS as any).sovereign_50000 = PAYMOB_PLANS.tier_50000;
 
 export function readPaymobSubscriptions(): any[] {
     try {
@@ -202,7 +166,7 @@ export async function savePaymobSubscriptionRecordAsync(record: any): Promise<{ 
  * that requires either a signed Paymob Webhook or Sovereign Admin confirmation.
  */
 export async function createPaymobCheckoutSession(req: PaymobCheckoutRequest): Promise<PaymobCheckoutResponse> {
-    const plan = PAYMOB_PLANS[req.planId] || PAYMOB_PLANS.tier_5000;
+    const plan = PAYMOB_PLANS[req.planId] || PAYMOB_PLANS.tier_6000;
     const isYearly = req.billingCycle === 'yearly';
     const amountEgp = req.amountEgp || (isYearly ? plan.yearlyDiscountedTotal : plan.amountEgp);
     const amountCents = Math.round(amountEgp * 100);
