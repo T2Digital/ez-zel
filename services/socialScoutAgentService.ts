@@ -50,6 +50,7 @@ export interface SocialScoutOpportunity {
   scannedAt: string;
 }
 
+const SOCIAL_SCOUT_DOC_KEY = "social_scout_opportunities_v1";
 const SOCIAL_SCOUT_FILE = "social_scout_opportunities_v1.json";
 
 function detectPlatformFromUrl(url: string): SocialPlatformKey {
@@ -343,7 +344,7 @@ async function discoverViaVirtualComputerCrawlee(queries: string[]): Promise<Raw
 }
 
 export async function listSocialScoutOpportunities(brandId?: string): Promise<SocialScoutOpportunity[]> {
-  const all = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
+  const all = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
   const list = Array.isArray(all) ? all : [];
   if (!brandId || brandId === "__ALL__" || brandId === "all") return list;
   const norm = String(brandId).trim().toLowerCase();
@@ -577,14 +578,14 @@ ${JSON.stringify(postsDigest, null, 2)}
   opportunities.sort((a, b) => b.needScore - a.needScore);
 
   // Merge & persist
-  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
+  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
   const byId = new Map<string, SocialScoutOpportunity>();
   for (const op of opportunities) byId.set(op.id, op);
   for (const old of Array.isArray(existing) ? existing : []) {
     if (!byId.has(old.id)) byId.set(old.id, old);
   }
   const merged = Array.from(byId.values()).slice(0, 160);
-  savePersistentJson(SOCIAL_SCOUT_FILE, merged);
+  savePersistentJson(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, merged);
 
   const allBrandOpportunities = merged
     .filter((x) => x.brandId.toLowerCase() === targetBrandId.toLowerCase())
@@ -612,7 +613,7 @@ export async function hijackSocialPainToStudioDesign(opportunityId: string): Pro
   visualUrl?: string;
   error?: string;
 }> {
-  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
+  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
   const list = Array.isArray(existing) ? existing : [];
   const target = list.find((x) => x.id === opportunityId);
   if (!target) {
@@ -636,7 +637,7 @@ export async function hijackSocialPainToStudioDesign(opportunityId: string): Pro
   if (visualUrl || savedId) {
     target.hijackedContentId = savedId;
     target.hijackedVisualUrl = visualUrl;
-    savePersistentJson(SOCIAL_SCOUT_FILE, list);
+    savePersistentJson(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, list);
   }
 
   return {
