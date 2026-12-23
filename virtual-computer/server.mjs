@@ -279,8 +279,15 @@ async function downloadImageToTemp(urlOrData, prefix, page = null, logs = null) 
 }
 
 async function enterGoogleFlowSharedTool(page, logs) {
-  // Handle Google Flow optional cookie/info banner ("حسنًا" / "Got it")
-  for (const dismissSel of ['button:has-text("حسنًا")', 'button:has-text("Got it")', 'button:has-text("OK")']) {
+  // Handle Google Flow optional cookie/info/onboarding banner ("حسنًا" / "Got it" / "تخطّي" / "Skip")
+  for (const dismissSel of [
+    'button:has-text("تخطّي")',
+    'button:has-text("تخطي")',
+    'button:has-text("Skip")',
+    'button:has-text("حسنًا")',
+    'button:has-text("Got it")',
+    'button:has-text("OK")',
+  ]) {
     try {
       const btn = page.locator(dismissSel).first();
       if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
@@ -402,6 +409,15 @@ async function enterGoogleFlowSharedTool(page, logs) {
   // Wait up to 35s for the cross-origin flow-applet-runner iframe to attach after opening project
   const deadline = Date.now() + 35_000;
   while (Date.now() < deadline) {
+    for (const skipSel of ['button:has-text("تخطّي")', 'button:has-text("تخطي")', 'button:has-text("Skip")']) {
+      try {
+        const sb = page.locator(skipSel).first();
+        if ((await sb.count()) > 0 && (await sb.isVisible().catch(() => false))) {
+          await sb.click({ timeout: 2500 }).catch(() => {});
+          logs.push(`Dismissed post-open Flow tour: ${skipSel}`);
+        }
+      } catch {}
+    }
     const hasIframe =
       (await page.locator('iframe[src*="flow-applet-runner"], iframe[src*="scf.usercontent.goog"]').count().catch(() => 0)) > 0;
     if (hasIframe) {
@@ -626,9 +642,6 @@ async function selectExactUploadedItemInDialog(page, filePath, beforeImgSrcs, lo
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
-    // Step 0: Upload the brand logo/asset into Google Flow's Project Media Library ("كل الوسائط") at project start
-    const preloadedInProject = await preloadFileIntoProjectMediaLibrary(page, filePath, logs);
-
     let btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
     // When a logo is already attached in Logo Fusion Engine v3, the replace button displays Material icon text "sync"
     if ((await btn.count().catch(() => 0)) === 0 && (slotLabel === "اللوجو" || slotLabel === "شعار")) {
@@ -670,11 +683,8 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
           .catch(() => [])
       );
 
-      // If preloaded at project start, try selecting it by exact filename right away!
-      let selectedExact = false;
-      if (preloadedInProject) {
-        selectedExact = await selectExactUploadedItemInDialog(page, filePath, new Set(), logs);
-      }
+      // Check if asset with this exact filename is already in Project Media Library, otherwise upload via "تحميل وسائط"
+      let selectedExact = await selectExactUploadedItemInDialog(page, filePath, new Set(), logs);
 
       if (!selectedExact) {
         const uploadMediaBtn = page
@@ -687,9 +697,9 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
           ]);
           if (modalChooser) {
             await modalChooser.setFiles(filePath);
-            logs.push(`Uploaded "${path.basename(filePath)}" into Google Flow Media Picker for slot "${slotLabel}"`);
-            await page.waitForTimeout(2500);
-            // Select ONLY the brand-new uploaded image (by filename or before/after img[src] diff — NEVER random .first()!)
+            logs.push(`Uploaded "${path.basename(filePath)}" into Google Flow Project Media Library for slot "${slotLabel}"`);
+            await page.waitForTimeout(3000);
+            // Select ONLY the brand-new uploaded image (by exact filename or before/after img[src] diff — NEVER random .first()!)
             await selectExactUploadedItemInDialog(page, filePath, beforeDialogImgs, logs);
           }
         }

@@ -587,7 +587,7 @@ export async function runGoogleFlowVideoJob(input: {
       productImageUrl: input.productImageUrl || ctx.productImageUrl,
       locationImageUrl: input.locationImageUrl || ctx.locationImageUrl,
       dialect: input.dialect || ctx.dialect || "مصري",
-      duration: input.duration || "8 ثوانٍ",
+      duration: input.duration || "10 ثوانٍ",
       aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
       resolution: input.resolution || "720p",
       engine: input.engine || "Omni 1.2 Flash",
