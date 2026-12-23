@@ -6,7 +6,7 @@ import http from "http";
 import net from "net";
 import { WebSocketServer } from "ws";
 import { chromium } from "playwright";
-import { Configuration as CrawleeConfig, MemoryStorage, RequestQueue } from "@crawlee/core";
+import { Configuration as CrawleeConfig, RequestQueue } from "@crawlee/core";
 
 const PORT = Number(process.env.PORT || 4100);
 const WORKER_SECRET = String(process.env.VIRTUAL_COMPUTER_SECRET || "").trim();
@@ -1248,7 +1248,7 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
 
   try {
     const crawleeCfg = new CrawleeConfig({
-      storageClient: new MemoryStorage({ persistStorage: false }),
+      persistStorage: false,
     });
     const queueId = `scout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const requestQueue = await RequestQueue.open(queueId, { config: crawleeCfg });
