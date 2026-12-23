@@ -266,6 +266,19 @@ async function downloadImageToTemp(urlOrData, prefix, page = null, logs = null) 
 }
 
 async function enterGoogleFlowSharedTool(page, logs) {
+  // Handle Google Flow optional cookie/info banner ("حسنًا" / "Got it")
+  for (const dismissSel of ['button:has-text("حسنًا")', 'button:has-text("Got it")', 'button:has-text("OK")']) {
+    try {
+      const btn = page.locator(dismissSel).first();
+      if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+        await btn.click({ timeout: 3000 });
+        logs.push(`Dismissed banner: ${dismissSel}`);
+        await page.waitForTimeout(500);
+        break;
+      }
+    } catch {}
+  }
+
   // Handle Google Flow shared-tool interstitial ("التجربة في مشروع" / "Try in a project")
   const entrySelectors = [
     'button:has-text("التجربة في مشروع")',
@@ -282,43 +295,104 @@ async function enterGoogleFlowSharedTool(page, logs) {
       if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
         await btn.click({ timeout: 6000 });
         logs.push(`Clicked shared-tool entry button: ${sel}`);
-        await page.waitForTimeout(2500);
+        await page.waitForTimeout(2000);
         break;
       }
     } catch {}
   }
 
-  // Handle optional "New project" / "مشروع جديد" confirmation modal
-  const modalSelectors = [
-    'button:has-text("مشروع جديد")',
-    'button:has-text("New project")',
-    'button:has-text("Create project")',
-    'button:has-text("متابعة")',
-    'button:has-text("Continue")',
-  ];
-  for (const sel of modalSelectors) {
-    try {
-      const btn = page.locator(sel).first();
-      if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
-        await btn.click({ timeout: 4000 });
-        logs.push(`Clicked Flow confirmation button: ${sel}`);
-        await page.waitForTimeout(2500);
-        break;
+  // Handle Google Flow project picker dialog: select a project card then click "فتح" / "Open"
+  const openBtn = page.locator('button:has-text("فتح"), button:has-text("Open")').last();
+  if ((await openBtn.count().catch(() => 0)) > 0 && (await openBtn.isVisible().catch(() => false))) {
+    // Prefer latest/known project ("ديسمبر 21 - 04:23") or first project button inside dialog
+    let picked = false;
+    const dialogRoot = page.locator('[role="dialog"]').first();
+    const hasDialog = (await dialogRoot.count().catch(() => 0)) > 0;
+    const pickerScope = hasDialog ? dialogRoot : page;
+    const preferredOrder = [
+      'button:has-text("ديسمبر 21 - 04:23")',
+      'button:has-text("ديسمبر")',
+      'button:has-text("نوفمبر")',
+      'button:has-text("أكتوبر")',
+      'button:has-text("سبتمبر")',
+    ];
+    for (const psel of preferredOrder) {
+      try {
+        const pbtn = pickerScope.locator(psel).first();
+        if ((await pbtn.count()) > 0 && (await pbtn.isVisible().catch(() => false))) {
+          await pbtn.click({ timeout: 4000 });
+          logs.push(`Selected Flow project: ${psel}`);
+          picked = true;
+          await page.waitForTimeout(600);
+          break;
+        }
+      } catch {}
+    }
+    if (!picked) {
+      // Fallback: pick first visible button inside dialog that is not close/cancel/open
+      try {
+        const dlgBtns = pickerScope.locator("button");
+        const cnt = Math.min(await dlgBtns.count(), 30);
+        for (let i = 0; i < cnt; i++) {
+          const b = dlgBtns.nth(i);
+          const t = ((await b.innerText().catch(() => "")) || "").trim();
+          if (!t || /^(close|إلغاء|cancel|فتح|open|حسنًا|got it|التجربة في مشروع|الرجوع إلى google flow)$/i.test(t)) continue;
+          if (await b.isVisible().catch(() => false)) {
+            await b.click({ timeout: 4000 });
+            logs.push(`Selected fallback Flow project button: ${t.slice(0, 40)}`);
+            picked = true;
+            await page.waitForTimeout(600);
+            break;
+          }
+        }
+      } catch {}
+    }
+
+    if (picked) {
+      try {
+        const isDisabled = await openBtn.isDisabled().catch(() => false);
+        if (!isDisabled) {
+          await openBtn.click({ timeout: 6000 });
+          logs.push("Clicked 'فتح' / 'Open' to launch tool inside project");
+          await page.waitForTimeout(3000);
+        }
+      } catch (openErr) {
+        logs.push(`Open button click warning: ${openErr?.message || openErr}`);
       }
-    } catch {}
+    }
+  } else {
+    // Handle optional "New project" / "مشروع جديد" confirmation modal
+    const modalSelectors = [
+      'button:has-text("مشروع جديد")',
+      'button:has-text("New project")',
+      'button:has-text("Create project")',
+      'button:has-text("متابعة")',
+      'button:has-text("Continue")',
+    ];
+    for (const sel of modalSelectors) {
+      try {
+        const btn = page.locator(sel).first();
+        if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+          await btn.click({ timeout: 4000 });
+          logs.push(`Clicked Flow confirmation button: ${sel}`);
+          await page.waitForTimeout(2500);
+          break;
+        }
+      } catch {}
+    }
   }
 
-  // Wait up to 20s for the cross-origin flow-applet-runner iframe to attach
-  const deadline = Date.now() + 20_000;
+  // Wait up to 35s for the cross-origin flow-applet-runner iframe to attach after opening project
+  const deadline = Date.now() + 35_000;
   while (Date.now() < deadline) {
     const hasIframe =
       (await page.locator('iframe[src*="flow-applet-runner"], iframe[src*="scf.usercontent.goog"]').count().catch(() => 0)) > 0;
     if (hasIframe) {
       logs.push(`Flow applet iframe attached at URL: ${page.url()}`);
-      await page.waitForTimeout(1800);
+      await page.waitForTimeout(2500);
       break;
     }
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1500);
   }
 }
 
