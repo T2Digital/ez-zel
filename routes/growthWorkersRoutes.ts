@@ -32,11 +32,11 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       if (!reqUrl.pathname.startsWith("/api/admin/virtual-computer/")) return;
 
       if (reqUrl.pathname === "/api/admin/virtual-computer/websockify") {
-        const cookies = parseCookies(request.headers.cookie);
+        const cookies = parseCookies(request as any);
         const queryTok = reqUrl.searchParams.get("vncToken") || "";
         const cookieTok = cookies.t2_vnc_tok || "";
         const candidateTok = verifyVncToken(queryTok) ? queryTok : verifyVncToken(cookieTok) ? cookieTok : "";
-        const adminCookieOk = Boolean(cookies.t2os_admin_session && verifyAdminSessionToken(cookies.t2os_admin_session).valid);
+        const adminCookieOk = Boolean(cookies.t2os_admin_session && verifyAdminSessionToken(cookies.t2os_admin_session).ok);
         if (!candidateTok && !adminCookieOk) {
           socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
           socket.destroy();

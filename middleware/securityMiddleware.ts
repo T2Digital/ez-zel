@@ -21,9 +21,9 @@ export function createRateLimiter(maxRequests: number, windowMs: number, label =
       return next();
     }
 
-    const cookies = parseCookies(req.headers.cookie);
+    const cookies = parseCookies(req);
     const adminCookie = cookies.t2os_admin_session;
-    const isVerifiedAdmin = Boolean(adminCookie && verifyAdminSessionToken(adminCookie).valid);
+    const isVerifiedAdmin = Boolean(adminCookie && verifyAdminSessionToken(adminCookie).ok);
     const effectiveMax = isVerifiedAdmin ? maxRequests * 10 : maxRequests;
 
     const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown")
@@ -88,6 +88,7 @@ const PUBLIC_API_PREFIXES = [
   "/api/tts/",
   "/api/wall/",
   "/api/client/recover-workspace",
+  "/api/admin/virtual-computer/vnc/",
 ];
 
 function isTrustedSameOrigin(req: Request): boolean {
