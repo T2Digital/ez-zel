@@ -476,20 +476,9 @@ async function resolveFlowScope(page, logs) {
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
-    // 1) Try direct hidden/inline input[type="file"] inside the container matching slotLabel
-    const containerFileInput = scope
-      .locator(`div:has-text("${slotLabel}") input[type="file"], label:has-text("${slotLabel}") input[type="file"], section:has-text("${slotLabel}") input[type="file"]`)
-      .last();
-    if ((await containerFileInput.count().catch(() => 0)) > 0) {
-      await containerFileInput.setInputFiles(filePath);
-      logs.push(`Uploaded file to slot "${slotLabel}" via direct input[type=file]`);
-      await page.waitForTimeout(700);
-      return true;
-    }
-
-    // 2) Fallback: click label/button and intercept filechooser
-    const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}"), div:has-text("${slotLabel}")`).last();
-    if ((await btn.count()) > 0) {
+    // Prefer button + filechooser first (critical for Tool #2 where the only static <input type=file> is JSON clinic import!)
+    const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
+    if ((await btn.count().catch(() => 0)) > 0) {
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null),
         btn.click({ timeout: 5000 }).catch(() => null),
@@ -500,6 +489,17 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
         await page.waitForTimeout(800);
         return true;
       }
+    }
+
+    // Fallback: direct hidden/inline image input[type="file"] scoped tightly to slotLabel
+    const containerFileInput = scope
+      .locator(`label:has-text("${slotLabel}") input[type="file"][accept*="image"], div:has-text("${slotLabel}") input[type="file"][accept*="image"]`)
+      .last();
+    if ((await containerFileInput.count().catch(() => 0)) > 0) {
+      await containerFileInput.setInputFiles(filePath);
+      logs.push(`Uploaded file to slot "${slotLabel}" via image input[type=file]`);
+      await page.waitForTimeout(700);
+      return true;
     }
   } catch (e) {
     logs.push(`Slot "${slotLabel}" upload warning: ${e?.message || e}`);
@@ -580,15 +580,26 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     await clickOption(dialect);
     await clickOption(logoMode);
 
-    // Enable Auto-Production toggle ("إنتاج تلقائي") so all 4 stages execute automatically
+    // Enable Auto-Production toggle ("إنتاج تلقائي") — live DOM uses <input type="checkbox">
     if (autoProduce) {
       try {
-        const autoBtn = scope.locator('button:has-text("إنتاج تلقائي"), label:has-text("إنتاج تلقائي")').first();
-        if ((await autoBtn.count()) > 0) {
-          const isChecked = (await autoBtn.getAttribute("aria-checked")) === "true";
-          if (!isChecked) {
-            await autoBtn.click({ timeout: 3000 });
-            logs.push("Enabled auto-production toggle (إنتاج تلقائي)");
+        const autoCheckbox = scope.locator('input[type="checkbox"]').first();
+        if ((await autoCheckbox.count().catch(() => 0)) > 0) {
+          const checked = await autoCheckbox.isChecked().catch(() => false);
+          if (!checked) {
+            await autoCheckbox.check({ force: true, timeout: 3000 });
+            logs.push("Enabled auto-production checkbox (إنتاج تلقائي)");
+          } else {
+            logs.push("Auto-production checkbox already enabled (إنتاج تلقائي)");
+          }
+        } else {
+          const autoBtn = scope.locator('button:has-text("إنتاج تلقائي"), label:has-text("إنتاج تلقائي")').first();
+          if ((await autoBtn.count()) > 0) {
+            const isChecked = (await autoBtn.getAttribute("aria-checked")) === "true";
+            if (!isChecked) {
+              await autoBtn.click({ timeout: 3000 });
+              logs.push("Enabled auto-production toggle (إنتاج تلقائي)");
+            }
           }
         }
       } catch {}
