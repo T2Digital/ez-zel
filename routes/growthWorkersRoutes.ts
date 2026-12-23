@@ -3,7 +3,7 @@ import type http from "http";
 import crypto from "crypto";
 import path from "path";
 import { WebSocketServer, WebSocket } from "ws";
-import { verifyAdminRequest } from "../services/serverAdminAuth";
+import { parseCookies, verifyAdminRequest, verifyAdminSessionToken } from "../services/serverAdminAuth";
 import {
   captureVirtualComputerScreenshot,
   getVirtualComputerConfig,
@@ -11,6 +11,7 @@ import {
   navigateVirtualComputer,
   runGoogleFlowVideoJob,
   saveFlowTool,
+  signVncToken,
   verifyVncToken,
 } from "../services/virtualComputerService";
 import { listPainRadarLeads, runPainRadarScan } from "../services/painRadarService";
@@ -31,12 +32,17 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       if (!reqUrl.pathname.startsWith("/api/admin/virtual-computer/")) return;
 
       if (reqUrl.pathname === "/api/admin/virtual-computer/websockify") {
-        const tok = reqUrl.searchParams.get("vncToken") || "";
-        if (!verifyVncToken(tok)) {
+        const cookies = parseCookies(request.headers.cookie);
+        const queryTok = reqUrl.searchParams.get("vncToken") || "";
+        const cookieTok = cookies.t2_vnc_tok || "";
+        const candidateTok = verifyVncToken(queryTok) ? queryTok : verifyVncToken(cookieTok) ? cookieTok : "";
+        const adminCookieOk = Boolean(cookies.t2os_admin_session && verifyAdminSessionToken(cookies.t2os_admin_session).valid);
+        if (!candidateTok && !adminCookieOk) {
           socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
           socket.destroy();
           return;
         }
+        const upstreamTok = candidateTok || signVncToken(20 * 60 * 1000);
         const cfg = getVirtualComputerConfig();
         if (!cfg.configured) {
           socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
@@ -45,11 +51,18 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
         }
 
         vcWss.handleUpgrade(request, socket, head, (clientWs) => {
-          const upstreamUrl = cfg.url.replace(/^http/i, "ws") + `/websockify?vncToken=${encodeURIComponent(tok)}`;
+          const upstreamUrl = cfg.url.replace(/^http/i, "ws") + `/websockify?vncToken=${encodeURIComponent(upstreamTok)}`;
           const upstreamWs = new WebSocket(upstreamUrl, {
             headers: { "x-worker-secret": cfg.secret },
           });
+          const pendingToUpstream: Array<{ data: any; isBinary: boolean }> = [];
 
+          upstreamWs.on("open", () => {
+            while (pendingToUpstream.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
+              const frame = pendingToUpstream.shift()!;
+              upstreamWs.send(frame.data, { binary: frame.isBinary });
+            }
+          });
           upstreamWs.on("message", (data, isBinary) => {
             if (clientWs.readyState === WebSocket.OPEN) {
               clientWs.send(data, { binary: isBinary });
@@ -58,6 +71,8 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
           clientWs.on("message", (data, isBinary) => {
             if (upstreamWs.readyState === WebSocket.OPEN) {
               upstreamWs.send(data, { binary: isBinary });
+            } else if (upstreamWs.readyState === WebSocket.CONNECTING && pendingToUpstream.length < 64) {
+              pendingToUpstream.push({ data, isBinary });
             }
           });
           const closeBoth = () => {
@@ -185,7 +200,7 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     if (queryTok && tokOk) {
       res.setHeader(
         "Set-Cookie",
-        `t2_vnc_tok=${encodeURIComponent(queryTok)}; Path=/api/admin/virtual-computer/vnc; HttpOnly; SameSite=Lax; Max-Age=900`
+        `t2_vnc_tok=${encodeURIComponent(queryTok)}; Path=/api/admin/virtual-computer; HttpOnly; SameSite=Lax; Max-Age=900`
       );
     }
 
@@ -202,6 +217,9 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       res.status(upstream.status);
       const ct = upstream.headers.get("content-type");
       if (ct) res.setHeader("Content-Type", ct);
+      if (upstream.status === 200 && /\.(?:js|mjs|css|svg|png|ico|woff|woff2|ttf)$/i.test(cleanSubPath)) {
+        res.setHeader("Cache-Control", "private, max-age=3600");
+      }
       const ab = await upstream.arrayBuffer();
       return res.send(Buffer.from(ab));
     } catch (err: any) {

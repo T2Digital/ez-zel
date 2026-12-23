@@ -73,22 +73,27 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         fetch('/api/admin/mystery-shopper/audits', { headers }),
         fetch('/api/admin/brands/registry', { headers }),
       ]);
-      const vcJson = await vcRes.json().catch(() => null);
+      const vcJson = vcRes.ok ? await vcRes.json().catch(() => null) : null;
       if (vcJson?.ok) {
-        setVcStatus(vcJson);
+        setVcStatus((prev: any) => {
+          const keepExistingProxy = Boolean(prev?.online && prev?.vncProxyPath && vcJson.online);
+          return keepExistingProxy
+            ? { ...vcJson, vncProxyPath: prev.vncProxyPath, vncToken: prev.vncToken }
+            : vcJson;
+        });
         setFlowTools(Array.isArray(vcJson.tools) ? vcJson.tools : []);
         setFlowJobs(Array.isArray(vcJson.recentJobs) ? vcJson.recentJobs : []);
       }
-      const leadsJson = await leadsRes.json().catch(() => null);
+      const leadsJson = leadsRes.ok ? await leadsRes.json().catch(() => null) : null;
       if (leadsJson?.ok && Array.isArray(leadsJson.leads)) {
         setRadarLeads(leadsJson.leads);
       }
-      const auditsJson = await auditsRes.json().catch(() => null);
+      const auditsJson = auditsRes.ok ? await auditsRes.json().catch(() => null) : null;
       if (auditsJson?.ok && Array.isArray(auditsJson.audits)) {
         setAudits(auditsJson.audits);
-        if (!selectedAudit && auditsJson.audits[0]) setSelectedAudit(auditsJson.audits[0]);
+        setSelectedAudit((prev: any) => prev || auditsJson.audits[0] || null);
       }
-      const regJson = await regRes.json().catch(() => null);
+      const regJson = regRes.ok ? await regRes.json().catch(() => null) : null;
       if (regJson?.ok && Array.isArray(regJson.brands)) {
         setBrandList(
           regJson.brands
@@ -101,7 +106,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedAudit]);
+  }, []);
 
   useEffect(() => {
     loadAll();

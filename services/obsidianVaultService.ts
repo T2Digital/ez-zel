@@ -2029,40 +2029,62 @@ export async function executeRealJarvisEcosystemAction(input: {
 
             syncAndBuildObsidianVault();
 
-            // Non-blocking background sync to Tito Studio (strictly 3 trial posts) + Execution Engine
+            // Non-blocking background sync to Tito Studio Market Research Center (trial_3) with local fallback
             const studioPostsCount = Math.min(3, Array.isArray(omniPlan) ? omniPlan.length : 3);
             void (async () => {
                 try {
                     await upsertBrandToTitoStudioFirestore(enrichedBrand);
-                    await syncWeekPlanToTitoStudioFirestore(enrichedBrand, omniPlan.slice(0, 3));
-                    await syncFromTitoStudioFirestore();
+                    let usedStudioStrategy = false;
+                    try {
+                        const { triggerTrialOnboardingCycle } = await import('../routes/ecosystemOrchestrationRoutes');
+                        const productsSample = (Array.isArray(finalCatalog) ? finalCatalog : [])
+                            .map((p: any) => String(p?.name || p || '').trim())
+                            .filter(Boolean)
+                            .slice(0, 8);
+                        const cycleRes = await triggerTrialOnboardingCycle({
+                            brandId: enrichedBrand.id,
+                            brandName: enrichedBrand.name,
+                            industry: enrichedBrand.businessType || industry,
+                            productsSample,
+                        });
+                        usedStudioStrategy = Boolean(cycleRes?.ok);
+                    } catch (cycleErr: any) {
+                        console.warn(`[PROVISION_VISITOR_TRIAL] Studio Market Research cycle failed for ${enrichedBrand.id}, falling back to local plan:`, cycleErr?.message);
+                    }
 
-                    const { getTitoStudioBaseUrl } = await import('./titoStudioApiClient');
-                    const studioBase = getTitoStudioBaseUrl().replace(/\/+$/, '');
-                    const studioKey = String(process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || '').trim();
-                    const rawPlan = Array.isArray(omniPlan) ? omniPlan.slice(0, 3) : [];
-                    const mapPlanItem = (p: any, idx: number) => ({
-                        id: String(p?.firestoreDocId || `jarvis_${enrichedBrand.id}_day_${idx + 1}`),
-                        title: String(p?.hook || p?.title || p?.topic || `خطة الأسبوع التجريبي — منشور ${idx + 1}`),
-                        type: (p?.mediaFormat === 'video' || p?.type === 'video' || p?.format === 'reel') ? 'video' : 'image',
-                        caption: String(p?.caption || p?.script || p?.hook || p?.title || ''),
-                        visualPrompt: String(p?.omniPrompt || p?.visualPrompt || p?.designBrief || ''),
-                        pillarLabel: String(p?.pillarLabel || p?.pillar || 'خطة الأسبوع التجريبي'),
-                        scheduledPlatforms: Array.isArray(p?.platforms) ? p.platforms : ['facebook', 'instagram'],
-                    });
-                    const execItems = rawPlan.map((p: any, idx: number) => mapPlanItem(p, idx));
-                    if (studioKey && execItems.length > 0) {
-                        await fetch(`${studioBase}/api/execution/enqueue`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', 'x-api-key': studioKey },
-                            body: JSON.stringify({
-                                clinicId: String((enrichedBrand as any).titoStudioClinicId || enrichedBrand.id),
-                                brandName: enrichedBrand.name,
-                                items: execItems,
-                                triggerSource: 'trial_7d_auto_provision',
-                            }),
-                            signal: AbortSignal.timeout(8000),
-                        }).catch(() => {});
+                    if (!usedStudioStrategy) {
+                        await syncWeekPlanToTitoStudioFirestore(enrichedBrand, omniPlan.slice(0, 3));
+                        await syncFromTitoStudioFirestore();
+
+                        const { getTitoStudioBaseUrl } = await import('./titoStudioApiClient');
+                        const studioBase = getTitoStudioBaseUrl().replace(/\/+$/, '');
+                        const studioKey = String(process.env.T2_REMOTE_API_KEY || process.env.TITO_STUDIO_API_KEY || '').trim();
+                        const rawPlan = Array.isArray(omniPlan) ? omniPlan.slice(0, 3) : [];
+                        const mapPlanItem = (p: any, idx: number) => ({
+                            id: String(p?.firestoreDocId || `jarvis_${enrichedBrand.id}_day_${idx + 1}`),
+                            title: String(p?.hook || p?.title || p?.topic || `خطة الأسبوع التجريبي — منشور ${idx + 1}`),
+                            type: (p?.mediaFormat === 'video' || p?.type === 'video' || p?.format === 'reel') ? 'video' : 'image',
+                            caption: String(p?.caption || p?.script || p?.hook || p?.title || ''),
+                            visualPrompt: String(p?.omniPrompt || p?.visualPrompt || p?.designBrief || ''),
+                            pillarLabel: String(p?.pillarLabel || p?.pillar || 'خطة الأسبوع التجريبي'),
+                            scheduledPlatforms: Array.isArray(p?.platforms) ? p.platforms : ['facebook', 'instagram'],
+                        });
+                        const execItems = rawPlan.map((p: any, idx: number) => mapPlanItem(p, idx));
+                        if (studioKey && execItems.length > 0) {
+                            await fetch(`${studioBase}/api/execution/enqueue`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'x-api-key': studioKey },
+                                body: JSON.stringify({
+                                    clinicId: String((enrichedBrand as any).titoStudioClinicId || enrichedBrand.id),
+                                    brandName: enrichedBrand.name,
+                                    items: execItems,
+                                    triggerSource: 'trial_7d_auto_provision_fallback',
+                                }),
+                                signal: AbortSignal.timeout(8000),
+                            }).catch(() => {});
+                        }
+                    } else {
+                        await syncFromTitoStudioFirestore();
                     }
                 } catch {}
             })();

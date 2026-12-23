@@ -311,11 +311,11 @@ export const titoStudioApi = {
     const base = getTitoStudioBaseUrl();
     const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
     const aliasMap: Record<string, string> = {
-      titomedia: "brand_1779847291377",
-      t2media: "brand_1779847291377",
-      t2studio: "brand_1779847291377",
+      titomedia: "tito_media",
+      t2media: "tito_media",
+      t2studio: "tito_media",
       t2digitalos: "t2_digital_os",
-      cleanmaster: "clean-master",
+      cleanmaster: "clean_master",
       autohouse: "brand_1794892093806",
       alkhedr: "brand_1785774967683",
       kyan: "brand_1782148514207",
@@ -325,7 +325,7 @@ export const titoStudioApi = {
       almeshwar: "brand_1789888817820",
       cryptobelarabi: "brand_1779846650608",
     };
-    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "brand_1779847291377");
+    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "tito_media");
     const isPublicClientView = view === "clientPortal" || view === "showroom";
     const qs = new URLSearchParams({
       embed: "1",
@@ -347,11 +347,11 @@ export const titoStudioApi = {
     const base = getTitoStudioBaseUrl();
     const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
     const aliasMap: Record<string, string> = {
-      titomedia: "brand_1779847291377",
-      t2media: "brand_1779847291377",
-      t2studio: "brand_1779847291377",
+      titomedia: "tito_media",
+      t2media: "tito_media",
+      t2studio: "tito_media",
       t2digitalos: "t2_digital_os",
-      cleanmaster: "clean-master",
+      cleanmaster: "clean_master",
       autohouse: "brand_1794892093806",
       alkhedr: "brand_1785774967683",
       kyan: "brand_1782148514207",
@@ -361,7 +361,7 @@ export const titoStudioApi = {
       almeshwar: "brand_1789888817820",
       cryptobelarabi: "brand_1779846650608",
     };
-    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "brand_1779847291377");
+    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "tito_media");
     const isPublicClientView = view === "clientPortal" || view === "showroom";
     const qs = new URLSearchParams({
       view: view || "calendar",

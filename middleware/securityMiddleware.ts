@@ -15,10 +15,21 @@ setInterval(() => {
 
 export function createRateLimiter(maxRequests: number, windowMs: number, label = "api") {
   return (req: Request, res: Response, next: NextFunction) => {
+    const rawUrl = String(req.originalUrl || `${req.baseUrl || ""}${req.path || ""}` || "");
+    // Exempt authenticated static noVNC proxy assets (verified inside growthWorkersRoutes)
+    if (rawUrl.startsWith("/api/admin/virtual-computer/vnc")) {
+      return next();
+    }
+
+    const cookies = parseCookies(req.headers.cookie);
+    const adminCookie = cookies.t2os_admin_session;
+    const isVerifiedAdmin = Boolean(adminCookie && verifyAdminSessionToken(adminCookie).valid);
+    const effectiveMax = isVerifiedAdmin ? maxRequests * 10 : maxRequests;
+
     const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown")
       .split(",")[0]
       .trim();
-    const key = `${label}:${ip}`;
+    const key = isVerifiedAdmin ? `${label}:admin:${ip}` : `${label}:${ip}`;
     const now = Date.now();
     const current = rateLimitStore.get(key);
 
@@ -27,7 +38,7 @@ export function createRateLimiter(maxRequests: number, windowMs: number, label =
       return next();
     }
 
-    if (current.count >= maxRequests) {
+    if (current.count >= effectiveMax) {
       return res.status(429).json({
         ok: false,
         error: "Too many requests. Please slow down.",
