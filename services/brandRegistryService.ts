@@ -158,7 +158,7 @@ const CORE_ACTIVE_BRANDS_SEED: Array<Omit<CanonicalBrandEntry, 'updatedAt'>> = [
   {
     canonicalId: 't2_digital_os',
     slug: 't2_digital_os',
-    name: 'منظومة الظل وتيتو ستوديو (T2 Growth OS)',
+    name: 'T2OS | تي تو أو إس — منصة الحلول الرقمية لتطوير الأعمال',
     lifecycleStage: 'self_growth',
     accountOrigin: 'admin_managed',
     appTemplate: 'services_booking',

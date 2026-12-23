@@ -21,7 +21,7 @@ import {
 import { getAdminAuthHeaders } from '../services/adminIdentity';
 
 export const AdminGrowthWorkersPanel: React.FC = () => {
-  const [subTab, setSubTab] = useState<'vc_flow' | 'pain_radar' | 'mystery_shopper'>('vc_flow');
+  const [subTab, setSubTab] = useState<'vc_flow' | 'pain_radar' | 'social_scout' | 'mystery_shopper'>('vc_flow');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -59,6 +59,13 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   const [radarUrlsText, setRadarUrlsText] = useState('');
   const [radarBusy, setRadarBusy] = useState(false);
 
+  // Social Scout Agent (Crawlee + Playwright) state
+  const [scoutOpportunities, setScoutOpportunities] = useState<any[]>([]);
+  const [scoutBrandId, setScoutBrandId] = useState('t2_digital_os');
+  const [scoutKeywords, setScoutKeywords] = useState('');
+  const [scoutBusy, setScoutBusy] = useState(false);
+  const [hijackingId, setHijackingId] = useState<string>('');
+
   // Mystery Shopper Swarm & Deal Provisioner state
   const [audits, setAudits] = useState<any[]>([]);
   const [selectedAudit, setSelectedAudit] = useState<any>(null);
@@ -80,11 +87,12 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     setLoading(true);
     try {
       const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
-      const [vcRes, leadsRes, auditsRes, regRes] = await Promise.all([
+      const [vcRes, leadsRes, auditsRes, regRes, scoutRes] = await Promise.all([
         fetch('/api/admin/virtual-computer/status', { headers }),
         fetch('/api/admin/pain-radar/leads', { headers }),
         fetch('/api/admin/mystery-shopper/audits', { headers }),
         fetch('/api/admin/brands/registry', { headers }),
+        fetch('/api/admin/social-scout/opportunities', { headers }),
       ]);
       const vcJson = vcRes.ok ? await vcRes.json().catch(() => null) : null;
       if (vcJson?.ok) {
@@ -113,6 +121,10 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
             .filter((b: any) => b?.slug || b?.canonicalId)
             .map((b: any) => ({ slug: String(b.slug || b.canonicalId), name: String(b.name || b.slug) }))
         );
+      }
+      const scoutJson = scoutRes.ok ? await scoutRes.json().catch(() => null) : null;
+      if (scoutJson?.ok && Array.isArray(scoutJson.opportunities)) {
+        setScoutOpportunities(scoutJson.opportunities);
       }
     } catch (err: any) {
       setStatusMsg({ type: 'err', text: err?.message || 'تعذر تحميل بيانات الوكلاء المستقلين' });
@@ -364,6 +376,89 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     setSubTab('mystery_shopper');
   };
 
+  const handleRunSocialScout = async () => {
+    setScoutBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const customKeywords = scoutKeywords
+        .split(/[,،\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/admin/social-scout/scan', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          brandId: scoutBrandId || 't2_digital_os',
+          customKeywords: customKeywords.length > 0 ? customKeywords : undefined,
+          maxOpportunities: 8,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        const fresh = Array.isArray(data.allBrandOpportunities)
+          ? data.allBrandOpportunities
+          : Array.isArray(data.opportunities)
+          ? data.opportunities
+          : [];
+        setScoutOpportunities((prev) => {
+          const map = new Map<string, any>();
+          for (const item of fresh) map.set(item.id, item);
+          for (const old of prev) if (!map.has(old.id)) map.set(old.id, old);
+          return Array.from(map.values());
+        });
+        setStatusMsg({
+          type: 'ok',
+          text: `رصد أجنت كشافة السوشيال (${data.opportunities?.length || 0}) فرص عالية الاحتياج لبراند (${data.brandName}) عبر (${data.engineUsed}) ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تشغيل أجنت كشافة السوشيال' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في اتصال كشافة السوشيال' });
+    } finally {
+      setScoutBusy(false);
+    }
+  };
+
+  const handleHijackScoutToStudio = async (opportunityId: string) => {
+    if (!opportunityId) return;
+    setHijackingId(opportunityId);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/social-scout/hijack-to-studio', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ opportunityId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        setScoutOpportunities((prev) =>
+          prev.map((op) =>
+            op.id === opportunityId
+              ? {
+                  ...op,
+                  hijackedContentId: data.studioSavedId || op.hijackedContentId,
+                  hijackedVisualUrl: data.visualUrl || op.hijackedVisualUrl,
+                }
+              : op
+          )
+        );
+        setStatusMsg({
+          type: 'ok',
+          text: 'تم تحويل ألم المنشور إلى تصميم إعلاني احترافي بالذكاء الاصطناعي في صالة اعتماد تيتو ستوديو ✅',
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر توليد التصميم من فرصة السوشيال' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء التحويل للاستوديو' });
+    } finally {
+      setHijackingId('');
+    }
+  };
+
   const handleRunMysteryShopper = async () => {
     setMsBusy(true);
     setStatusMsg(null);
@@ -482,6 +577,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: 'vc_flow', label: '🖥️ الحاسوب الافتراضي & Flow' },
+            { id: 'social_scout', label: `🎯 كشافة السوشيال (${scoutOpportunities.length})` },
             { id: 'pain_radar', label: `📡 رادار العملاء (${radarLeads.length})` },
             { id: 'mystery_shopper', label: `🕵️ سرب التجربة والديل (${audits.length})` },
           ].map((t) => (
@@ -980,6 +1076,203 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2B: SOCIAL SCOUT AGENT (CRAWLEE + PLAYWRIGHT ZERO-BAN PUBLIC DISCOVERY) */}
+      {subTab === 'social_scout' && (
+        <div className="space-y-4">
+          <div className="bg-[#080d1a] border border-amber-400/25 rounded-3xl p-5 space-y-4 shadow-[0_18px_50px_rgba(0,0,0,0.5)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <span>🎯 أجنت كشافة السوشيال ميديا (Crawlee + Playwright)</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[10px] font-black">
+                    Zero-Ban • آمن 100%
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  يمسح المنشورات والأسئلة والشكاوى العامة على فيسبوك وإنستجرام ولينكدإن وتيك توك وريديت لمن يطلب خدمتك الآن (سؤال عن سعر متجر، شات بوت، عيادة، عقار، سيارة...) ويحسب نسبة احتياجه وجاهزيته للتنفيذ مع رد ذكي وتحويل فوري لإعلان في الاستوديو.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">اختر البراند المستهدف بالكشافة</label>
+                <select
+                  value={scoutBrandId}
+                  onChange={(e) => setScoutBrandId(e.target.value)}
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-amber-300"
+                >
+                  <option value="t2_digital_os">👑 T2OS | تي تو أو إس — منصة الحلول الرقمية لتطوير الأعمال</option>
+                  {brandList
+                    .filter((b) => b.slug !== 't2_digital_os')
+                    .map((b) => (
+                      <option key={b.slug} value={b.slug}>
+                        {b.name} ({b.slug})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">كلمات بحث مخصصة (اختياري — يُولّد تلقائياً حسب مجال البراند)</label>
+                <input
+                  type="text"
+                  value={scoutKeywords}
+                  onChange={(e) => setScoutKeywords(e.target.value)}
+                  placeholder="مثال: بكام متجر إلكتروني، محتاج شات بوت، دكتور أسنان التجمع..."
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-300"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={handleRunSocialScout}
+                  disabled={scoutBusy}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(245,158,11,0.22)] cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className={`w-4 h-4 ${scoutBusy ? 'animate-spin' : ''}`} />
+                  <span>{scoutBusy ? 'جاري المسح الحي عبر Crawlee & Playwright...' : '🚀 إطلاق كشافة السوشيال الآن'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {scoutOpportunities
+              .filter((op) => !scoutBrandId || op.brandId === scoutBrandId)
+              .map((op) => (
+                <div
+                  key={op.id}
+                  className="bg-[#090e1c] border border-white/10 hover:border-amber-300/35 rounded-2xl p-4 space-y-3 transition"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5 flex-1 min-w-[240px]">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[10px] font-black uppercase">
+                          {op.platform}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[10px] font-black">
+                          {op.intentLabelAr}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-[10px] font-black">
+                          احتياج وجاهزية {op.needScore}% • {op.readinessLabel}
+                        </span>
+                        {op.detectedPhone && (
+                          <span className="px-2 py-0.5 rounded-full bg-white/10 text-white text-[10px] font-mono" dir="ltr">
+                            📱 {op.detectedPhone}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-sm font-black text-white">{op.postTitle}</h4>
+                      <p className="text-xs text-slate-300 leading-relaxed">{op.snippet}</p>
+                      <div className="text-[11px] text-amber-200/90 font-bold">
+                        🧠 تشخيص الألم: <span className="text-slate-200 font-normal">{op.painDiagnosis}</span>
+                      </div>
+                    </div>
+
+                    <div className="w-36 shrink-0 bg-black/40 border border-white/10 rounded-2xl p-3 text-center space-y-1.5">
+                      <div className="text-[10px] text-slate-400 font-bold">نسبة الاحتياج</div>
+                      <div className="text-2xl font-black text-amber-300">{op.needScore}%</div>
+                      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-amber-400"
+                          style={{ width: `${Math.min(100, Math.max(20, Number(op.needScore || 80)))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Smart Value Reply Box */}
+                  <div className="bg-black/45 border border-white/[0.08] rounded-xl p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-sky-200">💬 الرد الذكي المقترح (غير سبام — يقدم قيمة ورابط البراند):</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(op.suggestedReply || '');
+                          setStatusMsg({ type: 'ok', text: 'تم نسخ الرد الذكي للحافظة ✅' });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" /> نسخ الرد
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-200 leading-relaxed">{op.suggestedReply}</p>
+                  </div>
+
+                  {op.hijackedVisualUrl && (
+                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                      <img src={op.hijackedVisualUrl} alt="Generated Ad" className="w-14 h-14 rounded-xl object-cover border border-white/15" />
+                      <div className="text-xs">
+                        <div className="font-black text-emerald-200">✅ تم توليد بوست إعلاني حقيقي من هذا الألم في الاستوديو!</div>
+                        <a
+                          href={op.hijackedVisualUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-amber-300 hover:underline text-[11px] font-bold"
+                        >
+                          معاينة التصميم بالحجم الكامل ↗
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href={op.postUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
+                      <span>فتح المنشور الأصلي</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => handleHijackScoutToStudio(op.id)}
+                      disabled={hijackingId === op.id}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkles className={`w-3.5 h-3.5 ${hijackingId === op.id ? 'animate-spin' : ''}`} />
+                      <span>
+                        {hijackingId === op.id
+                          ? 'جاري تصميم الإعلان بالذكاء الاصطناعي...'
+                          : '🎨 تحويل الألم لبوست إعلاني في الاستوديو'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMsName(op.authorOrSource || op.postTitle?.slice(0, 40) || 'عميل سوشيال محتمل');
+                        setMsSocial(op.postUrl || '');
+                        setMsPhone(op.detectedPhone || '');
+                        setMsNiche(op.painDiagnosis || '');
+                        setSubTab('mystery_shopper');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>🕵️ فحص وتجهيز عرض 7 أيام</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+            {scoutOpportunities.filter((op) => !scoutBrandId || op.brandId === scoutBrandId).length === 0 && !scoutBusy && (
+              <div className="bg-[#090e1c] border border-white/10 rounded-2xl p-8 text-center space-y-2">
+                <div className="text-sm font-black text-white">جاهز للانطلاق — اضغط «🚀 إطلاق كشافة السوشيال الآن»</div>
+                <p className="text-xs text-slate-400 max-w-lg mx-auto">
+                  سيقوم محرك Crawlee + Playwright داخل الحاسوب الافتراضي بمسح المنشورات والأسئلة الحية لبراندك المختار وحساب نسبة الاحتياج وتجهيز الردود والأفكار الإعلانية تلقائياً.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

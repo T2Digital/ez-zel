@@ -698,6 +698,19 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
     },
   },
   {
+    name: "run_social_scout_agent",
+    description:
+      "تشغيل أجنت كشافة السوشيال ميديا (Crawlee + Playwright) لرصد المنشورات والنقاشات والأسئلة العامة على فيسبوك وإنستجرام ولينكدإن وتيك توك وريديت في مجال البراند (أو لمنظومة T2OS نفسها: من يسأل عن سعر متجر أو شات بوت أو يشتكي من ضياع الرسائل)، مع حساب نسبة الاحتياج والجاهزية (0-100%) وتجهيز رد ذكي وفكرة إعلان فورية.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند المستهدف (افتراضياً t2_digital_os أو البراند المفتوح)" },
+        keywords: { type: Type.STRING, description: "كلمات بحث أو أسئلة محددة مفصولة بفاصلة (اختياري)" },
+        maxOpportunities: { type: Type.NUMBER, description: "عدد الفرص المطلوب رصدها (الافتراضي 6)" },
+      },
+    },
+  },
+  {
     name: "run_mystery_shopper_audit",
     description:
       "أداة الماستر أدمن لإطلاق سرب تجربة المستخدم (4 وكلاء) لفحص موقع/سوشيال عميل مستهدف واستخراج الكتالوج ونقاط القصور وعرض التجربة المجانية 7 أيام.",

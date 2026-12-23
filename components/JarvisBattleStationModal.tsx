@@ -2358,24 +2358,21 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   return (
     <div className={`fixed inset-0 z-[9995] flex items-center justify-center font-['Cairo'] transition-all duration-300 ${
-      isFullscreen ? 'p-0 bg-[#020510]' : 'p-2 sm:p-4 bg-[#020510]/95 backdrop-blur-md'
+      isFullscreen ? 'p-0 bg-[#050811]' : 'p-2 sm:p-4 bg-[#050811]/95 backdrop-blur-xl'
     }`} dir="rtl">
       <React.Suspense fallback={null}>
       {/* Opaque outer shield over ChatInterface + internal SpaceCanvas Earth/Moon/Planets backdrop */}
-      <div className={`relative mx-auto w-full bg-[#020614]/45 border border-cyan-500/40 shadow-[0_0_60px_rgba(0,240,255,0.2)] flex flex-col overflow-hidden transition-all duration-300 ${
+      <div className={`relative mx-auto w-full bg-[#050811]/55 border border-white/[0.09] shadow-[0_30px_90px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden transition-all duration-300 ${
         isFullscreen ? 'h-[100dvh] rounded-none border-0' : 'max-w-6xl h-[92dvh] rounded-[28px]'
       }`}>
 
         {/* Pure Cosmic Earth, Moon, Planets & Stars Backdrop (cleanAmbient hides text clutter, stays lightweight ~60fps) */}
-        <div className="absolute inset-0 pointer-events-none z-0 opacity-85">
+        <div className="absolute inset-0 pointer-events-none z-0 opacity-75">
           <SpaceCanvas interactive={false} showEarth={true} cleanAmbient={true} />
         </div>
 
-        {/* Subtle Bioluminescent HUD Vignette */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(0,240,255,0.04)_0%,_rgba(1,3,11,0.35)_55%,_rgba(1,3,11,0.75)_100%)] pointer-events-none z-0" />
-        <div 
-          className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[linear-gradient(to_right,#00f0ff_1px,transparent_1px),linear-gradient(to_bottom,#00f0ff_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] z-0" 
-        />
+        {/* Subtle Executive Obsidian & Warm Gold Ambient Vignette */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.05)_0%,_rgba(5,8,17,0.45)_50%,_rgba(3,5,12,0.88)_100%)] pointer-events-none z-0" />
 
         {/* TOP STATUS BAR: Responsive Second Brain OS & Multi-Window Header */}
         <JarvisTopStatusBar

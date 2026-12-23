@@ -92,15 +92,15 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
   ].filter((w) => !allowedAgentWindows || (isMasterAdmin && !adminPreviewVisitor) || allowedAgentWindows.includes(w.id));
   return (
     <>
-      {/* IN-FLOW EMBEDDED TITO STUDIO LIVE DOCK (UNDER CORE) */}
+      {/* IN-FLOW EMBEDDED TITO STUDIO LIVE DOCK (EXECUTIVE OBSIDIAN GLASS) */}
       {studioEmbed && (
         <div
-          className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-purple-500/45 shadow-[0_0_35px_rgba(168,85,247,0.22)] overflow-hidden ${studioEmbed.open ? 'flex' : 'hidden'}`}
+          className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#060a14]/96 border border-white/[0.11] shadow-[0_28px_70px_rgba(0,0,0,0.68)] overflow-hidden ${studioEmbed.open ? 'flex' : 'hidden'}`}
           dir="rtl"
         >
-          <div className="px-3 py-2 bg-purple-950/50 border-b border-purple-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-2.5 bg-white/[0.025] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-black text-purple-200">🎬 استوديو المحتوى ({currentSelectedBrand?.name}):</span>
+              <span className="text-xs font-black text-amber-200 ml-1">🎬 استوديو المحتوى:</span>
               {studioTabs.map((v) => (
                 <button
                   key={v.id}
@@ -118,10 +118,10 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
                       openRealStudioUnderCore(v.id);
                     }
                   }}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
                     studioEmbed.view === v.id
-                      ? 'bg-purple-500 text-white border-purple-300'
-                      : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
+                      ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_2px_12px_rgba(245,158,11,0.16)]'
+                      : 'bg-white/[0.04] text-slate-300 border-white/[0.08] hover:text-white hover:border-white/20'
                   }`}
                 >
                   {v.label}
@@ -133,7 +133,7 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
                 <button
                   type="button"
                   onClick={() => window.open(studioEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
-                  className="px-2 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/40 text-purple-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                  className="px-2.5 py-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.10] text-slate-200 text-[10px] font-bold cursor-pointer flex items-center gap-1 transition"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>فتح الكامل</span>
@@ -142,9 +142,9 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
               <button
                 type="button"
                 onClick={() => setStudioEmbed((prev: any) => (prev ? { ...prev, open: false } : null))}
-                className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
+                className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/25 border border-white/[0.08] text-slate-300 hover:text-white cursor-pointer transition"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -153,27 +153,27 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
               ref={studioIframeRef}
               src={studioEmbed.embedUrl}
               title="T2OS Studio Embed"
-              className="w-full flex-1 border-0 bg-[#020617]"
+              className="w-full flex-1 border-0 bg-[#050811]"
               allow="clipboard-write; microphone; camera"
             />
           ) : (
-            <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 bg-[#020617] text-purple-200/80 text-xs font-bold">
-              <div className="w-8 h-8 rounded-full border-2 border-purple-400 border-t-transparent animate-spin" />
-              <span>جاري فتح استوديو المحتوى مباشرة على براند {currentSelectedBrand?.name}...</span>
+            <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 bg-[#050811] text-slate-300 text-xs font-bold">
+              <div className="w-8 h-8 rounded-full border-2 border-amber-300/70 border-t-transparent animate-spin" />
+              <span>جاري فتح استوديو المحتوى على براند {currentSelectedBrand?.name}...</span>
             </div>
           )}
         </div>
       )}
 
-      {/* IN-FLOW EMBEDDED T2 AGENT LIVE DOCK (UNDER CORE) */}
+      {/* IN-FLOW EMBEDDED T2 AGENT LIVE DOCK (EXECUTIVE OBSIDIAN GLASS) */}
       {agentEmbed && (
         <div
-          className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#040a1a] border border-emerald-500/45 shadow-[0_0_35px_rgba(16,185,129,0.22)] overflow-hidden ${agentEmbed.open ? 'flex' : 'hidden'}`}
+          className={`w-full h-[540px] sm:h-[600px] flex-col rounded-3xl bg-[#060a14]/96 border border-white/[0.11] shadow-[0_28px_70px_rgba(0,0,0,0.68)] overflow-hidden ${agentEmbed.open ? 'flex' : 'hidden'}`}
           dir="rtl"
         >
-          <div className="px-3 py-2 bg-emerald-950/50 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-2.5 bg-white/[0.025] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-black text-emerald-200">🤖 تيتو أجنت ({currentSelectedBrand?.name}):</span>
+              <span className="text-xs font-black text-emerald-200 ml-1">🤖 وكيل المبيعات:</span>
               {agentTabs.map((w) => (
                 <button
                   key={w.id}
@@ -191,10 +191,10 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
                       openRealAgentUnderCore(w.id);
                     }
                   }}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
                     agentEmbed.windowName === w.id
-                      ? 'bg-emerald-500 text-black border-emerald-300'
-                      : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
+                      ? 'bg-emerald-400/20 text-emerald-100 border-emerald-300/45 shadow-[0_2px_12px_rgba(52,211,153,0.16)]'
+                      : 'bg-white/[0.04] text-slate-300 border-white/[0.08] hover:text-white hover:border-white/20'
                   }`}
                 >
                   {w.label}
@@ -206,7 +206,7 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
                 <button
                   type="button"
                   onClick={() => window.open(agentEmbed.fullUrl, '_blank', 'noopener,noreferrer')}
-                  className="px-2 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-100 text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                  className="px-2.5 py-1 rounded-xl bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.10] text-slate-200 text-[10px] font-bold cursor-pointer flex items-center gap-1 transition"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>فتح الكامل</span>
@@ -215,9 +215,9 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
               <button
                 type="button"
                 onClick={() => setAgentEmbed((prev: any) => (prev ? { ...prev, open: false } : null))}
-                className="p-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white cursor-pointer"
+                className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/25 border border-white/[0.08] text-slate-300 hover:text-white cursor-pointer transition"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -227,11 +227,11 @@ export const JarvisEmbeddedLiveDocks: React.FC<JarvisEmbeddedLiveDocksProps> = (
               ref={agentIframeRef}
               src={agentEmbed.embedUrl}
               title="T2 Sales Embed"
-              className="w-full flex-1 border-0 bg-[#020617]"
+              className="w-full flex-1 border-0 bg-[#050811]"
               allow="clipboard-write; microphone; camera"
             />
           ) : (
-            <div className="w-full flex-1 bg-[#020617] flex items-center justify-center text-emerald-300 text-xs font-bold gap-2">
+            <div className="w-full flex-1 bg-[#050811] flex items-center justify-center text-slate-300 text-xs font-bold gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
               <span>جاري تفعيل الدخول الموحد لإدارة المبيعات T2 Sales...</span>
             </div>

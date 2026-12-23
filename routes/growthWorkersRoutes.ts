@@ -19,6 +19,11 @@ import {
 } from "../services/virtualComputerService";
 import { listPainRadarLeads, runPainRadarScan } from "../services/painRadarService";
 import {
+  hijackSocialPainToStudioDesign,
+  listSocialScoutOpportunities,
+  runSocialScoutScan,
+} from "../services/socialScoutAgentService";
+import {
   dispatchProspectOutreach,
   listMysteryShopperAudits,
   provisionProspectIntoReadyBrand,
@@ -561,6 +566,52 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       return res.status(out.ok ? 200 : 502).json(out);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Reel render failed" });
+    }
+  });
+
+  // 4. Open-Source Crawlee + Playwright Social Scout Agent Routes
+  app.get("/api/admin/social-scout/opportunities", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const brandId = String(req.query?.brandId || "").trim();
+      const opportunities = await listSocialScoutOpportunities(brandId || undefined);
+      return res.json({ ok: true, opportunities });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed reading social scout leads" });
+    }
+  });
+
+  app.post("/api/admin/social-scout/scan", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const brandId = String(req.body?.brandId || "t2_digital_os").trim();
+      const customKeywords = Array.isArray(req.body?.customKeywords)
+        ? req.body.customKeywords.map((s: any) => String(s || "").trim()).filter(Boolean)
+        : [];
+      const maxOpportunities = Number(req.body?.maxOpportunities || 8);
+      const out = await runSocialScoutScan({
+        brandId,
+        customKeywords,
+        maxOpportunities,
+      });
+      return res.json(out);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Social scout scan failed" });
+    }
+  });
+
+  app.post("/api/admin/social-scout/hijack-to-studio", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const opportunityId = String(req.body?.opportunityId || "").trim();
+      if (!opportunityId) return res.status(400).json({ ok: false, error: "opportunityId is required" });
+      const out = await hijackSocialPainToStudioDesign(opportunityId);
+      return res.status(out.ok ? 200 : 400).json(out);
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed converting social post to Studio design" });
     }
   });
 }

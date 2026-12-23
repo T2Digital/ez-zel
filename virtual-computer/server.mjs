@@ -6,6 +6,7 @@ import http from "http";
 import net from "net";
 import { WebSocketServer } from "ws";
 import { chromium } from "playwright";
+import { Configuration as CrawleeConfig, MemoryStorage, RequestQueue } from "@crawlee/core";
 
 const PORT = Number(process.env.PORT || 4100);
 const WORKER_SECRET = String(process.env.VIRTUAL_COMPUTER_SECRET || "").trim();
@@ -1229,6 +1230,136 @@ app.post("/api/ux/inspect", requireWorkerSecret, async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err?.message || "UX inspection failed" });
+  }
+});
+
+// Zero-Ban Open-Source Social Scout (Crawlee RequestQueue + Playwright Public Social SERP Discovery)
+app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
+  const queries = Array.isArray(req.body?.queries)
+    ? req.body.queries.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 6)
+    : [];
+  const maxPerQuery = Math.min(Math.max(Number(req.body?.maxPerQuery || 5), 2), 8);
+  if (queries.length === 0) {
+    return res.status(400).json({ ok: false, error: "At least one search query is required" });
+  }
+
+  const discovered = [];
+  const seenBaseUrls = new Set();
+
+  try {
+    const crawleeCfg = new CrawleeConfig({
+      storageClient: new MemoryStorage({ persistStorage: false }),
+    });
+    const queueId = `scout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const requestQueue = await RequestQueue.open(queueId, { config: crawleeCfg });
+
+    for (const q of queries) {
+      await requestQueue.addRequest({
+        url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
+        uniqueKey: `ddg:${q}`,
+        userData: { engine: "ddg", query: q },
+      });
+      await requestQueue.addRequest({
+        url: `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=ar`,
+        uniqueKey: `bing:${q}`,
+        userData: { engine: "bing", query: q },
+      });
+    }
+
+    const basePage = await ensureBrowserPage();
+    const ctx = basePage.context();
+    const scoutPage = await ctx.newPage();
+
+    try {
+      let nextReq;
+      while ((nextReq = await requestQueue.fetchNextRequest()) && discovered.length < queries.length * maxPerQuery) {
+        const { engine, query: matchedQuery } = nextReq.userData || {};
+        try {
+          await scoutPage.goto(nextReq.url, { waitUntil: "domcontentloaded", timeout: 14000 });
+          await scoutPage.waitForTimeout(700);
+          const bodySample = await scoutPage
+            .evaluate(() => (document.body?.innerText || "").slice(0, 3500))
+            .catch(() => "");
+
+          // Never solve or bypass human verification gates
+          if (detectHumanVerificationGate(scoutPage.url(), bodySample)) {
+            await requestQueue.markRequestHandled(nextReq);
+            continue;
+          }
+
+          const items = await scoutPage.evaluate((eng) => {
+            const out = [];
+            if (eng === "ddg") {
+              const cards = Array.from(document.querySelectorAll(".result, .results_links"));
+              for (const c of cards) {
+                const a = c.querySelector("a.result__a");
+                const sn = c.querySelector(".result__snippet");
+                if (!a) continue;
+                let href = a.getAttribute("href") || "";
+                if (href.includes("uddg=")) {
+                  const m = href.match(/[?&]uddg=([^&]+)/);
+                  if (m && m[1]) {
+                    try { href = decodeURIComponent(m[1]); } catch {}
+                  }
+                } else if (href.startsWith("//")) {
+                  href = "https:" + href;
+                }
+                out.push({
+                  url: href,
+                  title: (a.textContent || "").trim(),
+                  snippet: (sn?.textContent || "").trim(),
+                });
+              }
+            } else {
+              const cards = Array.from(document.querySelectorAll("li.b_algo"));
+              for (const c of cards) {
+                const a = c.querySelector("h2 a");
+                const sn = c.querySelector(".b_caption p, p");
+                if (!a) continue;
+                out.push({
+                  url: a.getAttribute("href") || "",
+                  title: (a.textContent || "").trim(),
+                  snippet: (sn?.textContent || "").trim(),
+                });
+              }
+            }
+            return out;
+          }, engine);
+
+          let addedForReq = 0;
+          for (const it of items) {
+            if (addedForReq >= maxPerQuery) break;
+            const cleanUrl = String(it?.url || "").trim();
+            if (!/^https?:\/\//i.test(cleanUrl)) continue;
+            if (/duckduckgo\.com|bing\.com|microsoft\.com/i.test(cleanUrl)) continue;
+            const dedupeKey = cleanUrl.split("?")[0].toLowerCase();
+            if (seenBaseUrls.has(dedupeKey)) continue;
+            seenBaseUrls.add(dedupeKey);
+            discovered.push({
+              url: cleanUrl,
+              title: String(it.title || "").slice(0, 200),
+              snippet: String(it.snippet || "").slice(0, 420),
+              matchedQuery,
+              sourceEngine: engine,
+            });
+            addedForReq++;
+          }
+        } catch {}
+        await requestQueue.markRequestHandled(nextReq).catch(() => {});
+      }
+    } finally {
+      await scoutPage.close().catch(() => {});
+      await requestQueue.drop().catch(() => {});
+    }
+
+    return res.json({
+      ok: true,
+      engine: "crawlee_playwright",
+      count: discovered.length,
+      posts: discovered,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Social scout worker error" });
   }
 });
 

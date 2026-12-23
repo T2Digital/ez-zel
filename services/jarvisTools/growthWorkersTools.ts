@@ -4,7 +4,8 @@ import { runMysteryShopperSwarm } from "../mysteryShopperSwarmService";
 import { launchFourSplitAdCampaign } from "../growthAgencyEngine";
 import { runGoogleSeoAndGa4Audit, submitSitemapToSearchConsole } from "../googleSeoGrowthAgent";
 import { enqueueBrandReelRender } from "../reelsEngineClient";
-import { runBrandOrganicPainSwarm } from "../organicPainSwarmService";
+import { runAndWireOrganicSwarmForBrand } from "../organicPainSwarmService";
+import { runSocialScoutScan } from "../socialScoutAgentService";
 import type { JarvisToolDispatchResult, JarvisToolExecutionContext } from "./types";
 
 export async function executeGrowthWorkersTool(
@@ -15,6 +16,7 @@ export async function executeGrowthWorkersTool(
   if (
     callName !== "run_google_flow_video" &&
     callName !== "run_pain_radar_scan" &&
+    callName !== "run_social_scout_agent" &&
     callName !== "run_mystery_shopper_audit" &&
     callName !== "launch_four_split_ad_campaign" &&
     callName !== "run_google_seo_ga4_agent" &&
@@ -29,15 +31,33 @@ export async function executeGrowthWorkersTool(
     if (!targetId) {
       return { handled: true, backendExecutionResult: { ok: false, message: "يرجى تحديد البراند أولاً لتشغيل سرب التسويق الأورجانيك." } };
     }
-    const result = runBrandOrganicPainSwarm({
-      brandId: targetId,
-      brandName: String(targetBrand?.name || targetId),
-      businessType: String(targetBrand?.businessType || ""),
-      appTemplate: String(targetBrand?.appTemplate || ""),
+    const result = await runAndWireOrganicSwarmForBrand(targetId, {
       city: String(args.city || targetBrand?.city || "مصر"),
-      liveUrl: String(targetBrand?.liveUrl || targetBrand?.appUrl || "https://t2os.app"),
+      syncToStudio: true,
+      syncToAgent: true,
     });
     return { handled: true, backendExecutionResult: result };
+  }
+
+  if (callName === "run_social_scout_agent") {
+    const requestedBrand = String(args.brandId || targetBrand?.slug || brandId || (persona === "tito" ? "t2_digital_os" : "")).trim();
+    if (!requestedBrand) {
+      return {
+        handled: true,
+        backendExecutionResult: { ok: false, message: "يرجى تأسيس أو اختيار براندك أولاً لتشغيل أجنت كشافة السوشيال ميديا." },
+      };
+    }
+    const scopedBrandId = persona === "tito" ? requestedBrand : String(targetBrand?.slug || brandId || requestedBrand);
+    const customKeywords = String(args.keywords || "")
+      .split(/[,،\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const scoutRes = await runSocialScoutScan({
+      brandId: scopedBrandId,
+      customKeywords: customKeywords.length > 0 ? customKeywords : undefined,
+      maxOpportunities: Number(args.maxOpportunities || 6),
+    });
+    return { handled: true, backendExecutionResult: scoutRes };
   }
 
   if (callName === "render_brand_reel") {

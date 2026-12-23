@@ -24,7 +24,7 @@ const MissionClock: React.FC = React.memo(() => {
     return () => clearInterval(id);
   }, []);
   return (
-    <span className="hidden sm:inline font-mono text-xs md:text-sm font-black text-cyan-300 tracking-wider">
+    <span className="hidden sm:inline font-mono text-xs md:text-sm font-bold text-slate-300 tracking-wider">
       {clock}
     </span>
   );
@@ -133,42 +133,42 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
   };
 
   return (
-    <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cyan-500/30 bg-[#010410]/95">
+    <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-white/[0.08] bg-[#060913]/92 backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.4)]">
       {/* Left: Real Ecosystem Telemetry & Clock */}
       <div className="hidden sm:flex items-center gap-2 sm:gap-3 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-400 shadow-[0_0_12px_#00f0ff]" />
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-65" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]" />
           </span>
           <MissionClock />
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] font-['Cairo'] border-r border-white/10 pr-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] font-['Cairo'] border-r border-white/10 pr-2.5 shrink-0">
           {isMasterAdmin && !adminPreviewVisitor ? (
             <>
-              <span className="hidden md:inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black whitespace-nowrap">
-                👑 الماستر تيتو
+              <span className="hidden md:inline-block px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/35 text-amber-200 font-black whitespace-nowrap">
+                👑 T2OS Executive
               </span>
               <button
                 type="button"
                 onClick={() => setActiveDeckTab((prev: string) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
-                className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/25 border border-cyan-400/25 hover:border-cyan-400/60 text-cyan-200 font-bold whitespace-nowrap transition cursor-pointer"
+                className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-white/[0.045] hover:bg-white/[0.09] border border-white/[0.10] hover:border-amber-300/40 text-slate-200 font-bold whitespace-nowrap transition cursor-pointer"
                 title="عرض وإدارة جميع البراندات الموحدة"
               >
-                {allBrandsList.length || realStats.totalVaultBrandsCount || 0} براند متصل
+                {allBrandsList.length || realStats.totalVaultBrandsCount || 0} براند نشط
               </button>
             </>
           ) : persona === 'client' ? (
-            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black whitespace-nowrap">
-              💎 باقة مفعّلة • شريك نجاح
+            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 font-black whitespace-nowrap">
+              💎 شريك نجاح مفعّل
             </span>
           ) : persona === 'trial' ? (
-            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold whitespace-nowrap">
-              🚀 تجربة مجانية 7 أيام (0 ج.م اليوم)
+            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-amber-100 font-bold whitespace-nowrap">
+              ✨ تجربة مجانية 7 أيام
             </span>
           ) : (
-            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold whitespace-nowrap">
+            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-white/[0.05] border border-white/15 text-slate-200 font-bold whitespace-nowrap">
               تجربة مجانية 7 أيام
             </span>
           )}
@@ -177,9 +177,9 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
               aria-label="اختيار البراند النشط"
               value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE}
               onChange={(e) => handleScopeChange(e.target.value)}
-              className="max-w-[195px] px-2 py-0.5 rounded-xl bg-[#041028] border border-cyan-400/35 text-[11px] font-bold text-cyan-100 focus:outline-none focus:border-cyan-300 cursor-pointer"
+              className="max-w-[215px] px-2.5 py-1 rounded-xl bg-white/[0.045] border border-white/[0.12] hover:border-amber-300/40 text-[11px] font-bold text-slate-100 focus:outline-none focus:border-amber-300/60 cursor-pointer transition"
             >
-              <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
+              <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#060913] text-amber-200 font-black">
                 👑 القيادة الشاملة (كل المنظومة)
               </option>
               {renderBrandOptions()}
@@ -188,18 +188,18 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
         </div>
       </div>
 
-      {/* Center: Clean Minimalist Title */}
+      {/* Center: Official Unified T2OS Executive Title */}
       <div className="flex items-center justify-between w-full sm:w-auto gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="relative flex sm:hidden h-2 w-2 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-300" />
           </span>
-          <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-          <h1 className="text-xs md:text-sm font-black tracking-wider text-white/95 font-['Cairo'] whitespace-nowrap truncate">
-            جارفس <span className="hidden sm:inline text-cyan-400">//</span>{' '}
-            <span className="hidden sm:inline">
-              {isMasterAdmin && !adminPreviewVisitor ? 'العقل التنفيذي الموحد' : 'المستشار التنفيذي لأعمالك'}
+          <Cpu className="w-4 h-4 text-amber-300 shrink-0" />
+          <h1 className="text-xs md:text-sm font-black tracking-wide text-white/95 font-['Cairo'] whitespace-nowrap truncate">
+            T2OS <span className="text-amber-300/80 mx-0.5">•</span> جارفس{' '}
+            <span className="hidden md:inline text-slate-400 font-bold text-[11.5px]">
+              | منصة الحلول الرقمية لتطوير الأعمال
             </span>
           </h1>
         </div>
@@ -208,9 +208,9 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
             aria-label="اختيار البراند النشط للموبايل"
             value={isGlobalMasterScope ? SOVEREIGN_GLOBAL_SCOPE : currentSelectedBrand?.id || selectedBrandId || SOVEREIGN_GLOBAL_SCOPE}
             onChange={(e) => handleScopeChange(e.target.value)}
-            className="sm:hidden max-w-[165px] px-2 py-1 rounded-xl bg-[#041028] border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 focus:outline-none cursor-pointer"
+            className="sm:hidden max-w-[165px] px-2 py-1 rounded-xl bg-white/[0.05] border border-white/[0.12] text-[10.5px] font-bold text-slate-100 focus:outline-none cursor-pointer"
           >
-            <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#020614] text-amber-300 font-black">
+            <option value={SOVEREIGN_GLOBAL_SCOPE} className="bg-[#060913] text-amber-200 font-black">
               👑 القيادة الشاملة
             </option>
             {renderBrandOptions()}
@@ -218,14 +218,14 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
         )}
       </div>
 
-      {/* Right: Role-Separated Action Buttons (Dedicated Full-Width Row on <640px Mobile, Inline on Desktop) */}
+      {/* Right: Role-Separated Action Buttons */}
       <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
         <div className="flex items-center gap-1.5 w-full sm:w-auto flex-nowrap sm:flex-wrap min-w-0 overflow-x-auto scrollbar-none pb-0.5 pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0">
           {isMasterAdmin && !adminPreviewVisitor ? (
             <>
               <button
                 onClick={() => setIsOnboardingOpen(true)}
-                className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap shadow-[0_6px_20px_rgba(245,158,11,0.25)] transition-all cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>براند جديد</span>
@@ -233,13 +233,13 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
 
               <button
                 onClick={() => setActiveDeckTab((prev: string) => (prev === 'vault_crm' ? 'brand_hub' : 'vault_crm'))}
-                className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer ${
                   activeDeckTab === 'vault_crm'
-                    ? 'bg-amber-400 text-slate-950 border-amber-200'
-                    : 'bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border-amber-400/40'
+                    ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
+                    : 'bg-white/[0.045] hover:bg-white/[0.09] text-slate-200 border-white/[0.10] hover:border-amber-300/35'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
                 <span>إدارة الأسطول</span>
               </button>
             </>
@@ -249,7 +249,7 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
                 type="button"
                 disabled={isStartingGoogleTrial}
                 onClick={handleStartTrialClick}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer disabled:opacity-60"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 font-black text-[11px] sm:text-xs whitespace-nowrap shadow-[0_6px_20px_rgba(245,158,11,0.25)] transition-all cursor-pointer disabled:opacity-60"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{isStartingGoogleTrial ? 'جاري تسجيل الدخول...' : 'تجهيز براندك الآن'}</span>

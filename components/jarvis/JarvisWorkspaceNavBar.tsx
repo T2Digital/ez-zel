@@ -129,16 +129,16 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
         />
       )}
 
-      {/* UNIFIED 5-TAB WORKSPACE BAR (ZERO SHADOW-EYE DUPLICATION) */}
-      <div className="w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-2xl t2-obsidian-panel">
+      {/* UNIFIED EXECUTIVE WORKSPACE BAR (HARMONIZED LUXURY OBSIDIAN & GOLD) */}
+      <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl t2-obsidian-panel">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => closeEmbedsAndSwitch('brand_hub')}
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
               activeDeckTab === 'brand_hub' && !studioEmbed?.open && !agentEmbed?.open
-                ? 'bg-sky-400 text-slate-950 border-sky-300'
-                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_4px_16px_rgba(245,158,11,0.14)]'
+                : 'bg-white/[0.035] text-slate-300 border-white/[0.08] hover:border-amber-300/30 hover:text-white'
             }`}
           >
             🏢 بطاقة البراند
@@ -146,10 +146,10 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
           <button
             type="button"
             onClick={() => closeEmbedsAndSwitch('catalog')}
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
               activeDeckTab === 'catalog' && !studioEmbed?.open && !agentEmbed?.open
-                ? 'bg-sky-400 text-slate-950 border-sky-300'
-                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-sky-400/40 hover:text-white'
+                ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_4px_16px_rgba(245,158,11,0.14)]'
+                : 'bg-white/[0.035] text-slate-300 border-white/[0.08] hover:border-amber-300/30 hover:text-white'
             }`}
           >
             📦 الكتالوج
@@ -157,10 +157,10 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
           <button
             type="button"
             onClick={() => closeEmbedsAndSwitch('mind_map')}
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
               activeDeckTab === 'mind_map' && !studioEmbed?.open && !agentEmbed?.open
-                ? 'bg-cyan-400 text-slate-950 border-cyan-300'
-                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-cyan-400/40 hover:text-white'
+                ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_4px_16px_rgba(245,158,11,0.14)]'
+                : 'bg-white/[0.035] text-slate-300 border-white/[0.08] hover:border-amber-300/30 hover:text-white'
             }`}
           >
             🧠 الخريطة الذهنية
@@ -170,10 +170,10 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
               <button
                 type="button"
                 onClick={() => closeEmbedsAndSwitch('trading_desk')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
                   activeDeckTab === 'trading_desk' && !studioEmbed?.open && !agentEmbed?.open
-                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                    : 'bg-amber-500/10 text-amber-200 border-amber-400/30 hover:border-amber-400 hover:text-white'
+                    ? 'bg-amber-400/20 text-amber-100 border-amber-300/45 shadow-[0_4px_16px_rgba(245,158,11,0.14)]'
+                    : 'bg-white/[0.035] text-slate-300 border-white/[0.08] hover:border-amber-300/30 hover:text-white'
                 }`}
               >
                 📈 غرفة التداول
@@ -181,7 +181,7 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
               <button
                 type="button"
                 onClick={() => setIsMatrixWallOpen(true)}
-                className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer bg-indigo-500/15 text-indigo-200 border-indigo-400/35 hover:border-indigo-300 hover:text-white"
+                className="px-3 py-1.5 rounded-xl text-[10.5px] font-bold border transition cursor-pointer bg-white/[0.035] text-slate-300 border-white/[0.08] hover:border-sky-300/35 hover:text-white"
               >
                 🖥️ Matrix Wall
               </button>
@@ -198,13 +198,13 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
                 openRealStudioUnderCore(studioEmbed?.view || 'calendar');
               }
             }}
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
               studioEmbed?.open
-                ? 'bg-purple-500 text-white border-purple-300'
-                : 't2-obsidian-pill text-purple-200 hover:bg-purple-500/20'
+                ? 'bg-sky-400/20 text-sky-100 border-sky-300/45 shadow-[0_4px_18px_rgba(56,189,248,0.16)]'
+                : 't2-obsidian-pill text-slate-200 hover:text-white'
             }`}
           >
-            {isMasterAdmin && !adminPreviewVisitor ? '🎬 تيتو ستوديو الحقيقي' : '🎬 استوديو المحتوى'}
+            🎬 استوديو المحتوى
           </button>
           <button
             type="button"
@@ -215,10 +215,10 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
                 openRealAgentUnderCore(agentEmbed?.windowName || 'crm');
               }
             }}
-            className={`px-2.5 py-1 rounded-xl text-[10px] font-black border transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black border transition cursor-pointer ${
               agentEmbed?.open
-                ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                : 't2-obsidian-pill text-emerald-200 hover:bg-emerald-500/20'
+                ? 'bg-emerald-400/20 text-emerald-100 border-emerald-300/45 shadow-[0_4px_18px_rgba(52,211,153,0.15)]'
+                : 't2-obsidian-pill text-slate-200 hover:text-white'
             }`}
           >
             🤖 وكيل المبيعات والواتساب
@@ -226,7 +226,7 @@ export const JarvisWorkspaceNavBar: React.FC<JarvisWorkspaceNavBarProps> = ({
           <button
             type="button"
             onClick={() => openRealStudioUnderCore('metaAds')}
-            className="px-2.5 py-1 rounded-xl text-[10px] font-bold t2-obsidian-pill text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
+            className="px-3 py-1.5 rounded-xl text-[10.5px] font-bold t2-obsidian-pill text-amber-200/90 hover:text-amber-100 transition cursor-pointer"
           >
             📈 إعلانات ميتا
           </button>

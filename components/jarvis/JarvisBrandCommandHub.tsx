@@ -542,35 +542,55 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
     { key: 'google_business', label: 'Google Business', connected: socialLiveStatus?.social?.google_business ?? healthData?.checks?.social?.google_business?.ok ?? brandData?.socialConnections?.google_business },
   ];
 
+  const isPlatformFlagship = ['t2digitalos', 'titomedia', 'ai'].includes(activeKeyNorm);
+  const resolvedLogoUrl =
+    scopedBrandData?.logoUrl ||
+    scopedBrandData?.logo ||
+    (activeKeyNorm === 't2digitalos' ? 'https://i.ibb.co/fYp5VRYb/1000053833.jpg' : '');
+  const isClinicSector = /عياد|طب|أسنان|اسنان|dental|teeth|clinic|medical/i.test(
+    `${scopedBrandData?.businessType || ''} ${effectiveDisplayName || ''} ${activeBrandId || ''}`
+  );
+  const appTypeBadgeLabel = isPlatformFlagship
+    ? '⚡ منصة تشغيل وتطوير الأعمال'
+    : isClinicSector
+    ? '🏥 منصة عيادة وحجز مواعيد'
+    : scopedBrandData?.appTemplate === 'services_booking'
+    ? '📅 منصة خدمات وحجوزات'
+    : '🛒 متجر ونظام ERP';
+  const adminPanelBtnLabel = isPlatformFlagship
+    ? 'إدارة المنصة'
+    : isClinicSector
+    ? 'إدارة العيادة'
+    : 'لوحة الإدارة';
+
   return (
     <div className="w-full flex-1 min-h-0 flex flex-col gap-3 font-['Cairo'] text-right animate-in fade-in duration-200" dir="rtl">
       {/* TOP BAR: BRAND HEADER + DIRECT APP LINK + LIVE HEALTH CHECK */}
-      <div className="w-full p-3 md:p-4 rounded-2xl bg-[#04091a]/95 border border-cyan-500/35 shadow-[0_0_30px_rgba(0,240,255,0.12)] flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <div className="w-full p-3.5 md:p-4 rounded-2xl t2-obsidian-panel flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2.5 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
             {isMasterAdmin && onBackToGrid && (
               <button
                 onClick={onBackToGrid}
-                className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-white/80 text-xs font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                className="px-2.5 py-1.5 rounded-xl bg-white/[0.045] hover:bg-white/[0.09] border border-white/[0.10] text-slate-200 text-xs font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
                 title="الرجوع لشبكة البراندات"
               >
                 <ArrowRight className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">الشبكة</span>
               </button>
             )}
-            {scopedBrandData?.logoUrl && !logoImgFailed ? (
+            {resolvedLogoUrl && !logoImgFailed ? (
               <img
-                src={scopedBrandData.logoUrl}
+                src={resolvedLogoUrl}
                 alt={effectiveDisplayName}
                 onError={() => setLogoImgFailed(true)}
-                className="w-10 h-10 rounded-xl object-cover border border-cyan-400/40 shrink-0"
+                className="w-11 h-11 rounded-2xl object-cover border border-amber-300/35 shadow-[0_6px_18px_rgba(0,0,0,0.45)] shrink-0"
               />
             ) : (
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shrink-0 shadow"
-                style={{ backgroundColor: primaryColor || '#0284c7' }}
+                className="w-11 h-11 rounded-2xl flex items-center justify-center font-black text-amber-200 text-sm shrink-0 bg-gradient-to-br from-amber-400/20 to-sky-400/15 border border-amber-300/35 shadow"
               >
-                {(effectiveDisplayName || 'B').slice(0, 1)}
+                {isPlatformFlagship ? 'T2' : (effectiveDisplayName || 'B').slice(0, 1)}
               </div>
             )}
             <div className="min-w-0">
@@ -578,26 +598,20 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 <h3 className="text-sm md:text-base font-black text-white truncate">
                   {effectiveDisplayName}
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-bold">
-                  {scopedBrandData?.businessType || 'نشاط تجاري'}
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.10] text-slate-200 font-bold">
+                  {scopedBrandData?.businessType || (isPlatformFlagship ? 'منصة الحلول الرقمية لتطوير الأعمال' : 'نشاط تجاري')}
                 </span>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full border font-black ${
-                    scopedBrandData?.appTemplate === 'services_booking'
-                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                      : 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-                  }`}
-                >
-                  {scopedBrandData?.appTemplate === 'services_booking' ? '📅 تطبيق خدمات وحجوزات' : '🛒 تطبيق متجر ERP'}
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-amber-200 font-bold">
+                  {appTypeBadgeLabel}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-cyan-300/80 font-mono truncate mt-0.5">
-                <Globe className="w-3 h-3 shrink-0" />
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                <Globe className="w-3 h-3 text-amber-300/80 shrink-0" />
                 <a
                   href={effectiveAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:underline truncate"
+                  className="hover:text-amber-200 hover:underline truncate transition"
                 >
                   {effectiveAppUrl}
                 </a>
@@ -618,25 +632,27 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 href={effectiveAppUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition"
+                className="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(245,158,11,0.22)] transition"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>فتح التطبيق</span>
+                <span>{isPlatformFlagship ? 'فتح المنصة' : 'فتح التطبيق'}</span>
               </a>
             )}
             {(scopedBrandData?.ssoStoreAdminUrl || effectiveAppUrl) && (
               <a
                 href={
-                  scopedBrandData?.ssoStoreAdminUrl ||
-                  `${effectiveAppUrl}${effectiveAppUrl.includes('?') ? '&' : '?'}admin=1`
+                  isPlatformFlagship
+                    ? `${effectiveAppUrl.replace(/\/+$/, '')}/admin`
+                    : scopedBrandData?.ssoStoreAdminUrl ||
+                      `${effectiveAppUrl}${effectiveAppUrl.includes('?') ? '&' : '?'}admin=1`
                 }
                 target="_blank"
                 rel="noreferrer"
-                className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-xs font-black flex items-center justify-center gap-1.5 transition"
-                title="دخول لوحة تحكم وإدارة المتجر الخاصة بهذا البراند فقط"
+                className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl t2-obsidian-pill text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                title="فتح لوحة الإدارة المباشرة"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>دخول لوحة المتجر مباشرة</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                <span>{adminPanelBtnLabel}</span>
               </a>
             )}
             {scopedBrandData?.clientPortalUrl && (
@@ -644,26 +660,26 @@ export const JarvisBrandCommandHub: React.FC<JarvisBrandCommandHubProps> = ({
                 href={scopedBrandData.clientPortalUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 text-purple-100 border border-purple-400/45 text-xs font-black flex items-center justify-center gap-1.5 transition"
+                className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl t2-obsidian-pill text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition"
               >
-                <span>🎯 بوابة العميل</span>
+                <span>بوابة العميل</span>
               </a>
             )}
             <button
               type="button"
               onClick={() => setSection('social')}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
-              title="فتح مركز ربط قنوات يوتيوب المتعددة (10+ قنوات) والمنصات"
+              className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl t2-obsidian-pill text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              title="فتح مركز ربط المنصات وقنوات النشر"
             >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>قنوات يوتيوب (10+)</span>
+              <Share2 className="w-3.5 h-3.5 text-sky-300" />
+              <span>قنوات النشر</span>
             </button>
             <button
               onClick={runHealthCheck}
               disabled={checkingHealth}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-emerald-500/20 border border-white/15 hover:border-emerald-400/45 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+              className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl t2-obsidian-pill text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
             >
-              {checkingHealth ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+              {checkingHealth ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300" /> : <Activity className="w-3.5 h-3.5 text-emerald-300" />}
               <span>{checkingHealth ? 'جاري الفحص...' : 'فحص الاتصال'}</span>
             </button>
 
