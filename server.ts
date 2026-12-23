@@ -2352,7 +2352,16 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
       try {
           const { recordLiveEvent } = await import("./services/liveTelemetryService");
           const { t2AgentApi } = await import("./services/t2AgentApiClient");
-          const { source, eventType, brandId, orderId, customerName, customerPhone, amountEgp, summary, raw } = req.body || {};
+          const body = req.body || {};
+          const source = body.source;
+          const eventType = String(body.eventType || body.event || "").trim();
+          const brandId = body.brandId || body.tenantSlug;
+          const orderId = body.orderId || body.orderNumber;
+          const customerName = body.customerName;
+          const customerPhone = body.customerPhone;
+          const amountEgp = body.amountEgp ?? body.totalAmount ?? 0;
+          const summary = body.summary || (body.serviceTitle ? `${eventType}: ${body.serviceTitle}` : undefined);
+          const raw = body.raw || body;
           if (!eventType) {
               return res.status(400).json({ ok: false, error: "eventType is required" });
           }
