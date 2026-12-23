@@ -279,15 +279,21 @@ async function downloadImageToTemp(urlOrData, prefix, page = null, logs = null) 
 }
 
 async function enterGoogleFlowSharedTool(page, logs) {
-  // Handle Google Flow optional cookie/info banner ("حسنًا" / "Got it")
-  for (const dismissSel of ['button:has-text("حسنًا")', 'button:has-text("Got it")', 'button:has-text("OK")']) {
+  // Handle Google Flow optional cookie/info/walkthrough banner ("حسنًا" / "Got it" / "تخطّي" / "Skip")
+  for (const dismissSel of [
+    'button:has-text("تخطّي")',
+    'button:has-text("تخطي")',
+    'button:has-text("Skip")',
+    'button:has-text("حسنًا")',
+    'button:has-text("Got it")',
+    'button:has-text("OK")',
+  ]) {
     try {
       const btn = page.locator(dismissSel).first();
       if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
         await btn.click({ timeout: 3000 });
         logs.push(`Dismissed banner: ${dismissSel}`);
         await page.waitForTimeout(500);
-        break;
       }
     } catch {}
   }
@@ -493,18 +499,16 @@ async function resolveFlowScope(page, logs) {
 async function preloadFileIntoProjectMediaLibrary(page, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
-    // Upload into Google Flow's outer project sidebar ("كل الوسائط" +) at the start of the project
+    // Only click an explicit upload-media button — NEVER a generic nearby "+" button that creates a new Collection!
     const sidebarCandidates = [
       'button[aria-label*="تحميل وسائط"]',
       'button[aria-label*="Upload media"]',
       'button[aria-label*="إضافة وسائط"]',
-      'button:near(:text("كل الوسائط"), 120)',
     ];
     for (const sel of sidebarCandidates) {
       try {
         const plusBtn = page.locator(sel).first();
         if ((await plusBtn.count().catch(() => 0)) === 0 || !(await plusBtn.isVisible().catch(() => false))) continue;
-        // Skip if a dialog is already open
         if ((await page.locator('[role="dialog"]').count().catch(() => 0)) > 0) break;
 
         const [directFc] = await Promise.all([
@@ -513,30 +517,9 @@ async function preloadFileIntoProjectMediaLibrary(page, filePath, logs) {
         ]);
         if (directFc) {
           await directFc.setFiles(filePath);
-          logs.push(`Pre-loaded "${path.basename(filePath)}" into Flow project Media Library (كل الوسائط) at project start`);
+          logs.push(`Pre-loaded "${path.basename(filePath)}" into Flow project Media Library at project start`);
           await page.waitForTimeout(4500);
           return true;
-        }
-        // Check if clicking "+" opened a small menu with "تحميل وسائط" / "Upload"
-        const menuUpload = page
-          .locator('[role="menuitem"]:has-text("تحميل"), [role="menuitem"]:has-text("Upload"), button:has-text("تحميل وسائط")')
-          .first();
-        if ((await menuUpload.count().catch(() => 0)) > 0 && (await menuUpload.isVisible().catch(() => false))) {
-          const [menuFc] = await Promise.all([
-            page.waitForEvent("filechooser", { timeout: 3500 }).catch(() => null),
-            menuUpload.click({ timeout: 3500 }).catch(() => null),
-          ]);
-          if (menuFc) {
-            await menuFc.setFiles(filePath);
-            logs.push(`Pre-loaded "${path.basename(filePath)}" via Flow project menu into Media Library`);
-            await page.waitForTimeout(4500);
-            // Close drawer/modal if one remained open
-            if ((await page.locator('[role="dialog"]').count().catch(() => 0)) > 0) {
-              await page.keyboard.press("Escape").catch(() => {});
-              await page.waitForTimeout(500);
-            }
-            return true;
-          }
         }
         break;
       } catch {}
