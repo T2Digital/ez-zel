@@ -421,7 +421,8 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     }
   };
 
-  const handleHijackScoutToStudio = async (opportunityId: string) => {
+  const handleHijackScoutToStudio = async (opItem: any) => {
+    const opportunityId = String(opItem?.id || '');
     if (!opportunityId) return;
     setHijackingId(opportunityId);
     setStatusMsg(null);
@@ -430,7 +431,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
       const res = await fetch('/api/admin/social-scout/hijack-to-studio', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ opportunityId }),
+        body: JSON.stringify({ opportunityId, opportunity: opItem }),
       });
       const data = await res.json().catch(() => null);
       if (data?.ok) {
@@ -1235,7 +1236,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => handleHijackScoutToStudio(op.id)}
+                      onClick={() => handleHijackScoutToStudio(op)}
                       disabled={hijackingId === op.id}
                       className="px-3.5 py-2 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >

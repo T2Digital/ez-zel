@@ -313,6 +313,7 @@ export const CRITICAL_PERSISTENT_STATE_KEYS = [
   { docKey: "t2_lifecycle_events", filename: "t2_lifecycle_events.json" },
   { docKey: "t2_brands_vault", filename: "brands.json" },
   { docKey: "t2_brand_hub_configs", filename: "brand_hub_configs.json" },
+  { docKey: "social_scout_opportunities_v1", filename: "social_scout_opportunities_v1.json" },
   { docKey: "t2_ai_cost_ledger_local", filename: "ai_cost_ledger_local.json" },
   { docKey: "al_genedy_erp_state", filename: "al_genedy_erp_state.json" },
   { docKey: "backup_history", filename: "backup_history.json" },

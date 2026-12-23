@@ -606,9 +606,9 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
     if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
     try {
-      const opportunityId = String(req.body?.opportunityId || "").trim();
+      const opportunityId = String(req.body?.opportunityId || req.body?.opportunity?.id || "").trim();
       if (!opportunityId) return res.status(400).json({ ok: false, error: "opportunityId is required" });
-      const out = await hijackSocialPainToStudioDesign(opportunityId);
+      const out = await hijackSocialPainToStudioDesign(opportunityId, req.body?.opportunity);
       return res.status(out.ok ? 200 : 400).json(out);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Failed converting social post to Studio design" });

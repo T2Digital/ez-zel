@@ -344,7 +344,7 @@ async function discoverViaVirtualComputerCrawlee(queries: string[]): Promise<Raw
 }
 
 export async function listSocialScoutOpportunities(brandId?: string): Promise<SocialScoutOpportunity[]> {
-  const all = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
+  const all = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
   const list = Array.isArray(all) ? all : [];
   if (!brandId || brandId === "__ALL__" || brandId === "all") return list;
   const norm = String(brandId).trim().toLowerCase();
@@ -578,7 +578,7 @@ ${JSON.stringify(postsDigest, null, 2)}
   opportunities.sort((a, b) => b.needScore - a.needScore);
 
   // Merge & persist
-  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
+  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
   const byId = new Map<string, SocialScoutOpportunity>();
   for (const op of opportunities) byId.set(op.id, op);
   for (const old of Array.isArray(existing) ? existing : []) {
@@ -606,16 +606,43 @@ ${JSON.stringify(postsDigest, null, 2)}
  * 1-Click Content Hijack: turns a discovered social pain post directly into a real AI
  * commercial ad design inside Tito Studio Showroom for that brand!
  */
-export async function hijackSocialPainToStudioDesign(opportunityId: string): Promise<{
+export async function hijackSocialPainToStudioDesign(
+  opportunityId: string,
+  fallbackOpportunity?: Partial<SocialScoutOpportunity>
+): Promise<{
   ok: boolean;
   opportunity?: SocialScoutOpportunity;
   studioSavedId?: string;
   visualUrl?: string;
   error?: string;
 }> {
-  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_DOC_KEY, SOCIAL_SCOUT_FILE, []);
+  const existing = readPersistentJson<SocialScoutOpportunity[]>(SOCIAL_SCOUT_FILE, []);
   const list = Array.isArray(existing) ? existing : [];
-  const target = list.find((x) => x.id === opportunityId);
+  let target = list.find((x) => x.id === opportunityId);
+  if (!target && fallbackOpportunity && (fallbackOpportunity.brandId || fallbackOpportunity.painDiagnosis)) {
+    target = {
+      id: opportunityId,
+      brandId: String(fallbackOpportunity.brandId || "t2_digital_os"),
+      brandName: String(fallbackOpportunity.brandName || "T2OS | تي تو أو إس — منصة الحلول الرقمية لتطوير الأعمال"),
+      platform: (fallbackOpportunity.platform as SocialPlatformKey) || "facebook",
+      postUrl: String(fallbackOpportunity.postUrl || "https://t2os.app"),
+      postTitle: String(fallbackOpportunity.postTitle || "فرصة سوشيال حية"),
+      snippet: String(fallbackOpportunity.snippet || ""),
+      authorOrSource: String(fallbackOpportunity.authorOrSource || "FACEBOOK"),
+      needScore: Number(fallbackOpportunity.needScore || 90),
+      readinessLabel: String(fallbackOpportunity.readinessLabel || "🔥 جاهز للتنفيذ فوراً"),
+      intentCategory: (fallbackOpportunity.intentCategory as SocialIntentCategory) || "asking_price",
+      intentLabelAr: String(fallbackOpportunity.intentLabelAr || "💰 يسأل عن سعر وتكلفة"),
+      painDiagnosis: String(fallbackOpportunity.painDiagnosis || fallbackOpportunity.postTitle || "احتياج مباشر للخدمة"),
+      suggestedReply: String(fallbackOpportunity.suggestedReply || ""),
+      hijackPostHook: String(fallbackOpportunity.hijackPostHook || fallbackOpportunity.painDiagnosis || "الحل المتكامل بالذكاء الاصطناعي"),
+      hijackVisualPrompt: String(fallbackOpportunity.hijackVisualPrompt || ""),
+      discoveryEngine: "crawlee_playwright",
+      matchedQuery: String(fallbackOpportunity.matchedQuery || ""),
+      scannedAt: new Date().toISOString(),
+    };
+    list.unshift(target);
+  }
   if (!target) {
     return { ok: false, error: "لم يتم العثور على فرصة السوشيال المطلوبة" };
   }
