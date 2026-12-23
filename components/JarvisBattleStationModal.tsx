@@ -2140,10 +2140,23 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         const isLeakedOtherPhone =
           /^(2?01013372674|2?01013373634)$/.test(cleanRawPhone) ||
           (curBrandPhone && cleanRawPhone && curBrandPhone === cleanRawPhone);
+        const safePhone = isLeakedOtherPhone ? '' : (pb.phone || '');
         setPendingBrandCreation({
           ...pb,
-          phone: isLeakedOtherPhone ? '' : (pb.phone || ''),
+          phone: safePhone,
         });
+        setDetectedVisitorBrand({
+          businessName: String(pb.brandName || pb.name || '').trim(),
+          industry: String(pb.industry || pb.category || '').trim(),
+          phone: safePhone,
+          hasExistingBusiness: true,
+        });
+        setPersona('visitor');
+        setTimeout(() => {
+          try {
+            visitorOnboardingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } catch {}
+        }, 120);
       }
       if (data.success && data.replyText) {
         const activeIsClean = /clean/i.test(String(currentSelectedBrand?.id || currentSelectedBrand?.slug || ''));

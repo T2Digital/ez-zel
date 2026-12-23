@@ -1139,7 +1139,21 @@ export const VisitorIntelligenceOnboarding: React.FC<VisitorIntelligenceOnboardi
                   setBrandName(e.target.value);
                   if (provisionError) setProvisionError('');
                 }}
-                placeholder={`مثال: ${selectedEngine.id === 'car_rental' ? 'أوسكار لتأجير السيارات' : selectedEngine.id === 'cafe' ? 'روست آند بيري كافيه' : 'عيادة النور التخصصية'}`}
+                placeholder={`مثال: ${
+                  selectedEngine.id === 'car_rental'
+                    ? 'أوسكار لتأجير السيارات'
+                    : selectedEngine.id === 'cafe'
+                      ? 'روست آند بيري كافيه'
+                      : selectedEngine.id === 'restaurant'
+                        ? 'مطعم لقمة هنية'
+                        : selectedEngine.id === 'real_estate'
+                          ? 'النيل للتطوير العقاري'
+                          : selectedEngine.id === 'products_erp'
+                            ? 'متجر فخامة للتجارة'
+                            : selectedEngine.id === 'personal_brand'
+                              ? 'د. أحمد — مستشار رقمي'
+                              : 'عيادة النور التخصصية'
+                }`}
                 className="w-full bg-[#141b2d] border border-white/15 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs text-white outline-none"
               />
             </div>
