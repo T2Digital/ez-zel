@@ -323,6 +323,10 @@ async function enterGoogleFlowSharedTool(page, logs) {
     const hasDialog = (await dialogRoot.count().catch(() => 0)) > 0;
     const pickerScope = hasDialog ? dialogRoot : page;
     const preferredOrder = [
+      'button:has-text("مشروع جديد")',
+      'button:has-text("إنشاء مشروع")',
+      'button:has-text("New project")',
+      'button:has-text("Create project")',
       'button:has-text("ديسمبر 21 - 04:23")',
       'button:has-text("ديسمبر")',
       'button:has-text("نوفمبر")',
@@ -489,7 +493,15 @@ async function resolveFlowScope(page, logs) {
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
-    const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
+    let btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
+    // When a logo is already attached in Logo Fusion Engine v3, the replace button displays Material icon text "sync"
+    if ((await btn.count().catch(() => 0)) === 0 && (slotLabel === "اللوجو" || slotLabel === "شعار")) {
+      const syncBtn = scope.locator('button:has-text("sync")').first();
+      if ((await syncBtn.count().catch(() => 0)) > 0) {
+        btn = syncBtn;
+        logs.push(`Using "sync" replace-logo button for slot "${slotLabel}"`);
+      }
+    }
     if ((await btn.count().catch(() => 0)) > 0) {
       // 1) Click slot button inside applet: either opens native filechooser OR opens Google Flow's outer Media Picker modal
       const [directChooser] = await Promise.all([
@@ -637,6 +649,37 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     const scope = await resolveFlowScope(page, logs);
     await page.waitForTimeout(1500);
 
+    // Ensure Stage 1 ("1. الإعداد") setup panel is active before filling options/assets
+    try {
+      const stage1Btn = scope.locator('button:has-text("1. الإعداد")').first();
+      if ((await stage1Btn.count().catch(() => 0)) > 0 && (await stage1Btn.isVisible().catch(() => false))) {
+        await stage1Btn.click({ timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(500);
+      }
+    } catch {}
+
+    // Snapshot MD5 hashes of all pre-existing MP4 downloads + pre-existing <video> URLs so we NEVER return a stale video from a previous brand
+    const preExistingMd5s = new Set();
+    try {
+      for (const f of fs.readdirSync(DOWNLOADS_DIR)) {
+        if (!f.endsWith(".mp4")) continue;
+        const fp = path.join(DOWNLOADS_DIR, f);
+        if (fs.statSync(fp).size > 5000) {
+          const hash = crypto.createHash("md5").update(fs.readFileSync(fp)).digest("hex");
+          preExistingMd5s.add(hash);
+        }
+      }
+    } catch {}
+    const preExistingVideoUrls = new Set();
+    try {
+      const oldVids = scope.locator("video");
+      const oldCnt = await oldVids.count().catch(() => 0);
+      for (let i = 0; i < oldCnt; i++) {
+        const u = await oldVids.nth(i).evaluate((v) => v.currentSrc || v.src || "").catch(() => "");
+        if (u) preExistingVideoUrls.add(u);
+      }
+    } catch {}
+
     // Best-effort option selection matching Studio Media | Logo Fusion Engine v3
     const clickOption = async (label) => {
       if (!label) return;
@@ -781,6 +824,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
           const el = scope.locator(sel).first();
           if ((await el.count()) > 0 && (await el.isVisible())) {
             await el.click({ timeout: 5000 });
+            await el.fill("");
             await el.fill(prompt);
             filled = true;
             logs.push(`Filled prompt using selector: ${sel}`);
@@ -847,47 +891,24 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       'a[download]',
     ].filter(Boolean);
 
-    const pollDeadline = Date.now() + timeoutMs;
-    await page.waitForTimeout(4000);
+    const pollStartMs = Date.now();
+    const pollDeadline = pollStartMs + timeoutMs;
+    // Give the applet 12s after clicking Generate to reset any prior state and enter scenario/scene shooting
+    await page.waitForTimeout(12000);
+
+    const isFreshMp4Buffer = (buf) => {
+      if (!buf || buf.length < 8000) return false;
+      const hash = crypto.createHash("md5").update(buf).digest("hex");
+      if (preExistingMd5s.has(hash)) {
+        return false;
+      }
+      return true;
+    };
 
     const clickedStageButtons = new Set();
+    let loggedSceneProgress = "";
     while (!savedFile && Date.now() < pollDeadline) {
-      // 0a) Auto-advance multi-stage Studio Media workflow buttons ("بدء تصوير المشاهد" -> "دمج وإخراج الفيديو (3/3)" -> Stage 4)
-      const stageAdvanceSelectors = [
-        'button:has-text("بدء تصوير المشاهد")',
-        'button:has-text("تصوير المشاهد")',
-        'button:has-text("دمج وإخراج الفيديو")',
-        'button:has-text("دمج المشاهد")',
-        'button:has-text("الانتقال للتصوير")',
-        'button:has-text("الانتقال للنهائي")',
-        'button:has-text("إنتاج الفيديو النهائي")',
-      ];
-      let advancedThisTick = false;
-      for (const stSel of stageAdvanceSelectors) {
-        if (clickedStageButtons.has(stSel)) continue;
-        try {
-          const stBtn = scope.locator(stSel).first();
-          if ((await stBtn.count().catch(() => 0)) > 0 && (await stBtn.isVisible().catch(() => false))) {
-            const dis = await stBtn.isDisabled().catch(() => false);
-            if (!dis) {
-              await stBtn.click({ timeout: 5000 });
-              clickedStageButtons.add(stSel);
-              advancedThisTick = true;
-              logs.push(`Auto-advanced Flow stage: ${stSel}`);
-              await page.waitForTimeout(3500);
-              break;
-            }
-          }
-        } catch {}
-      }
-      if (advancedThisTick) continue;
-
-      // Wait while Stage 3 is still shooting scenes (e.g. "دمج وإخراج الفيديو" button exists or scenes still rendering before Stage 4)
-      const mergeBtn = scope.locator('button:has-text("دمج وإخراج الفيديو")').first();
-      if ((await mergeBtn.count().catch(() => 0)) > 0 && !clickedStageButtons.has('button:has-text("دمج وإخراج الفيديو")')) {
-        await page.waitForTimeout(4500);
-        continue;
-      }
+      const elapsedSec = Math.round((Date.now() - pollStartMs) / 1000);
 
       // 0b) Auto-approve Google Flow credit/project confirmation dialog ("الموافقة دائمًا في المشروع" / "موافقة" / "Always approve")
       const approvalSelectors = [
@@ -915,19 +936,125 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
         if (approved) break;
       }
 
+      // 0a) Advance Stage 2 -> Stage 3 buttons (EXCEPT "دمج وإخراج الفيديو", which requires ALL scenes ready!)
+      const preMergeAdvanceSelectors = [
+        'button:has-text("بدء تصوير المشاهد")',
+        'button:has-text("تصوير المشاهد")',
+        'button:has-text("الانتقال للتصوير")',
+      ];
+      let advancedThisTick = false;
+      for (const stSel of preMergeAdvanceSelectors) {
+        if (clickedStageButtons.has(stSel)) continue;
+        try {
+          const stBtn = scope.locator(stSel).first();
+          if ((await stBtn.count().catch(() => 0)) > 0 && (await stBtn.isVisible().catch(() => false))) {
+            const dis = await stBtn.isDisabled().catch(() => false);
+            if (!dis) {
+              await stBtn.click({ timeout: 5000 });
+              clickedStageButtons.add(stSel);
+              advancedThisTick = true;
+              logs.push(`Auto-advanced Flow stage: ${stSel}`);
+              await page.waitForTimeout(3500);
+              break;
+            }
+          }
+        } catch {}
+      }
+      if (advancedThisTick) continue;
+
+      // 0c) Smart Stage 3 ("دمج وإخراج الفيديو (X/Y)") handler: wait until X === Y (all scenes shot!) and no "جاري تصوير المشهد"
+      const mergeBtn = scope.locator('button:has-text("دمج وإخراج الفيديو"), button:has-text("دمج المشاهد")').first();
+      const hasMergeBtn =
+        (await mergeBtn.count().catch(() => 0)) > 0 && (await mergeBtn.isVisible().catch(() => false));
+      const scopeText = ((await scope.locator("body").innerText().catch(() => "")) || "");
+      const stillGeneratingText = /جاري توليد|جاري كتابة|جاري تصوير المشهد|جاري دمج|جاري الإخراج/i.test(scopeText);
+
+      if (hasMergeBtn && !clickedStageButtons.has("merge_final")) {
+        const mergeLabel = ((await mergeBtn.innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+        const ratioMatch = mergeLabel.match(/\((\d+)\s*\/\s*(\d+)\)/);
+        const readyScenes = ratioMatch ? Number(ratioMatch[1]) : 0;
+        const totalScenes = ratioMatch ? Number(ratioMatch[2]) : 0;
+        if (mergeLabel && mergeLabel !== loggedSceneProgress) {
+          loggedSceneProgress = mergeLabel;
+          logs.push(`Stage 3 progress (${elapsedSec}s): ${mergeLabel}`);
+        }
+        const allScenesComplete =
+          ratioMatch
+            ? totalScenes > 0 && readyScenes >= totalScenes && !stillGeneratingText
+            : !stillGeneratingText && elapsedSec >= 35;
+        const partialFallbackReady =
+          ratioMatch && readyScenes >= 1 && !stillGeneratingText && elapsedSec >= 190;
+
+        if (allScenesComplete || partialFallbackReady) {
+          const dis = await mergeBtn.isDisabled().catch(() => false);
+          if (!dis) {
+            await mergeBtn.click({ timeout: 5000 });
+            clickedStageButtons.add("merge_final");
+            logs.push(`Clicked final merge button (${mergeLabel}) at ${elapsedSec}s — waiting for Stage 4 export...`);
+            await page.waitForTimeout(8000);
+            continue;
+          }
+        }
+        // Still shooting Stage 3 scenes — wait and DO NOT extract partial/old <video> elements yet!
+        await page.waitForTimeout(4500);
+        continue;
+      }
+
+      // Also wait if scenario/merge is actively generating before Stage 4 is ready
+      if (stillGeneratingText && elapsedSec < 240) {
+        await page.waitForTimeout(4500);
+        continue;
+      }
+
       // 1) Browser download event fired automatically
       if (capturedDownload) {
         try {
           await capturedDownload.saveAs(outPath);
-          if (fs.existsSync(outPath) && fs.statSync(outPath).size > 5000) {
-            savedFile = true;
-            logs.push("Saved automatic browser download event");
-            break;
+          if (fs.existsSync(outPath)) {
+            const dlBuf = fs.readFileSync(outPath);
+            if (isFreshMp4Buffer(dlBuf)) {
+              savedFile = true;
+              logs.push(`Saved fresh automatic browser download (${Math.round(dlBuf.length / 1024)} KB)`);
+              break;
+            } else {
+              fs.unlinkSync(outPath);
+              capturedDownload = null;
+            }
           }
         } catch {}
       }
 
-      // 2) Ready <video> element inside applet frame (handles BOTH blob: and https://!)
+      // 2) Visible & enabled download/export button in Stage 4 ("4. النهائي") — prefer real export button first!
+      for (const dSel of dlCandidates) {
+        try {
+          const dlBtn = scope.locator(dSel).first();
+          if ((await dlBtn.count().catch(() => 0)) > 0 && (await dlBtn.isVisible().catch(() => false))) {
+            const disabled = await dlBtn.isDisabled().catch(() => false);
+            if (!disabled) {
+              const [dl] = await Promise.all([
+                page.waitForEvent("download", { timeout: 25000 }).catch(() => null),
+                dlBtn.click({ timeout: 5000 }).catch(() => null),
+              ]);
+              if (dl) {
+                await dl.saveAs(outPath);
+                if (fs.existsSync(outPath)) {
+                  const dlBuf = fs.readFileSync(outPath);
+                  if (isFreshMp4Buffer(dlBuf)) {
+                    savedFile = true;
+                    logs.push(`Saved fresh MP4 download via button (${dSel}, ${Math.round(dlBuf.length / 1024)} KB)`);
+                    break;
+                  } else {
+                    fs.unlinkSync(outPath);
+                  }
+                }
+              }
+            }
+          }
+        } catch {}
+      }
+      if (savedFile) break;
+
+      // 3) Ready <video> element inside Stage 4 (strictly ignoring pre-existing URLs & pre-existing MD5s!)
       try {
         const vidLoc = scope.locator("video");
         const vCount = await vidLoc.count().catch(() => 0);
@@ -948,29 +1075,34 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
                   for (let i = 0; i < bytes.length; i += chunk) {
                     bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
                   }
-                  return { kind: "blob_b64", b64: btoa(bin), size: ab.byteLength };
+                  return { kind: "blob_b64", src, b64: btoa(bin), size: ab.byteLength };
                 } catch {
                   return null;
                 }
               }
-              return { kind: "url", url: src, readyState: v.readyState };
+              return { kind: "url", src, url: src, readyState: v.readyState };
             })
             .catch(() => null);
 
-          if (vInfo?.kind === "blob_b64" && vInfo.b64) {
-            fs.writeFileSync(outPath, Buffer.from(vInfo.b64, "base64"));
-            savedFile = true;
-            logs.push(`Extracted generated blob: video directly from applet frame (${Math.round(vInfo.size / 1024)} KB)`);
-            break;
+          if (!vInfo || (vInfo.src && preExistingVideoUrls.has(vInfo.src))) continue;
+
+          if (vInfo.kind === "blob_b64" && vInfo.b64) {
+            const buf = Buffer.from(vInfo.b64, "base64");
+            if (isFreshMp4Buffer(buf)) {
+              fs.writeFileSync(outPath, buf);
+              savedFile = true;
+              logs.push(`Extracted fresh generated blob: video (${Math.round(buf.length / 1024)} KB)`);
+              break;
+            }
           }
-          if (vInfo?.kind === "url" && /^https?:\/\//i.test(vInfo.url)) {
+          if (vInfo.kind === "url" && /^https?:\/\//i.test(vInfo.url)) {
             const resp = await fetch(vInfo.url).catch(() => null);
             if (resp && resp.ok) {
               const buf = Buffer.from(await resp.arrayBuffer());
-              if (buf.length > 8000) {
+              if (isFreshMp4Buffer(buf)) {
                 fs.writeFileSync(outPath, buf);
                 savedFile = true;
-                logs.push(`Fetched generated HTTPS video URL (${Math.round(buf.length / 1024)} KB)`);
+                logs.push(`Fetched fresh generated HTTPS video URL (${Math.round(buf.length / 1024)} KB)`);
                 break;
               }
             }
@@ -978,31 +1110,6 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
         }
         if (savedFile) break;
       } catch {}
-
-      // 3) Visible & enabled download/export button appeared in Stage 4
-      for (const dSel of dlCandidates) {
-        try {
-          const dlBtn = scope.locator(dSel).first();
-          if ((await dlBtn.count().catch(() => 0)) > 0 && (await dlBtn.isVisible().catch(() => false))) {
-            const disabled = await dlBtn.isDisabled().catch(() => false);
-            if (!disabled) {
-              const [dl] = await Promise.all([
-                page.waitForEvent("download", { timeout: 25000 }).catch(() => null),
-                dlBtn.click({ timeout: 5000 }).catch(() => null),
-              ]);
-              if (dl) {
-                await dl.saveAs(outPath);
-                if (fs.existsSync(outPath) && fs.statSync(outPath).size > 5000) {
-                  savedFile = true;
-                  logs.push(`Saved MP4 download via button (${dSel})`);
-                  break;
-                }
-              }
-            }
-          }
-        } catch {}
-      }
-      if (savedFile) break;
 
       await page.waitForTimeout(4500);
     }
