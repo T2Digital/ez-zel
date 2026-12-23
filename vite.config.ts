@@ -16,30 +16,34 @@ export default defineConfig(() => {
       plugins: [
         react(),
         VitePWA({
-          registerType: 'prompt',
+          registerType: 'autoUpdate',
           includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
           workbox: {
-            navigateFallbackDenylist: [/^\/al-genedy/, /^\/shop/, /^\/app\//, /^\/store\//, /^\/drop/, /^\/api\//],
+            skipWaiting: true,
+            clientsClaim: true,
+            cleanupOutdatedCaches: true,
+            navigateFallbackDenylist: [/^\/assets\//, /^\/al-genedy/, /^\/shop/, /^\/app\//, /^\/store\//, /^\/drop/, /^\/api\//],
             maximumFileSizeToCacheInBytes: 5000000,
-            globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],
+            globPatterns: ['**/*.{css,ico,png,svg,webmanifest}'],
             globIgnores: ['**/vendor-web-llm*', '**/vendor-ai*', '**/vendor-ffmpeg*', '**/*.map', 'al-genedy/**', 'shop/**'],
             runtimeCaching: [
               {
                 urlPattern: ({ request }: any) => request.destination === 'script',
-                handler: 'StaleWhileRevalidate',
+                handler: 'NetworkFirst',
                 options: {
-                  cacheName: 't2os-js-runtime',
-                  expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 },
+                  cacheName: 't2os-js-runtime-v2',
+                  networkTimeoutSeconds: 4,
+                  expiration: { maxEntries: 60, maxAgeSeconds: 24 * 60 * 60 },
                 },
               },
             ],
           },
           manifest: {
-            name: 'Ez-Zel Shadow',
-            short_name: 'Shadow',
-            description: 'The Ultimate AI Assistant',
-            theme_color: '#000000',
-            background_color: '#000000',
+            name: 'T2OS | تي تو أو إس — منصة الحلول الرقمية لتطوير الأعمال',
+            short_name: 'T2OS',
+            description: 'T2OS Digital Solutions for Business Development',
+            theme_color: '#050811',
+            background_color: '#050811',
             display: 'standalone',
             icons: [
               {

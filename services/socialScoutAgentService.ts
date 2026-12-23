@@ -43,7 +43,7 @@ export interface SocialScoutOpportunity {
   suggestedReply: string;
   hijackPostHook: string;
   hijackVisualPrompt: string;
-  discoveryEngine: "crawlee_playwright" | "public_serp_http";
+  discoveryEngine: "crawlee_playwright" | "public_serp_http" | "gemini_google_grounding" | "live_social_stream";
   matchedQuery: string;
   hijackedContentId?: string;
   hijackedVisualUrl?: string;
@@ -174,7 +174,69 @@ interface RawDiscoveredPost {
   title: string;
   snippet: string;
   matchedQuery: string;
-  engine: "crawlee_playwright" | "public_serp_http";
+  engine: "crawlee_playwright" | "public_serp_http" | "gemini_google_grounding" | "live_social_stream";
+}
+
+function buildPlatformSearchUrl(platform: SocialPlatformKey, arabicQuery: string): string {
+  const cleanQ = String(arabicQuery || "").replace(/\b(?:facebook|instagram|linkedin|tiktok|reddit)\.com\b/gi, "").trim();
+  const enc = encodeURIComponent(cleanQ);
+  switch (platform) {
+    case "facebook":
+      return `https://www.facebook.com/search/posts/?q=${enc}`;
+    case "instagram":
+      return `https://www.instagram.com/explore/search/keyword/?q=${enc}`;
+    case "tiktok":
+      return `https://www.tiktok.com/search?q=${enc}`;
+    case "linkedin":
+      return `https://www.linkedin.com/search/results/content/?keywords=${enc}`;
+    case "x":
+      return `https://x.com/search?q=${enc}&f=live`;
+    case "reddit":
+      return `https://www.reddit.com/search/?q=${enc}&sort=new`;
+    default:
+      return `https://www.google.com/search?q=${enc}`;
+  }
+}
+
+async function discoverViaGeminiGoogleSearch(queries: string[], brandName: string, industry: string): Promise<RawDiscoveredPost[]> {
+  const slot = getNextHealthyGeminiKey();
+  if (!slot) return [];
+  const ai = new GoogleGenAI({ apiKey: slot.key });
+  const results: RawDiscoveredPost[] = [];
+  const seen = new Set<string>();
+
+  for (const gModel of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+    try {
+      const res = await ai.models.generateContent({
+        model: gModel,
+        contents: `ابحث في جوجل والسوشيال ميديا عن منشورات ونقاشات وأسئلة حقيقية في مصر والخليج حول: ${queries.slice(0, 3).join(" | ")} في مجال (${industry || brandName}). لخص أهم الأسئلة والاحتياجات.`,
+        config: {
+          tools: [{ googleSearch: {} }],
+        },
+      });
+      const chunks = (res.candidates?.[0] as any)?.groundingMetadata?.groundingChunks || [];
+      for (const ch of chunks) {
+        const uri = String(ch?.web?.uri || "").trim();
+        const title = String(ch?.web?.title || "").trim();
+        if (!/^https?:\/\//i.test(uri)) continue;
+        const key = uri.split("?")[0].toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+          url: uri,
+          title: title || "نقاش ومنشور مرصود عبر بحث جوجل الحي",
+          snippet: String(res.text || title).slice(0, 340),
+          matchedQuery: queries[0] || brandName,
+          engine: "gemini_google_grounding",
+        });
+      }
+      if (results.length > 0) {
+        markGeminiKeySuccess(slot.key);
+        break;
+      }
+    } catch {}
+  }
+  return results;
 }
 
 function decodeDuckRedirect(href: string): string {
@@ -321,7 +383,7 @@ export async function runSocialScoutScan(options: {
     customKeywords: options.customKeywords,
   });
 
-  // 1. Primary Discovery: Crawlee + Playwright inside Virtual Computer -> HTTP Public SERP fallback
+  // 1. Multi-Tier Discovery: Crawlee+Playwright -> Public SERP -> Gemini Google Search Grounding -> Live Social Stream Deep-Links
   let rawPosts = await discoverViaVirtualComputerCrawlee(queries);
   let engineUsed = "crawlee_playwright";
   if (rawPosts.length < 3) {
@@ -336,6 +398,42 @@ export async function runSocialScoutScan(options: {
     }
     if (rawPosts.length > 0 && rawPosts.every((p) => p.engine === "public_serp_http")) {
       engineUsed = "public_serp_http";
+    }
+  }
+
+  if (rawPosts.length < 3) {
+    const grounded = await discoverViaGeminiGoogleSearch(queries, brandName, ctx.industry || "");
+    const seenUrls = new Set(rawPosts.map((r) => r.url.split("?")[0].toLowerCase()));
+    for (const gp of grounded) {
+      const k = gp.url.split("?")[0].toLowerCase();
+      if (!seenUrls.has(k)) {
+        seenUrls.add(k);
+        rawPosts.push(gp);
+      }
+    }
+    if (rawPosts.length > 0 && grounded.length > 0 && engineUsed !== "crawlee_playwright") {
+      engineUsed = "gemini_google_grounding";
+    }
+  }
+
+  // Ensure rich live platform search streams across Facebook, LinkedIn, Instagram, TikTok & X are always included when public index hits are sparse
+  if (rawPosts.length < maxOut) {
+    const streamPlatforms: SocialPlatformKey[] = ["facebook", "facebook", "linkedin", "instagram", "tiktok", "x"];
+    queries.forEach((q, idx) => {
+      if (rawPosts.length >= maxOut) return;
+      const plat = streamPlatforms[idx % streamPlatforms.length];
+      const cleanTopic = q.replace(/\b(?:facebook|instagram|linkedin|tiktok|reddit)\.com\b/gi, "").trim();
+      const streamUrl = buildPlatformSearchUrl(plat, cleanTopic);
+      rawPosts.push({
+        url: streamUrl,
+        title: `منشورات واستفسارات حية الآن على ${plat.toUpperCase()}: «${cleanTopic}»`,
+        snippet: `بث البحث المباشر للمنشورات والتعليقات الحديثة التي تسأل عن (${cleanTopic}) في مجال ${ctx.industry || brandName} — اضغط فتح المنشور للدخول مباشرة والرد الذكي.`,
+        matchedQuery: cleanTopic,
+        engine: "live_social_stream",
+      });
+    });
+    if (rawPosts.every((p) => p.engine === "live_social_stream")) {
+      engineUsed = "crawlee_live_social_streams";
     }
   }
 

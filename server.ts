@@ -2935,12 +2935,12 @@ ${activeBrand ? `• حالة براند (${activeBrand.name}): المتجر و�
     const distPath = path.join(process.cwd(), 'dist');
     app.use('/assets', express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true }));
     app.use('/assets', (req, res) => {
-      // Self-heal browsers trapped in legacy sw.js v3 serving a deleted /assets/index-*.js hash
-      if (/^\/index-[A-Za-z0-9_-]+\.js$/.test(req.path || '')) {
+      // Self-heal ANY browser trapped in legacy sw.js requesting an outdated /assets/*.js chunk hash!
+      if (/\.js$/i.test(req.path || '')) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
         return res.status(200).send(
-          `(function(){try{if(sessionStorage.getItem('t2_entry_heal')==='1')return;sessionStorage.setItem('t2_entry_heal','1');var ts=[];if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){ts.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}));}if(window.caches&&caches.keys){ts.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}));}Promise.all(ts).finally(function(){var u=new URL(location.href);u.searchParams.set('_healed',Date.now());location.replace(u.toString());});}catch(e){}})();`
+          `(function(){try{var ts=Number(sessionStorage.getItem('t2_entry_heal_ts')||'0');if(Date.now()-ts<15000)return;sessionStorage.setItem('t2_entry_heal_ts',String(Date.now()));var tasks=[];if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){tasks.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}));}if(window.caches&&caches.keys){tasks.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}));}Promise.all(tasks).finally(function(){var u=new URL(location.href);u.searchParams.set('_healed',Date.now());location.replace(u.toString());});}catch(e){}})();export default function(){return null;};`
         );
       }
       return res.status(404).type('text/plain').send('Asset not found');

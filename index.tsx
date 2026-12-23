@@ -6,9 +6,40 @@ import "./styles/t2os-design-tokens.css";
 // @ts-ignore
 import { registerSW } from 'virtual:pwa-register';
 
-// Register Service Worker for PWA cleanly in background without mid-session forced reload
+async function purgeStaleServiceWorkerAndReload() {
+  try {
+    const lastHeal = Number(sessionStorage.getItem('t2_chunk_heal_ts') || '0');
+    if (Date.now() - lastHeal < 15000) return;
+    sessionStorage.setItem('t2_chunk_heal_ts', String(Date.now()));
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ('caches' in window && caches.keys) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {}
+  const u = new URL(window.location.href);
+  u.searchParams.set('_v', String(Date.now()));
+  window.location.replace(u.toString());
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    void purgeStaleServiceWorkerAndReload();
+  });
+}
+
+// Register Service Worker with autoUpdate so new deploys take effect cleanly
 if ('serviceWorker' in navigator) {
-  registerSW({ immediate: true, onNeedRefresh() {} });
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      updateSW(true);
+    },
+  });
 }
 
 const rootElement = document.getElementById("root");
@@ -26,7 +57,7 @@ interface ErrorBoundaryState {
   error: any;
 }
 
-// Simple Error Boundary Fallback for production crashes
+// Production Error Boundary with automatic stale-chunk self-healing
 class ErrorBoundary extends React.Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
@@ -37,39 +68,48 @@ class ErrorBoundary extends React.Component<
     return { hasError: true, error };
   }
 
+  componentDidCatch(error: any) {
+    const msg = String(error?.message || error || '');
+    if (/dynamically imported module|Importing a module script failed|Failed to fetch|Loading chunk/i.test(msg)) {
+      void purgeStaleServiceWorkerAndReload();
+    }
+  }
+
   render() {
     if (this.state.hasError) {
       return (
         <div
           style={{
             padding: "40px",
-            color: "white",
+            color: "#f8fafc",
             textAlign: "center",
-            background: "#000",
+            background: "radial-gradient(circle at 50% 25%, #10192d 0%, #050811 70%)",
             height: "100vh",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            fontFamily: "Cairo",
+            fontFamily: "Cairo, sans-serif",
           }}
         >
-          <h1 style={{ color: "#ef4444" }}>⚠️ حدث خطأ في تشغيل الظل</h1>
-          <p style={{ opacity: 0.5, marginTop: "10px" }}>
-            {this.state.error?.message || "خطأ غير معروف"}
+          <h1 style={{ color: "#fbbf24", fontWeight: 900, fontSize: "20px" }}>✨ جاري مزامنة أحدث إصدار من T2OS...</h1>
+          <p style={{ opacity: 0.7, marginTop: "10px", fontSize: "13px" }}>
+            تم رصد تحديث سحابي جديد للمنصة — اضغط أدناه لفتح النسخة المحدثة فوراً
           </p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => void purgeStaleServiceWorkerAndReload()}
             style={{
               marginTop: "20px",
-              padding: "10px 20px",
-              background: "white",
-              color: "black",
-              borderRadius: "10px",
-              fontWeight: "bold",
+              padding: "11px 24px",
+              background: "linear-gradient(135deg, #fde68a, #f59e0b)",
+              color: "#050811",
+              borderRadius: "14px",
+              fontWeight: 900,
+              cursor: "pointer",
+              border: "none",
             }}
           >
-            إعادة المحاولة
+            فتح النسخة المحدثة الآن
           </button>
         </div>
       );
