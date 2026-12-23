@@ -649,8 +649,14 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     const scope = await resolveFlowScope(page, logs);
     await page.waitForTimeout(1500);
 
-    // Ensure Stage 1 ("1. الإعداد") setup panel is active before filling options/assets
+    // Reset previous finished project ("بدء مشروع جديد") or ensure Stage 1 ("1. الإعداد") setup panel is active
     try {
+      const newProjBtn = scope.locator('button:has-text("بدء مشروع جديد")').first();
+      if ((await newProjBtn.count().catch(() => 0)) > 0 && (await newProjBtn.isVisible().catch(() => false))) {
+        await newProjBtn.click({ timeout: 3000 }).catch(() => {});
+        logs.push('Clicked "بدء مشروع جديد" to reset applet to clean Stage 1');
+        await page.waitForTimeout(1000);
+      }
       const stage1Btn = scope.locator('button:has-text("1. الإعداد")').first();
       if ((await stage1Btn.count().catch(() => 0)) > 0 && (await stage1Btn.isVisible().catch(() => false))) {
         await stage1Btn.click({ timeout: 3000 }).catch(() => {});
@@ -807,10 +813,16 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       }
     }
 
+    const splitSel = (raw) =>
+      String(raw || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
     const inputCandidates = [
-      inputSelector,
-      'input[placeholder*="خصم"]',
       'textarea[placeholder*="اوصف فكرة الإعلان"]',
+      ...splitSel(inputSelector),
+      'input[placeholder*="خصم"]',
       'textarea[placeholder]',
       'textarea',
       '[contenteditable="true"]',
@@ -846,10 +858,10 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     }
 
     const submitCandidates = [
-      submitSelector,
-      'button:has-text("أوتوميشن كامل للـ 6 عيادات")',
       'button:has-text("توليد الإعلان المدمج")',
+      'button:has-text("أوتوميشن كامل للـ 6 عيادات")',
       'button:has-text("إنتاج فيديو العيادة بالكامل")',
+      ...splitSel(submitSelector),
       'button[type="submit"]',
       'button:has-text("Generate")',
       'button:has-text("Create")',
@@ -867,7 +879,19 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       try {
         const btn = scope.locator(sel).first();
         if ((await btn.count()) > 0 && (await btn.isVisible())) {
-          await btn.click({ timeout: 5000 });
+          await btn.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+          await btn.click({ timeout: 5000 }).catch(async () => {
+            await btn.evaluate((el) => el.click());
+          });
+          await page.waitForTimeout(2500);
+          // Double-verify React click registered if still idle on Stage 1
+          const stillIdle = await scope
+            .locator('text="الدمج السياقي للعلامة التجارية"')
+            .isVisible()
+            .catch(() => false);
+          if (stillIdle) {
+            await btn.evaluate((el) => el.click()).catch(() => {});
+          }
           clicked = true;
           logs.push(`Clicked trigger selector: ${sel}`);
           break;
@@ -883,10 +907,10 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     const outPath = path.join(DOWNLOADS_DIR, `${jobId}.mp4`);
     let savedFile = false;
     const dlCandidates = [
-      downloadSelector,
       'button:has-text("دمج وتصدير الفيديو")',
       'button:has-text("تحميل الفيديو")',
       'button:has-text("تحميل")',
+      ...splitSel(downloadSelector),
       'button:has-text("Download")',
       'a[download]',
     ].filter(Boolean);

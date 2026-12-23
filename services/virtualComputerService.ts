@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import http from "http";
+import https from "https";
 import {
   pgListFlowJobs,
   pgListFlowTools,
@@ -561,47 +563,77 @@ export async function runGoogleFlowVideoJob(input: {
   }
 
   try {
-    const workerResp = await fetch(`${cfg.url}/api/flow/run`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-worker-secret": cfg.secret,
+    // Use native http/https request instead of Node undici fetch() to avoid undici's hardcoded 300s UND_ERR_HEADERS_TIMEOUT
+    const reqBodyStr = JSON.stringify({
+      jobId,
+      toolUrl: tool.toolUrl,
+      prompt: enrichedPrompt,
+      inputSelector: tool.inputSelector || "",
+      submitSelector: tool.submitSelector || "",
+      downloadSelector: tool.downloadSelector || "",
+      timeoutSec: tool.timeoutSec || 360,
+      logoUrl: input.logoUrl || ctx.logoUrl,
+      clinicLogos,
+      brandMeta: {
+        canonicalId: ctx.canonicalId,
+        brandName: ctx.brandName,
+        titoStudioClinicId: ctx.titoStudioClinicId,
+        industry: ctx.industry,
+        phone: ctx.phone,
+        slogan: ctx.slogan,
+        targetClinicName: ctx.isDental6Clinic ? ctx.brandName : "",
       },
-      body: JSON.stringify({
-        jobId,
-        toolUrl: tool.toolUrl,
-        prompt: enrichedPrompt,
-        inputSelector: tool.inputSelector || "",
-        submitSelector: tool.submitSelector || "",
-        downloadSelector: tool.downloadSelector || "",
-        timeoutSec: tool.timeoutSec || 360,
-        logoUrl: input.logoUrl || ctx.logoUrl,
-        clinicLogos,
-        brandMeta: {
-          canonicalId: ctx.canonicalId,
-          brandName: ctx.brandName,
-          titoStudioClinicId: ctx.titoStudioClinicId,
-          industry: ctx.industry,
-          phone: ctx.phone,
-          slogan: ctx.slogan,
-          targetClinicName: ctx.isDental6Clinic ? ctx.brandName : "",
-        },
-        actorImageUrl: input.actorImageUrl || ctx.actorImageUrl,
-        productImageUrl: input.productImageUrl || ctx.productImageUrl,
-        locationImageUrl: input.locationImageUrl || ctx.locationImageUrl,
-        dialect: input.dialect || ctx.dialect || "مصري",
-        duration: input.duration || "8 ثوانٍ",
-        aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
-        resolution: input.resolution || "720p",
-        engine: input.engine || "Omni 1.2 Flash",
-        logoMode: input.logoMode || "دمج ذكي (خام)",
-        autoProduce: input.autoProduce !== false,
-      }),
-      signal: AbortSignal.timeout((Number(tool.timeoutSec || 360) + 30) * 1000),
+      actorImageUrl: input.actorImageUrl || ctx.actorImageUrl,
+      productImageUrl: input.productImageUrl || ctx.productImageUrl,
+      locationImageUrl: input.locationImageUrl || ctx.locationImageUrl,
+      dialect: input.dialect || ctx.dialect || "مصري",
+      duration: input.duration || "8 ثوانٍ",
+      aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
+      resolution: input.resolution || "720p",
+      engine: input.engine || "Omni 1.2 Flash",
+      logoMode: input.logoMode || "دمج ذكي (خام)",
+      autoProduce: input.autoProduce !== false,
     });
 
-    const data: any = await workerResp.json().catch(() => null);
-    if (!workerResp.ok || !data?.ok) {
+    const totalTimeoutMs = (Number(tool.timeoutSec || 360) + 45) * 1000;
+    const workerRes = await new Promise<{ ok: boolean; status: number; data: any }>((resolve, reject) => {
+      const u = new URL(`${cfg.url}/api/flow/run`);
+      const transport = u.protocol === "https:" ? https : http;
+      const req = transport.request(
+        u,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(reqBodyStr),
+            "x-worker-secret": cfg.secret,
+          },
+          timeout: totalTimeoutMs,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+          res.on("end", () => {
+            const raw = Buffer.concat(chunks).toString("utf8");
+            let parsed: any = null;
+            try {
+              parsed = raw ? JSON.parse(raw) : null;
+            } catch {}
+            const st = res.statusCode || 500;
+            resolve({ ok: st >= 200 && st < 300, status: st, data: parsed });
+          });
+        }
+      );
+      req.on("timeout", () => {
+        req.destroy(new Error(`Virtual computer Flow request timed out after ${Math.round(totalTimeoutMs / 1000)}s`));
+      });
+      req.on("error", reject);
+      req.write(reqBodyStr);
+      req.end();
+    });
+
+    const data: any = workerRes.data;
+    if (!workerRes.ok || !data?.ok) {
       const pausedJob: FlowJobRecord = {
         ...initialJob,
         status: String(data?.status || "failed"),
