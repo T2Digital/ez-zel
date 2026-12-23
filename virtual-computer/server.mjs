@@ -1255,9 +1255,9 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
 
     for (const q of queries) {
       await requestQueue.addRequest({
-        url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
-        uniqueKey: `ddg:${q}`,
-        userData: { engine: "ddg", query: q },
+        url: `https://search.brave.com/search?q=${encodeURIComponent(q)}`,
+        uniqueKey: `brave:${q}`,
+        userData: { engine: "brave", query: q },
       });
       await requestQueue.addRequest({
         url: `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=ar`,
@@ -1289,7 +1289,21 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
 
           const items = await scoutPage.evaluate((eng) => {
             const out = [];
-            if (eng === "ddg") {
+            if (eng === "brave") {
+              const cards = Array.from(document.querySelectorAll('div.snippet, div[data-type="web"]'));
+              for (const c of cards) {
+                const a = c.querySelector('a[href^="http"]');
+                if (!a) continue;
+                const href = a.getAttribute("href") || "";
+                const titleEl = c.querySelector(".search-snippet-title, .title, .snippet-title, h2, h3") || a;
+                const descEl = c.querySelector(".snippet-description, .snippet-content, p");
+                out.push({
+                  url: href,
+                  title: (titleEl.textContent || "").replace(/\s+/g, " ").trim(),
+                  snippet: (descEl?.textContent || c.textContent || "").replace(/\s+/g, " ").trim(),
+                });
+              }
+            } else if (eng === "ddg") {
               const cards = Array.from(document.querySelectorAll(".result, .results_links"));
               for (const c of cards) {
                 const a = c.querySelector("a.result__a");
@@ -1331,7 +1345,8 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
             if (addedForReq >= maxPerQuery) break;
             const cleanUrl = String(it?.url || "").trim();
             if (!/^https?:\/\//i.test(cleanUrl)) continue;
-            if (/duckduckgo\.com|bing\.com|microsoft\.com/i.test(cleanUrl)) continue;
+            if (/duckduckgo\.com|bing\.com|microsoft\.com|brave\.com|brave\.app|hackerone\.com/i.test(cleanUrl)) continue;
+            if (/\/(?:login|signup|uas\/login)/i.test(cleanUrl)) continue;
             const dedupeKey = cleanUrl.split("?")[0].toLowerCase();
             if (seenBaseUrls.has(dedupeKey)) continue;
             seenBaseUrls.add(dedupeKey);

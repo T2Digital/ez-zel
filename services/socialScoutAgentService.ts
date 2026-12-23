@@ -102,9 +102,7 @@ export function buildSocialScoutQueries(params: {
 
   if (custom.length > 0) {
     return custom.slice(0, 6).map((kw) =>
-      /site:/i.test(kw)
-        ? kw
-        : `(site:facebook.com OR site:instagram.com OR site:linkedin.com OR site:tiktok.com OR site:reddit.com) ${kw}`
+      /facebook|instagram|linkedin|tiktok|reddit/i.test(kw) ? kw : `facebook.com ${kw}`
     );
   }
 
@@ -116,58 +114,58 @@ export function buildSocialScoutQueries(params: {
     /t2os|حلول رقمية|تطوير الأعمال|تسويق|ذكاء اصطناعي/.test(ind)
   ) {
     return [
-      `site:facebook.com ("بكام متجر الكتروني" OR "عايز اعمل متجر" OR "سعر تصميم موقع")`,
-      `site:facebook.com ("محتاج شات بوت" OR "بوت واتساب" OR "الرد التلقائي على الرسائل")`,
-      `site:facebook.com ("سيستم عيادة" OR "برنامج ادارة عيادة" OR "تطبيق حجز")`,
-      `site:linkedin.com ("متجر إلكتروني" OR "أتمتة المبيعات" OR "شات بوت واتساب") مصر OR السعودية`,
-      `site:reddit.com ("شركة تسويق" OR "متجر الكتروني" OR "شات بوت") مصر`,
+      `facebook.com بكام متجر الكتروني مصر`,
+      `facebook.com محتاج شات بوت واتساب الرد التلقائي`,
+      `facebook.com برنامج ادارة عيادة سيستم حجز`,
+      `linkedin.com متجر إلكتروني أتمتة المبيعات مصر`,
+      `facebook.com ترشيح شركة تسويق مشكلة الرسائل`,
     ];
   }
 
   if (/أسنان|اسنان|dental|teeth|عياد|طب/.test(ind)) {
     return [
-      `site:facebook.com ("دكتور اسنان كويس" OR "ترشيح عيادة اسنان") ${city}`,
-      `site:facebook.com ("بكام زراعة الاسنان" OR "سعر تقويم الاسنان" OR "بكام ابتسامة هوليوود")`,
-      `site:facebook.com ("وجع ضرس" OR "افضل عيادة اسنان") ${city}`,
-      `site:instagram.com ("عيادة اسنان" "بكام") ${city}`,
+      `facebook.com دكتور اسنان كويس ترشيح عيادة اسنان ${city}`,
+      `facebook.com بكام زراعة الاسنان تقويم الاسنان ${city}`,
+      `instagram.com عيادة اسنان ابتسامة هوليوود بكام ${city}`,
+      `tiktok.com عيادة اسنان تبييض اسنان ${city}`,
     ];
   }
 
   if (/سيار|تأجير|ايجار|ليموزين|car/.test(ind)) {
     return [
-      `site:facebook.com ("تاجير سيارة بدون سائق" OR "مكتب ايجار سيارات") ${city}`,
-      `site:facebook.com ("بكام ايجار عربية" OR "عايز أأجر عربية") ${city}`,
-      `site:tiktok.com ("ايجار سيارات" "بكام") ${city}`,
+      `facebook.com تاجير سيارة بدون سائق ${city}`,
+      `facebook.com بكام ايجار عربية باليوم ${city}`,
+      `tiktok.com ايجار سيارات ${city}`,
     ];
   }
 
   if (/عقار|شقة|فيلا|كمبوند|real estate/.test(ind)) {
     return [
-      `site:facebook.com ("مطلوب شقة" OR "ترشيح كمبوند" OR "تقسيط شقة") ${city}`,
-      `site:facebook.com ("بكام المتر" OR "استثمار عقاري مضمون") ${city}`,
-      `site:linkedin.com ("استثمار عقاري" OR "عقارات التجمع")`,
+      `facebook.com مطلوب شقة تقسيط كمبوند ${city}`,
+      `facebook.com استثمار عقاري بكام المتر ${city}`,
+      `linkedin.com استثمار عقاري التجمع الخامس`,
     ];
   }
 
   if (/مطعم|كافيه|قهوة|مشويات|cafe|restaurant|food/.test(ind)) {
     return [
-      `site:facebook.com ("ترشيح مطعم" OR "كافيه كويس" OR "احسن مكان اكل") ${city}`,
-      `site:tiktok.com ("احسن مطعم" OR "تجربة كافيه") ${city}`,
+      `facebook.com ترشيح مطعم كافيه كويس ${city}`,
+      `tiktok.com احسن مطعم تجربة كافيه ${city}`,
     ];
   }
 
   if (/نظاف|تنظيف|صيان|clean/.test(ind)) {
     return [
-      `site:facebook.com ("شركة تنظيف منازل" OR "تنظيف سجاد بالبخار" OR "بكام تنظيف الشقة") ${city}`,
-      `site:facebook.com ("ترشيح شركة نظافة" OR "تعقيم شقق") ${city}`,
+      `facebook.com شركة تنظيف منازل بالبخار بكام ${city}`,
+      `facebook.com ترشيح شركة نظافة تعقيم شقق ${city}`,
     ];
   }
 
   const shortIndustry = String(params.industry || params.brandName || "متجر").slice(0, 40);
   return [
-    `site:facebook.com ("بكام" OR "ترشيح" OR "محتاج") ${shortIndustry} ${city}`,
-    `site:instagram.com ${shortIndustry} ("بكام" OR "السعر")`,
-    `site:tiktok.com ${shortIndustry} ${city}`,
+    `facebook.com بكام ترشيح ${shortIndustry} ${city}`,
+    `instagram.com ${shortIndustry} بكام السعر`,
+    `tiktok.com ${shortIndustry} ${city}`,
   ];
 }
 
@@ -197,44 +195,51 @@ function decodeDuckRedirect(href: string): string {
 async function fallbackHttpPublicSerp(queries: string[]): Promise<RawDiscoveredPost[]> {
   const results: RawDiscoveredPost[] = [];
   const seen = new Set<string>();
+  const strip = (s: string) =>
+    String(s || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&")
+      .replace(/&#x27;/g, "'")
+      .replace(/\s+/g, " ")
+      .trim();
 
-  for (const q of queries.slice(0, 4)) {
+  for (const q of queries.slice(0, 5)) {
     try {
-      const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-      const resp = await fetch(ddgUrl, {
+      const braveUrl = `https://search.brave.com/search?q=${encodeURIComponent(q)}`;
+      const resp = await fetch(braveUrl, {
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
           "Accept-Language": "ar-EG,ar;q=0.9,en-US;q=0.8",
         },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(12000),
       });
       if (!resp.ok) continue;
       const html = await resp.text();
-      const blockRegex = /<div class="result__body">([\s\S]*?)<\/div>\s*<\/div>/gi;
-      let match: RegExpExecArray | null;
-      while ((match = blockRegex.exec(html)) !== null && results.length < 24) {
-        const block = match[1] || "";
-        const linkMatch = block.match(/class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-        const snipMatch = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div|span)>/i);
+      const blocks = html.split(/class="snippet\s/i).slice(1, 14);
+      for (const block of blocks) {
+        if (results.length >= 24) break;
+        const linkMatch = block.match(/href="(https?:\/\/[^"]+)"/i);
         if (!linkMatch) continue;
-        const cleanUrl = decodeDuckRedirect(linkMatch[1]);
-        if (!/^https?:\/\//i.test(cleanUrl) || cleanUrl.includes("duckduckgo.com")) continue;
+        const cleanUrl = linkMatch[1].replace(/&amp;/g, "&");
+        if (
+          !/^https?:\/\//i.test(cleanUrl) ||
+          /brave\.com|brave\.app|hackerone\.com|\/login|\/signup/i.test(cleanUrl)
+        ) {
+          continue;
+        }
         const key = cleanUrl.split("?")[0].toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        const strip = (s: string) =>
-          s
-            .replace(/<[^>]+>/g, " ")
-            .replace(/&quot;/g, '"')
-            .replace(/&amp;/g, "&")
-            .replace(/&#x27;/g, "'")
-            .replace(/\s+/g, " ")
-            .trim();
+        const titleMatch =
+          block.match(/class="[^"]*title[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span|a)>/i) ||
+          block.match(/<a[^>]+href="https?:\/\/[^"]+"[^>]*>([\s\S]*?)<\/a>/i);
+        const descMatch = block.match(/class="[^"]*(?:snippet-description|snippet-content)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|p|span)>/i);
         results.push({
           url: cleanUrl,
-          title: strip(linkMatch[2] || "").slice(0, 180),
-          snippet: strip(snipMatch?.[1] || "").slice(0, 380),
+          title: strip(titleMatch?.[1] || cleanUrl).slice(0, 180),
+          snippet: strip(descMatch?.[1] || block.slice(0, 600)).slice(0, 380),
           matchedQuery: q,
           engine: "public_serp_http",
         });
