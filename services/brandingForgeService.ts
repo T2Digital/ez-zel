@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { getGeminiApiKeys } from './geminiKeyPool';
+import { loadGeminiKeysFromEnv } from './geminiKeyPool';
 import { GoogleGenAI } from '@google/genai';
 
 export interface BrandingForgeInput {
@@ -74,7 +74,7 @@ export interface BrandingKitResult {
 
 function getGeminiClient(): GoogleGenAI {
     const raw = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
-    const keys = getGeminiApiKeys();
+    const keys = loadGeminiKeysFromEnv();
     const key = keys[0] || raw.split(/[,;\n\s]+/).map(s => s.trim()).filter(Boolean)[0] || '';
     if (!key) {
         throw new Error("GEMINI_API_KEY is not configured.");
