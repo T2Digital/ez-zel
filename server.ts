@@ -226,6 +226,12 @@ async function startServer() {
   app.use(requireSovereignApiAccess);
   app.use('/uploads', express.static(path.join(process.cwd(), 'dist', 'uploads')));
   app.use('/media/generated', express.static(getGeneratedMediaDir()));
+  app.get('/source-code.zip', (_req, res) => res.status(403).end());
+  app.use('/brand-logos', (_req, res, next) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      next();
+  }, express.static(path.join(process.cwd(), 'public', 'brand-logos'), { maxAge: '7d' }));
   app.use('/dental-assets', (_req, res, next) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
