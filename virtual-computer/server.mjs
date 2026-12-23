@@ -1059,6 +1059,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     const clickedStageButtons = new Set();
     let loggedSceneProgress = "";
+    let mergeClickedAtMs = 0;
     while (!savedFile && Date.now() < pollDeadline) {
       const elapsedSec = Math.round((Date.now() - pollStartMs) / 1000);
 
@@ -1119,7 +1120,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       const hasMergeBtn =
         (await mergeBtn.count().catch(() => 0)) > 0 && (await mergeBtn.isVisible().catch(() => false));
       const scopeText = ((await scope.locator("body").innerText().catch(() => "")) || "");
-      const stillGeneratingText = /جاري توليد|جاري كتابة|جاري تصوير المشهد|جاري دمج|جاري الإخراج/i.test(scopeText);
+      const stillGeneratingText = /جاري توليد|جاري كتابة|جاري تصوير المشهد|جاري دمج|جاري الدمج النهائي|دمج النهائي|نقوم بتحليل العناصر|جاري الإخراج/i.test(scopeText);
 
       if (hasMergeBtn && !clickedStageButtons.has("merge_final")) {
         const mergeLabel = ((await mergeBtn.innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
@@ -1142,6 +1143,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
           if (!dis) {
             await mergeBtn.click({ timeout: 5000 });
             clickedStageButtons.add("merge_final");
+            mergeClickedAtMs = Date.now();
             logs.push(`Clicked final merge button (${mergeLabel}) at ${elapsedSec}s — waiting for Stage 4 export...`);
             await page.waitForTimeout(8000);
             continue;
@@ -1207,6 +1209,18 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       if (savedFile) break;
 
       // 3) Ready <video> element inside Stage 4 (strictly ignoring pre-existing URLs & pre-existing MD5s!)
+      // After clicking merge_final, wait up to 45s for the Stage-4 final download button before falling back to <video> extraction.
+      if (clickedStageButtons.has("merge_final")) {
+        const finalDlVisible = await scope
+          .locator('button:has-text("تحميل الفيديو النهائي")')
+          .first()
+          .isVisible()
+          .catch(() => false);
+        if (!finalDlVisible && Date.now() - mergeClickedAtMs < 45_000) {
+          await page.waitForTimeout(3000);
+          continue;
+        }
+      }
       try {
         const vidLoc = scope.locator("video");
         const vCount = await vidLoc.count().catch(() => 0);
