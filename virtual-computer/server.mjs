@@ -490,9 +490,145 @@ async function resolveFlowScope(page, logs) {
   return page;
 }
 
+async function preloadFileIntoProjectMediaLibrary(page, filePath, logs) {
+  if (!filePath || !fs.existsSync(filePath)) return false;
+  try {
+    // Upload into Google Flow's outer project sidebar ("كل الوسائط" +) at the start of the project
+    const sidebarCandidates = [
+      'button[aria-label*="تحميل وسائط"]',
+      'button[aria-label*="Upload media"]',
+      'button[aria-label*="إضافة وسائط"]',
+      'button:near(:text("كل الوسائط"), 120)',
+    ];
+    for (const sel of sidebarCandidates) {
+      try {
+        const plusBtn = page.locator(sel).first();
+        if ((await plusBtn.count().catch(() => 0)) === 0 || !(await plusBtn.isVisible().catch(() => false))) continue;
+        // Skip if a dialog is already open
+        if ((await page.locator('[role="dialog"]').count().catch(() => 0)) > 0) break;
+
+        const [directFc] = await Promise.all([
+          page.waitForEvent("filechooser", { timeout: 2500 }).catch(() => null),
+          plusBtn.click({ timeout: 3500 }).catch(() => null),
+        ]);
+        if (directFc) {
+          await directFc.setFiles(filePath);
+          logs.push(`Pre-loaded "${path.basename(filePath)}" into Flow project Media Library (كل الوسائط) at project start`);
+          await page.waitForTimeout(4500);
+          return true;
+        }
+        // Check if clicking "+" opened a small menu with "تحميل وسائط" / "Upload"
+        const menuUpload = page
+          .locator('[role="menuitem"]:has-text("تحميل"), [role="menuitem"]:has-text("Upload"), button:has-text("تحميل وسائط")')
+          .first();
+        if ((await menuUpload.count().catch(() => 0)) > 0 && (await menuUpload.isVisible().catch(() => false))) {
+          const [menuFc] = await Promise.all([
+            page.waitForEvent("filechooser", { timeout: 3500 }).catch(() => null),
+            menuUpload.click({ timeout: 3500 }).catch(() => null),
+          ]);
+          if (menuFc) {
+            await menuFc.setFiles(filePath);
+            logs.push(`Pre-loaded "${path.basename(filePath)}" via Flow project menu into Media Library`);
+            await page.waitForTimeout(4500);
+            // Close drawer/modal if one remained open
+            if ((await page.locator('[role="dialog"]').count().catch(() => 0)) > 0) {
+              await page.keyboard.press("Escape").catch(() => {});
+              await page.waitForTimeout(500);
+            }
+            return true;
+          }
+        }
+        break;
+      } catch {}
+    }
+  } catch {}
+  return false;
+}
+
+async function selectExactUploadedItemInDialog(page, filePath, beforeImgSrcs, logs) {
+  const baseName = path.basename(filePath);
+  const stem = baseName.replace(/\.[a-z0-9]+$/i, "");
+
+  // 1) Try matching by exact unique filename/stem in aria-label, title, alt, or text inside [role="dialog"]
+  const byName = await page
+    .evaluate(
+      ({ bName, bStem }) => {
+        const dlg = document.querySelector('[role="dialog"]');
+        if (!dlg) return false;
+        const candidates = Array.from(
+          dlg.querySelectorAll('[role="option"], [role="listitem"], button, li, [tabindex="0"]')
+        );
+        for (const el of candidates) {
+          const blob = [
+            el.getAttribute("aria-label") || "",
+            el.getAttribute("title") || "",
+            el.textContent || "",
+            el.querySelector("img")?.getAttribute("alt") || "",
+          ].join(" ");
+          if ((bName && blob.includes(bName)) || (bStem && bStem.length > 6 && blob.includes(bStem))) {
+            const isSelected =
+              el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-checked") === "true";
+            if (!isSelected) el.click();
+            return true;
+          }
+        }
+        return false;
+      },
+      { bName: baseName, bStem: stem }
+    )
+    .catch(() => false);
+
+  if (byName) {
+    logs.push(`Selected exact project asset "${baseName}" by filename in Media Picker`);
+    return true;
+  }
+
+  // 2) Diff img[src] against beforeImgSrcs so we ONLY select the newly uploaded image — NEVER an old random project frame!
+  const beforeArr = Array.from(beforeImgSrcs || []);
+  const diffDeadline = Date.now() + 12_000;
+  while (Date.now() < diffDeadline) {
+    const pickedNewImg = await page
+      .evaluate((oldSrcs) => {
+        const oldSet = new Set(oldSrcs);
+        const dlg = document.querySelector('[role="dialog"]');
+        if (!dlg) return null;
+        const imgs = Array.from(dlg.querySelectorAll("img"));
+        for (const img of imgs) {
+          const src = img.currentSrc || img.getAttribute("src") || "";
+          if (!src || oldSet.has(src)) continue;
+          const clickable =
+            img.closest('[role="option"]') ||
+            img.closest("button") ||
+            img.closest('[role="listitem"]') ||
+            img.closest("li") ||
+            img;
+          const alreadySelected =
+            clickable.getAttribute?.("aria-selected") === "true" ||
+            clickable.getAttribute?.("aria-checked") === "true";
+          if (!alreadySelected) {
+            clickable.click();
+          }
+          return src.slice(0, 90);
+        }
+        return null;
+      }, beforeArr)
+      .catch(() => null);
+
+    if (pickedNewImg) {
+      logs.push(`Selected newly uploaded brand asset by image-diff (${pickedNewImg})`);
+      return true;
+    }
+    await page.waitForTimeout(900);
+  }
+  return false;
+}
+
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
+    // Step 0: Upload the brand logo/asset into Google Flow's Project Media Library ("كل الوسائط") at project start
+    const preloadedInProject = await preloadFileIntoProjectMediaLibrary(page, filePath, logs);
+
     let btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
     // When a logo is already attached in Logo Fusion Engine v3, the replace button displays Material icon text "sync"
     if ((await btn.count().catch(() => 0)) === 0 && (slotLabel === "اللوجو" || slotLabel === "شعار")) {
@@ -515,59 +651,66 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
         return true;
       }
 
-      // 2) Handle Google Flow outer Media Picker modal ("تحميل وسائط" -> filechooser -> wait -> "إضافة وسائط")
-      await page.waitForTimeout(900);
-      const uploadMediaBtn = page
-        .locator('button:has-text("تحميل وسائط"), button:has-text("Upload media"), [role="button"]:has-text("تحميل وسائط")')
+      // 2) Handle Google Flow outer Media Picker modal
+      await page.waitForTimeout(1000);
+      const addMediaBtn = page
+        .locator('button:has-text("إضافة وسائط"), button:has-text("Add media"), [role="button"]:has-text("إضافة وسائط")')
         .first();
-      if ((await uploadMediaBtn.count().catch(() => 0)) > 0 && (await uploadMediaBtn.isVisible().catch(() => false))) {
-        const [modalChooser] = await Promise.all([
-          page.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null),
-          uploadMediaBtn.click({ timeout: 5000 }).catch(() => null),
-        ]);
-        if (modalChooser) {
-          await modalChooser.setFiles(filePath);
-          logs.push(`Uploaded file into Google Flow Media Library for slot "${slotLabel}"`);
-          // Wait for upload to finish & select newest item in "عمليات التحميل" (Uploads) tab so pre-selected stock item isn't used
-          await page.waitForTimeout(4500);
-          try {
-            const uploadsTab = page
-              .locator('button:has-text("عمليات التحميل"), [role="tab"]:has-text("عمليات التحميل"), button:has-text("Uploads"), [role="tab"]:has-text("Uploads")')
-              .first();
-            if ((await uploadsTab.count().catch(() => 0)) > 0 && (await uploadsTab.isVisible().catch(() => false))) {
-              await uploadsTab.click({ timeout: 3000 });
-              await page.waitForTimeout(1500);
-              const newestUploadItem = page
-                .locator('[role="dialog"] [role="option"], [role="dialog"] [role="listitem"], [role="dialog"] li, [role="dialog"] button:has(img)')
-                .first();
-              if ((await newestUploadItem.count().catch(() => 0)) > 0 && (await newestUploadItem.isVisible().catch(() => false))) {
-                await newestUploadItem.click({ timeout: 3000 }).catch(() => {});
-                await page.waitForTimeout(600);
-              }
-            }
-          } catch {}
 
-          const addMediaBtn = page
-            .locator('button:has-text("إضافة وسائط"), button:has-text("Add media"), [role="button"]:has-text("إضافة وسائط")')
-            .first();
-          const addDeadline = Date.now() + 15_000;
-          let attached = false;
-          while (Date.now() < addDeadline) {
-            if ((await addMediaBtn.count().catch(() => 0)) > 0 && (await addMediaBtn.isVisible().catch(() => false))) {
-              const dis = await addMediaBtn.isDisabled().catch(() => false);
-              if (!dis) {
-                await addMediaBtn.click({ timeout: 4000 });
-                logs.push(`Confirmed 'إضافة وسائط' for slot "${slotLabel}"`);
-                attached = true;
-                await page.waitForTimeout(1200);
-                break;
-              }
-            }
-            await page.waitForTimeout(1000);
+      // Snapshot all existing images in [role="dialog"] BEFORE uploading so we never pick an old random project frame!
+      const beforeDialogImgs = new Set(
+        await page
+          .evaluate(() => {
+            const dlg = document.querySelector('[role="dialog"]');
+            if (!dlg) return [];
+            return Array.from(dlg.querySelectorAll("img"))
+              .map((i) => i.currentSrc || i.getAttribute("src") || "")
+              .filter(Boolean);
+          })
+          .catch(() => [])
+      );
+
+      // If preloaded at project start, try selecting it by exact filename right away!
+      let selectedExact = false;
+      if (preloadedInProject) {
+        selectedExact = await selectExactUploadedItemInDialog(page, filePath, new Set(), logs);
+      }
+
+      if (!selectedExact) {
+        const uploadMediaBtn = page
+          .locator('button:has-text("تحميل وسائط"), button:has-text("Upload media"), [role="button"]:has-text("تحميل وسائط")')
+          .first();
+        if ((await uploadMediaBtn.count().catch(() => 0)) > 0 && (await uploadMediaBtn.isVisible().catch(() => false))) {
+          const [modalChooser] = await Promise.all([
+            page.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null),
+            uploadMediaBtn.click({ timeout: 5000 }).catch(() => null),
+          ]);
+          if (modalChooser) {
+            await modalChooser.setFiles(filePath);
+            logs.push(`Uploaded "${path.basename(filePath)}" into Google Flow Media Picker for slot "${slotLabel}"`);
+            await page.waitForTimeout(2500);
+            // Select ONLY the brand-new uploaded image (by filename or before/after img[src] diff — NEVER random .first()!)
+            await selectExactUploadedItemInDialog(page, filePath, beforeDialogImgs, logs);
           }
-          if (attached) return true;
         }
       }
+
+      const addDeadline = Date.now() + 15_000;
+      let attached = false;
+      while (Date.now() < addDeadline) {
+        if ((await addMediaBtn.count().catch(() => 0)) > 0 && (await addMediaBtn.isVisible().catch(() => false))) {
+          const dis = await addMediaBtn.isDisabled().catch(() => false);
+          if (!dis) {
+            await addMediaBtn.click({ timeout: 4000 });
+            logs.push(`Confirmed 'إضافة وسائط' with exact brand asset for slot "${slotLabel}"`);
+            attached = true;
+            await page.waitForTimeout(1200);
+            break;
+          }
+        }
+        await page.waitForTimeout(1000);
+      }
+      if (attached) return true;
     }
 
     // 3) Fallback: direct hidden/inline image input[type="file"] scoped tightly to slotLabel
