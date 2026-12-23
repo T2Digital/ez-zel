@@ -839,15 +839,17 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     const clickedStageButtons = new Set();
     while (!savedFile && Date.now() < pollDeadline) {
-      // 0a) Auto-advance multi-stage Studio Media workflow buttons ("بدء تصوير المشاهد" -> "دمج المشاهد" / "إنتاج الفيديو النهائي")
+      // 0a) Auto-advance multi-stage Studio Media workflow buttons ("بدء تصوير المشاهد" -> "دمج وإخراج الفيديو (3/3)" -> Stage 4)
       const stageAdvanceSelectors = [
         'button:has-text("بدء تصوير المشاهد")',
         'button:has-text("تصوير المشاهد")',
+        'button:has-text("دمج وإخراج الفيديو")',
         'button:has-text("دمج المشاهد")',
         'button:has-text("الانتقال للتصوير")',
         'button:has-text("الانتقال للنهائي")',
         'button:has-text("إنتاج الفيديو النهائي")',
       ];
+      let advancedThisTick = false;
       for (const stSel of stageAdvanceSelectors) {
         if (clickedStageButtons.has(stSel)) continue;
         try {
@@ -857,12 +859,21 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
             if (!dis) {
               await stBtn.click({ timeout: 5000 });
               clickedStageButtons.add(stSel);
+              advancedThisTick = true;
               logs.push(`Auto-advanced Flow stage: ${stSel}`);
-              await page.waitForTimeout(3000);
+              await page.waitForTimeout(3500);
               break;
             }
           }
         } catch {}
+      }
+      if (advancedThisTick) continue;
+
+      // Wait while Stage 3 is still shooting scenes (e.g. "دمج وإخراج الفيديو" button exists or scenes still rendering before Stage 4)
+      const mergeBtn = scope.locator('button:has-text("دمج وإخراج الفيديو")').first();
+      if ((await mergeBtn.count().catch(() => 0)) > 0 && !clickedStageButtons.has('button:has-text("دمج وإخراج الفيديو")')) {
+        await page.waitForTimeout(4500);
+        continue;
       }
 
       // 0b) Auto-approve Google Flow credit/project confirmation dialog ("الموافقة دائمًا في المشروع" / "موافقة" / "Always approve")
