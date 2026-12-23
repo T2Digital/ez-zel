@@ -1,6 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import http from "http";
 import net from "net";
@@ -95,6 +96,17 @@ function verifyVncToken(token) {
 
 async function ensureBrowserPage() {
   if (!browserContext) {
+    // Auto-clear stale Chromium SingletonLock left by a previous container hostname on rolling redeploy
+    try {
+      const lockPath = path.join(PROFILE_DIR, "SingletonLock");
+      const currentHost = os.hostname();
+      const target = fs.readlinkSync(lockPath);
+      if (target && !target.startsWith(`${currentHost}-`)) {
+        for (const f of ["SingletonLock", "SingletonCookie", "SingletonSocket"]) {
+          try { fs.unlinkSync(path.join(PROFILE_DIR, f)); } catch {}
+        }
+      }
+    } catch {}
     browserContext = await chromium.launchPersistentContext(PROFILE_DIR, {
       headless: false,
       viewport: { width: 1366, height: 768 },
@@ -1259,111 +1271,67 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
         uniqueKey: `brave:${q}`,
         userData: { engine: "brave", query: q },
       });
-      await requestQueue.addRequest({
-        url: `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=ar`,
-        uniqueKey: `bing:${q}`,
-        userData: { engine: "bing", query: q },
-      });
     }
 
-    const basePage = await ensureBrowserPage();
-    const ctx = basePage.context();
-    const scoutPage = await ctx.newPage();
+    const stripTags = (s) =>
+      String(s || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, "&")
+        .replace(/&#x27;/g, "'")
+        .replace(/\s+/g, " ")
+        .trim();
 
     try {
       let nextReq;
       while ((nextReq = await requestQueue.fetchNextRequest()) && discovered.length < queries.length * maxPerQuery) {
-        const { engine, query: matchedQuery } = nextReq.userData || {};
+        const { query: matchedQuery } = nextReq.userData || {};
         try {
-          await scoutPage.goto(nextReq.url, { waitUntil: "domcontentloaded", timeout: 14000 });
-          await scoutPage.waitForTimeout(700);
-          const bodySample = await scoutPage
-            .evaluate(() => (document.body?.innerText || "").slice(0, 3500))
-            .catch(() => "");
-
-          // Never solve or bypass human verification gates
-          if (detectHumanVerificationGate(scoutPage.url(), bodySample)) {
-            await requestQueue.markRequestHandled(nextReq);
-            continue;
-          }
-
-          const items = await scoutPage.evaluate((eng) => {
-            const out = [];
-            if (eng === "brave") {
-              const cards = Array.from(document.querySelectorAll('div.snippet, div[data-type="web"]'));
-              for (const c of cards) {
-                const a = c.querySelector('a[href^="http"]');
-                if (!a) continue;
-                const href = a.getAttribute("href") || "";
-                const titleEl = c.querySelector(".search-snippet-title, .title, .snippet-title, h2, h3") || a;
-                const descEl = c.querySelector(".snippet-description, .snippet-content, p");
-                out.push({
-                  url: href,
-                  title: (titleEl.textContent || "").replace(/\s+/g, " ").trim(),
-                  snippet: (descEl?.textContent || c.textContent || "").replace(/\s+/g, " ").trim(),
+          const resp = await fetch(nextReq.url, {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Accept-Language": "ar-EG,ar;q=0.9,en-US;q=0.8",
+            },
+            signal: AbortSignal.timeout(12000),
+          });
+          if (resp.ok) {
+            const html = await resp.text();
+            if (!detectHumanVerificationGate(nextReq.url, html.slice(0, 4000))) {
+              const blocks = html.split(/class="snippet\s/i).slice(1, 16);
+              let addedForReq = 0;
+              for (const block of blocks) {
+                if (addedForReq >= maxPerQuery) break;
+                const linkMatch = block.match(/href="(https?:\/\/[^"]+)"/i);
+                if (!linkMatch) continue;
+                const cleanUrl = linkMatch[1].replace(/&amp;/g, "&").trim();
+                if (!/^https?:\/\//i.test(cleanUrl)) continue;
+                if (/duckduckgo\.com|bing\.com|microsoft\.com|brave\.com|brave\.app|hackerone\.com/i.test(cleanUrl)) continue;
+                if (/\/(?:login|signup|uas\/login)/i.test(cleanUrl)) continue;
+                const dedupeKey = cleanUrl.split("?")[0].toLowerCase();
+                if (seenBaseUrls.has(dedupeKey)) continue;
+                seenBaseUrls.add(dedupeKey);
+                const titleMatch =
+                  block.match(/class="[^"]*(?:search-snippet-title|title)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span|a)>/i) ||
+                  block.match(/<a[^>]+href="https?:\/\/[^"]+"[^>]*>([\s\S]*?)<\/a>/i);
+                const descMatch = block.match(
+                  /class="[^"]*(?:snippet-description|snippet-content)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|p|span)>/i
+                );
+                discovered.push({
+                  url: cleanUrl,
+                  title: stripTags(titleMatch?.[1] || cleanUrl).slice(0, 200),
+                  snippet: stripTags(descMatch?.[1] || block.slice(0, 600)).slice(0, 420),
+                  matchedQuery,
+                  sourceEngine: "crawlee_brave",
                 });
-              }
-            } else if (eng === "ddg") {
-              const cards = Array.from(document.querySelectorAll(".result, .results_links"));
-              for (const c of cards) {
-                const a = c.querySelector("a.result__a");
-                const sn = c.querySelector(".result__snippet");
-                if (!a) continue;
-                let href = a.getAttribute("href") || "";
-                if (href.includes("uddg=")) {
-                  const m = href.match(/[?&]uddg=([^&]+)/);
-                  if (m && m[1]) {
-                    try { href = decodeURIComponent(m[1]); } catch {}
-                  }
-                } else if (href.startsWith("//")) {
-                  href = "https:" + href;
-                }
-                out.push({
-                  url: href,
-                  title: (a.textContent || "").trim(),
-                  snippet: (sn?.textContent || "").trim(),
-                });
-              }
-            } else {
-              const cards = Array.from(document.querySelectorAll("li.b_algo"));
-              for (const c of cards) {
-                const a = c.querySelector("h2 a");
-                const sn = c.querySelector(".b_caption p, p");
-                if (!a) continue;
-                out.push({
-                  url: a.getAttribute("href") || "",
-                  title: (a.textContent || "").trim(),
-                  snippet: (sn?.textContent || "").trim(),
-                });
+                addedForReq++;
               }
             }
-            return out;
-          }, engine);
-
-          let addedForReq = 0;
-          for (const it of items) {
-            if (addedForReq >= maxPerQuery) break;
-            const cleanUrl = String(it?.url || "").trim();
-            if (!/^https?:\/\//i.test(cleanUrl)) continue;
-            if (/duckduckgo\.com|bing\.com|microsoft\.com|brave\.com|brave\.app|hackerone\.com/i.test(cleanUrl)) continue;
-            if (/\/(?:login|signup|uas\/login)/i.test(cleanUrl)) continue;
-            const dedupeKey = cleanUrl.split("?")[0].toLowerCase();
-            if (seenBaseUrls.has(dedupeKey)) continue;
-            seenBaseUrls.add(dedupeKey);
-            discovered.push({
-              url: cleanUrl,
-              title: String(it.title || "").slice(0, 200),
-              snippet: String(it.snippet || "").slice(0, 420),
-              matchedQuery,
-              sourceEngine: engine,
-            });
-            addedForReq++;
           }
         } catch {}
         await requestQueue.markRequestHandled(nextReq).catch(() => {});
       }
     } finally {
-      await scoutPage.close().catch(() => {});
       await requestQueue.drop().catch(() => {});
     }
 
