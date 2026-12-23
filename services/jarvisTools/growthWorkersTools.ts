@@ -1,11 +1,15 @@
-import { runGoogleFlowVideoJob } from "../virtualComputerService";
+import { startAsyncGoogleFlowVideoJob } from "../virtualComputerService";
 import { runPainRadarScan } from "../painRadarService";
 import { runMysteryShopperSwarm } from "../mysteryShopperSwarmService";
 import { launchFourSplitAdCampaign } from "../growthAgencyEngine";
 import { runGoogleSeoAndGa4Audit, submitSitemapToSearchConsole } from "../googleSeoGrowthAgent";
 import { enqueueBrandReelRender } from "../reelsEngineClient";
 import { runAndWireOrganicSwarmForBrand } from "../organicPainSwarmService";
-import { runSocialScoutScan } from "../socialScoutAgentService";
+import {
+  runSocialScoutScan,
+  sendBatchOffersToScoutTargets,
+  sendDirectOfferToScoutTarget,
+} from "../socialScoutAgentService";
 import type { JarvisToolDispatchResult, JarvisToolExecutionContext } from "./types";
 
 export async function executeGrowthWorkersTool(
@@ -17,6 +21,7 @@ export async function executeGrowthWorkersTool(
     callName !== "run_google_flow_video" &&
     callName !== "run_pain_radar_scan" &&
     callName !== "run_social_scout_agent" &&
+    callName !== "send_social_scout_offer" &&
     callName !== "run_mystery_shopper_audit" &&
     callName !== "launch_four_split_ad_campaign" &&
     callName !== "run_google_seo_ga4_agent" &&
@@ -55,9 +60,34 @@ export async function executeGrowthWorkersTool(
     const scoutRes = await runSocialScoutScan({
       brandId: scopedBrandId,
       customKeywords: customKeywords.length > 0 ? customKeywords : undefined,
-      maxOpportunities: Number(args.maxOpportunities || 6),
+      maxOpportunities: Number(args.maxOpportunities || 8),
     });
     return { handled: true, backendExecutionResult: scoutRes };
+  }
+
+  if (callName === "send_social_scout_offer") {
+    const requestedBrand = String(args.brandId || targetBrand?.slug || brandId || (persona === "tito" ? "t2_digital_os" : "")).trim();
+    const scopedBrandId = persona === "tito" ? requestedBrand : String(targetBrand?.slug || brandId || requestedBrand);
+    if (!scopedBrandId) {
+      return {
+        handled: true,
+        backendExecutionResult: { ok: false, message: "يرجى تحديد البراند أولاً لإرسال العرض للعملاء المستهدفين." },
+      };
+    }
+    if (args.batch === true || !String(args.opportunityId || "").trim()) {
+      const batchRes = await sendBatchOffersToScoutTargets(scopedBrandId, 5);
+      return { handled: true, backendExecutionResult: batchRes };
+    }
+    const rawCh = String(args.channel || "whatsapp").trim().toLowerCase();
+    const ch: "whatsapp" | "dm" | "email" = rawCh === "email" ? "email" : rawCh === "dm" ? "dm" : "whatsapp";
+    const singleRes = await sendDirectOfferToScoutTarget({
+      opportunityId: String(args.opportunityId).trim(),
+      brandId: scopedBrandId,
+      channel: ch,
+      recipient: args.recipient ? String(args.recipient).trim() : undefined,
+      message: args.message ? String(args.message).trim() : undefined,
+    });
+    return { handled: true, backendExecutionResult: singleRes };
   }
 
   if (callName === "render_brand_reel") {
@@ -153,7 +183,7 @@ export async function executeGrowthWorkersTool(
       };
     }
     const targetBrandId = String(args.brandId || targetBrand?.slug || brandId || "t2_digital_os").trim();
-    const res = await runGoogleFlowVideoJob({
+    const res = await startAsyncGoogleFlowVideoJob({
       toolId: String(args.toolId || "flow_tool_1"),
       brandId: targetBrandId,
       prompt,

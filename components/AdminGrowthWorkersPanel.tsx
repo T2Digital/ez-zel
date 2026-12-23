@@ -59,12 +59,17 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   const [radarUrlsText, setRadarUrlsText] = useState('');
   const [radarBusy, setRadarBusy] = useState(false);
 
-  // Social Scout Agent (Crawlee + Playwright) state
+  // Social Scout Agent (Crawlee + Real Logged-In Chrome) state
   const [scoutOpportunities, setScoutOpportunities] = useState<any[]>([]);
   const [scoutBrandId, setScoutBrandId] = useState('t2_digital_os');
   const [scoutKeywords, setScoutKeywords] = useState('');
   const [scoutBusy, setScoutBusy] = useState(false);
   const [hijackingId, setHijackingId] = useState<string>('');
+  const [sendingOfferId, setSendingOfferId] = useState<string>('');
+  const [batchOfferBusy, setBatchOfferBusy] = useState(false);
+  const [openingVcId, setOpeningVcId] = useState<string>('');
+  const [scoutRecipientMap, setScoutRecipientMap] = useState<Record<string, string>>({});
+  const [scoutOfferMsgMap, setScoutOfferMsgMap] = useState<Record<string, string>>({});
 
   // Mystery Shopper Swarm & Deal Provisioner state
   const [audits, setAudits] = useState<any[]>([]);
@@ -448,7 +453,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         );
         setStatusMsg({
           type: 'ok',
-          text: 'تم تحويل ألم المنشور إلى تصميم إعلاني احترافي بالذكاء الاصطناعي في صالة اعتماد تيتو ستوديو ✅',
+          text: `تم تحويل ألم المنشور إلى تصميم إعلاني احترافي عبر محرك مصمم الاستوديو (${data.modelUsed || 'Nano Banana 3'}) وإضافته لصالة الاعتماد ✅`,
         });
       } else {
         setStatusMsg({ type: 'err', text: data?.error || 'تعذر توليد التصميم من فرصة السوشيال' });
@@ -457,6 +462,120 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
       setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء التحويل للاستوديو' });
     } finally {
       setHijackingId('');
+    }
+  };
+
+  const handleSendScoutDirectOffer = async (opItem: any, channel: 'whatsapp' | 'dm' | 'email') => {
+    const opportunityId = String(opItem?.id || '');
+    if (!opportunityId) return;
+    const customRecipient = (scoutRecipientMap[opportunityId] ?? opItem.detectedPhone ?? opItem.detectedEmail ?? '').trim();
+    const customMessage = (scoutOfferMsgMap[opportunityId] ?? opItem.directOfferMessage ?? opItem.suggestedReply ?? '').trim();
+
+    if (channel === 'dm') {
+      try {
+        await navigator.clipboard?.writeText(customMessage);
+      } catch {}
+    }
+
+    setSendingOfferId(`${opportunityId}:${channel}`);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/social-scout/send-offer', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          opportunityId,
+          brandId: opItem.brandId || scoutBrandId,
+          channel,
+          recipient: customRecipient || undefined,
+          message: customMessage || undefined,
+          opportunity: opItem,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        if (data.opportunity) {
+          setScoutOpportunities((prev) =>
+            prev.map((o) => (o.id === opportunityId ? { ...o, ...data.opportunity } : o))
+          );
+        }
+        if (!data.delivered && data.externalActionUrl) {
+          window.open(data.externalActionUrl, '_blank', 'noopener,noreferrer');
+        }
+        setStatusMsg({
+          type: 'ok',
+          text: data.delivered
+            ? `تم إرسال العرض للعميل (${opItem.authorOrSource}) مباشرة عبر وكيل البراند (${data.deliveryMethod}) ✅`
+            : channel === 'dm'
+            ? `تم نسخ رسالة العرض وفتح محادثة الحساب المباشرة (${opItem.authorOrSource}) ✅`
+            : `تم تجهيز وفتح رابط إرسال العرض المباشر للعميل (${opItem.authorOrSource}) ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر إرسال العرض للعميل' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء إرسال العرض' });
+    } finally {
+      setSendingOfferId('');
+    }
+  };
+
+  const handleSendBatchScoutOffers = async () => {
+    setBatchOfferBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/social-scout/send-batch-offers', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ brandId: scoutBrandId || 't2_digital_os', maxBatch: 5 }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        await loadAll();
+        setStatusMsg({
+          type: 'ok',
+          text: `تمت معالجة دفعة العروض (${data.attempted || 0} حسابات): أُرسل تلقائياً عبر وكيل واتساب (${data.deliveredViaAgent || 0}) وجُهزت الروابط المباشرة للباقي ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر إرسال دفعة العروض' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ أثناء إرسال دفعة العروض' });
+    } finally {
+      setBatchOfferBusy(false);
+    }
+  };
+
+  const handleOpenScoutInVc = async (opItem: any) => {
+    const opportunityId = String(opItem?.id || '');
+    const targetUrl = String(opItem?.postUrl || '').trim();
+    if (!targetUrl) return;
+    setOpeningVcId(opportunityId);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/social-scout/open-in-vc', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ url: targetUrl }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        if (data.screenshotDataUrl) setVcScreenshot(data.screenshotDataUrl);
+        setNavUrl(targetUrl);
+        setStatusMsg({
+          type: 'ok',
+          text: `تم فتح المنشور الحقيقي (${opItem.authorOrSource}) داخل متصفح الحاسوب الافتراضي — يمكنك التفاعل معه مباشرة في تبويب الحاسوب الافتراضي ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر فتح المنشور في الحاسوب الافتراضي' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في الحاسوب الافتراضي' });
+    } finally {
+      setOpeningVcId('');
     }
   };
 
@@ -1081,27 +1200,48 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2B: SOCIAL SCOUT AGENT (CRAWLEE + PLAYWRIGHT ZERO-BAN PUBLIC DISCOVERY) */}
+      {/* TAB 2B: SOCIAL SCOUT AGENT (REAL INDIVIDUAL POSTS & DIRECT CUSTOMER OUTREACH FOR ANY BRAND) */}
       {subTab === 'social_scout' && (
         <div className="space-y-4">
           <div className="bg-[#080d1a] border border-amber-400/25 rounded-3xl p-5 space-y-4 shadow-[0_18px_50px_rgba(0,0,0,0.5)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-black text-white flex items-center gap-2">
-                  <span>🎯 أجنت كشافة السوشيال ميديا (Crawlee + Playwright)</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="max-w-3xl">
+                <h3 className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
+                  <span>🎯 أجنت كشافة السوشيال والوصول المباشر للعملاء (Crawlee + Real Chrome)</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 text-emerald-200 text-[10px] font-black">
+                    منشورات وحسابات حقيقية 100%
+                  </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[10px] font-black">
-                    Zero-Ban • آمن 100%
+                    إرسال عروض مباشر عبر الأجنت والخاص
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  يمسح المنشورات والأسئلة والشكاوى العامة على فيسبوك وإنستجرام ولينكدإن وتيك توك وريديت لمن يطلب خدمتك الآن (سؤال عن سعر متجر، شات بوت، عيادة، عقار، سيارة...) ويحسب نسبة احتياجه وجاهزيته للتنفيذ مع رد ذكي وتحويل فوري لإعلان في الاستوديو.
+                  يستخرج منشورات فردية حقيقية وحسابات جمهور مستهدف (بأرقام الواتساب ومعرفات فيسبوك/إنستجرام/لينكدإن) لأي براند في المنظومة — ويرسل لهم عرضاً مخصصاً عبر واتساب وكيل المبيعات أو محادثة الحساب الخاصة (DM) مع توليد بوست إعلاني بمصمم الاستوديو الأصلي.
                 </p>
               </div>
+
+              {scoutOpportunities.filter((op) => (!scoutBrandId || op.brandId === scoutBrandId) && (op.detectedPhone || op.detectedEmail)).length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSendBatchScoutOffers}
+                  disabled={batchOfferBusy}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center gap-2 shadow-[0_8px_24px_rgba(16,185,129,0.22)] cursor-pointer disabled:opacity-50"
+                >
+                  <Send className={`w-3.5 h-3.5 ${batchOfferBusy ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {batchOfferBusy
+                      ? 'جاري إرسال العروض بفاصل آمن...'
+                      : `🚀 إرسال العرض تلقائياً للحسابات المستخرجة (${
+                          scoutOpportunities.filter((op) => (!scoutBrandId || op.brandId === scoutBrandId) && (op.detectedPhone || op.detectedEmail)).length
+                        })`}
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">اختر البراند المستهدف بالكشافة</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">اختر البراند المستهدف بالكشافة وإرسال العروض</label>
                 <select
                   value={scoutBrandId}
                   onChange={(e) => setScoutBrandId(e.target.value)}
@@ -1119,12 +1259,12 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">كلمات بحث مخصصة (اختياري — يُولّد تلقائياً حسب مجال البراند)</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">كلمات بحث مخصصة (اختياري — يُولّد تلقائياً لمجال البراند)</label>
                 <input
                   type="text"
                   value={scoutKeywords}
                   onChange={(e) => setScoutKeywords(e.target.value)}
-                  placeholder="مثال: بكام متجر إلكتروني، محتاج شات بوت، دكتور أسنان التجمع..."
+                  placeholder="مثال: بكام متجر إلكتروني، محتاج شات بوت، دكتور زراعة أسنان..."
                   className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-300"
                 />
               </div>
@@ -1137,7 +1277,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                   className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(245,158,11,0.22)] cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className={`w-4 h-4 ${scoutBusy ? 'animate-spin' : ''}`} />
-                  <span>{scoutBusy ? 'جاري المسح الحي عبر Crawlee & Playwright...' : '🚀 إطلاق كشافة السوشيال الآن'}</span>
+                  <span>{scoutBusy ? 'جاري استخراج المنشورات والحسابات الحقيقية...' : '🚀 استخراج عملاء ومنشورات حقيقية الآن'}</span>
                 </button>
               </div>
             </div>
@@ -1146,131 +1286,225 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
           <div className="space-y-3">
             {scoutOpportunities
               .filter((op) => !scoutBrandId || op.brandId === scoutBrandId)
-              .map((op) => (
-                <div
-                  key={op.id}
-                  className="bg-[#090e1c] border border-white/10 hover:border-amber-300/35 rounded-2xl p-4 space-y-3 transition"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1.5 flex-1 min-w-[240px]">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[10px] font-black uppercase">
-                          {op.platform}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[10px] font-black">
-                          {op.intentLabelAr}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-[10px] font-black">
-                          احتياج وجاهزية {op.needScore}% • {op.readinessLabel}
-                        </span>
-                        {op.detectedPhone && (
-                          <span className="px-2 py-0.5 rounded-full bg-white/10 text-white text-[10px] font-mono" dir="ltr">
-                            📱 {op.detectedPhone}
+              .map((op) => {
+                const phoneVal = scoutRecipientMap[op.id] ?? op.detectedPhone ?? '';
+                const offerMsgVal = scoutOfferMsgMap[op.id] ?? op.directOfferMessage ?? op.suggestedReply ?? '';
+                return (
+                  <div
+                    key={op.id}
+                    className="bg-[#090e1c] border border-white/10 hover:border-amber-300/35 rounded-2xl p-4 space-y-3 transition"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1.5 flex-1 min-w-[240px]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[10px] font-black uppercase">
+                            {op.platform}
                           </span>
-                        )}
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-white text-[10.5px] font-black">
+                            👤 {op.authorOrSource || 'حساب عميل'}
+                            {op.accountHandle ? ` (@${op.accountHandle})` : ''}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[10px] font-black">
+                            {op.intentLabelAr}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-[10px] font-black">
+                            احتياج {op.needScore}% • {op.readinessLabel}
+                          </span>
+                          {op.detectedPhone && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10.5px] font-mono font-bold" dir="ltr">
+                              📱 {op.detectedPhone}
+                            </span>
+                          )}
+                          {op.outreachStatus && op.outreachStatus !== 'pending' && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-black">
+                              ✅ {op.outreachDeliveryNote || 'تم إرسال العرض'}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-black text-white">{op.postTitle}</h4>
+                        <p className="text-xs text-slate-300 leading-relaxed">{op.snippet}</p>
+                        <div className="text-[11px] text-amber-200/90 font-bold">
+                          🧠 تشخيص الاحتياج: <span className="text-slate-200 font-normal">{op.painDiagnosis}</span>
+                        </div>
                       </div>
-                      <h4 className="text-sm font-black text-white">{op.postTitle}</h4>
-                      <p className="text-xs text-slate-300 leading-relaxed">{op.snippet}</p>
-                      <div className="text-[11px] text-amber-200/90 font-bold">
-                        🧠 تشخيص الألم: <span className="text-slate-200 font-normal">{op.painDiagnosis}</span>
+
+                      <div className="w-36 shrink-0 bg-black/40 border border-white/10 rounded-2xl p-3 text-center space-y-1.5">
+                        <div className="text-[10px] text-slate-400 font-bold">نسبة الاحتياج</div>
+                        <div className="text-2xl font-black text-amber-300">{op.needScore}%</div>
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-amber-400"
+                            style={{ width: `${Math.min(100, Math.max(20, Number(op.needScore || 80)))}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
 
-                    <div className="w-36 shrink-0 bg-black/40 border border-white/10 rounded-2xl p-3 text-center space-y-1.5">
-                      <div className="text-[10px] text-slate-400 font-bold">نسبة الاحتياج</div>
-                      <div className="text-2xl font-black text-amber-300">{op.needScore}%</div>
-                      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-amber-400"
-                          style={{ width: `${Math.min(100, Math.max(20, Number(op.needScore || 80)))}%` }}
-                        />
+                    {/* Direct Customer Offer Dispatch Box */}
+                    <div className="bg-black/50 border border-emerald-400/20 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-emerald-300 flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>🎯 رسالة العرض المخصصة لحساب العميل (واتساب وكيل المبيعات / خاص الحساب DM):</span>
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={phoneVal}
+                            onChange={(e) =>
+                              setScoutRecipientMap((prev) => ({ ...prev, [op.id]: e.target.value }))
+                            }
+                            placeholder="رقم واتساب العميل (010...)"
+                            className="w-44 bg-black/70 border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-mono text-emerald-200 focus:outline-none focus:border-emerald-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(offerMsgVal);
+                              setStatusMsg({ type: 'ok', text: 'تم نسخ رسالة العرض المخصصة للحافظة ✅' });
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" /> نسخ العرض
+                          </button>
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={2}
+                        value={offerMsgVal}
+                        onChange={(e) =>
+                          setScoutOfferMsgMap((prev) => ({ ...prev, [op.id]: e.target.value }))
+                        }
+                        className="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-emerald-400/50"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSendScoutDirectOffer(op, 'whatsapp')}
+                          disabled={sendingOfferId === `${op.id}:whatsapp`}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>
+                            {sendingOfferId === `${op.id}:whatsapp`
+                              ? 'جاري إرسال العرض...'
+                              : '📲 إرسال العرض واتساب (عبر الأجنت)'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSendScoutDirectOffer(op, 'dm')}
+                          disabled={sendingOfferId === `${op.id}:dm`}
+                          className="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-100 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-indigo-300" />
+                          <span>
+                            {op.directDmUrl
+                              ? '📩 مراسلة الحساب خاص (Messenger / IG DM)'
+                              : '💬 نسخ العرض وفتح حساب العميل'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenScoutInVc(op)}
+                          disabled={openingVcId === op.id}
+                          className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Monitor className="w-3.5 h-3.5" />
+                          <span>{openingVcId === op.id ? 'جاري الفتح...' : '🖥️ فتح في الحاسوب الافتراضي'}</span>
+                        </button>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Smart Value Reply Box */}
-                  <div className="bg-black/45 border border-white/[0.08] rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black text-sky-200">💬 الرد الذكي المقترح (غير سبام — يقدم قيمة ورابط البراند):</span>
+                    {/* Public Smart Value Comment */}
+                    <div className="bg-black/35 border border-white/[0.06] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] text-slate-300 flex-1 min-w-[200px]">
+                        <span className="font-black text-sky-300">💬 تعليق عام مقترح تحت المنشور: </span>
+                        <span>{op.suggestedReply}</span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           navigator.clipboard?.writeText(op.suggestedReply || '');
-                          setStatusMsg({ type: 'ok', text: 'تم نسخ الرد الذكي للحافظة ✅' });
+                          setStatusMsg({ type: 'ok', text: 'تم نسخ التعليق العام للحافظة ✅' });
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
                       >
-                        <Copy className="w-3 h-3" /> نسخ الرد
+                        <Copy className="w-3 h-3" /> نسخ التعليق
                       </button>
                     </div>
-                    <p className="text-xs text-slate-200 leading-relaxed">{op.suggestedReply}</p>
-                  </div>
 
-                  {op.hijackedVisualUrl && (
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
-                      <img src={op.hijackedVisualUrl} alt="Generated Ad" className="w-14 h-14 rounded-xl object-cover border border-white/15" />
-                      <div className="text-xs">
-                        <div className="font-black text-emerald-200">✅ تم توليد بوست إعلاني حقيقي من هذا الألم في الاستوديو!</div>
-                        <a
-                          href={op.hijackedVisualUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-amber-300 hover:underline text-[11px] font-bold"
-                        >
-                          معاينة التصميم بالحجم الكامل ↗
-                        </a>
+                    {op.hijackedVisualUrl && (
+                      <div className="flex items-center gap-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                        <img src={op.hijackedVisualUrl} alt="Generated Ad" className="w-16 h-16 rounded-xl object-cover border border-white/15" />
+                        <div className="text-xs">
+                          <div className="font-black text-emerald-200">✅ تم إنتاج بوست إعلاني بمصمم تيتو ستوديو الأصلي!</div>
+                          <a
+                            href={op.hijackedVisualUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-amber-300 hover:underline text-[11px] font-bold"
+                          >
+                            معاينة البوست الإعلاني بدقة 1K كاملة ↗
+                          </a>
+                        </div>
                       </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={op.postUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
+                        <span>فتح المنشور الأصلي الحقيقي</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => handleHijackScoutToStudio(op)}
+                        disabled={hijackingId === op.id}
+                        className="px-3.5 py-2 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Sparkles className={`w-3.5 h-3.5 ${hijackingId === op.id ? 'animate-spin' : ''}`} />
+                        <span>
+                          {hijackingId === op.id
+                            ? 'جاري تصميم البوست بمحرك مصمم الاستوديو...'
+                            : '🎨 توليد بوست احترافي بمصمم الاستوديو'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMsName(op.authorOrSource || op.postTitle?.slice(0, 40) || 'عميل سوشيال محتمل');
+                          setMsSocial(op.postUrl || '');
+                          setMsPhone(phoneVal || '');
+                          setMsNiche(op.painDiagnosis || '');
+                          setSubTab('mystery_shopper');
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>🕵️ فحص وتجهيز عرض 7 أيام</span>
+                      </button>
                     </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <a
-                      href={op.postUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
-                      <span>فتح المنشور الأصلي</span>
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={() => handleHijackScoutToStudio(op)}
-                      disabled={hijackingId === op.id}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-l from-amber-300 via-amber-400 to-yellow-500 hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Sparkles className={`w-3.5 h-3.5 ${hijackingId === op.id ? 'animate-spin' : ''}`} />
-                      <span>
-                        {hijackingId === op.id
-                          ? 'جاري تصميم الإعلان بالذكاء الاصطناعي...'
-                          : '🎨 تحويل الألم لبوست إعلاني في الاستوديو'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMsName(op.authorOrSource || op.postTitle?.slice(0, 40) || 'عميل سوشيال محتمل');
-                        setMsSocial(op.postUrl || '');
-                        setMsPhone(op.detectedPhone || '');
-                        setMsNiche(op.painDiagnosis || '');
-                        setSubTab('mystery_shopper');
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      <span>🕵️ فحص وتجهيز عرض 7 أيام</span>
-                    </button>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
             {scoutOpportunities.filter((op) => !scoutBrandId || op.brandId === scoutBrandId).length === 0 && !scoutBusy && (
               <div className="bg-[#090e1c] border border-white/10 rounded-2xl p-8 text-center space-y-2">
-                <div className="text-sm font-black text-white">جاهز للانطلاق — اضغط «🚀 إطلاق كشافة السوشيال الآن»</div>
+                <div className="text-sm font-black text-white">جاهز للانطلاق — اضغط «🚀 استخراج عملاء ومنشورات حقيقية الآن»</div>
                 <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                  سيقوم محرك Crawlee + Playwright داخل الحاسوب الافتراضي بمسح المنشورات والأسئلة الحية لبراندك المختار وحساب نسبة الاحتياج وتجهيز الردود والأفكار الإعلانية تلقائياً.
+                  سيقوم محرك Crawlee + متصفح الحاسوب الافتراضي الحقيقي باستخراج المنشورات الفردية وحسابات العملاء المستهدفين لبراندك المختار وتجهيز رسائل العرض المباشرة تلقائياً.
                 </p>
               </div>
             )}

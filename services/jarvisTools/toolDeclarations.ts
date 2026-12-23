@@ -700,13 +700,29 @@ export const JARVIS_BRAIN_TOOLS: FunctionDeclaration[] = [
   {
     name: "run_social_scout_agent",
     description:
-      "تشغيل أجنت كشافة السوشيال ميديا (Crawlee + Playwright) لرصد المنشورات والنقاشات والأسئلة العامة على فيسبوك وإنستجرام ولينكدإن وتيك توك وريديت في مجال البراند (أو لمنظومة T2OS نفسها: من يسأل عن سعر متجر أو شات بوت أو يشتكي من ضياع الرسائل)، مع حساب نسبة الاحتياج والجاهزية (0-100%) وتجهيز رد ذكي وفكرة إعلان فورية.",
+      "تشغيل أجنت كشافة السوشيال ميديا (Crawlee + متصفح الحاسوب الافتراضي الحقيقي) لاستخراج منشورات فردية حقيقية وحسابات عملاء مستهدفين مع أرقام واتساب وحسابات ماسنجر/إنستجرام في مجال أي براند (أو لمنظومة T2OS نفسها)، مع حساب نسبة الاحتياج (0-100%) وتجهيز رسالة عرض خاصة وفكرة إعلان فورية.",
     parameters: {
       type: Type.OBJECT,
       properties: {
         brandId: { type: Type.STRING, description: "معرف أو slug البراند المستهدف (افتراضياً t2_digital_os أو البراند المفتوح)" },
         keywords: { type: Type.STRING, description: "كلمات بحث أو أسئلة محددة مفصولة بفاصلة (اختياري)" },
-        maxOpportunities: { type: Type.NUMBER, description: "عدد الفرص المطلوب رصدها (الافتراضي 6)" },
+        maxOpportunities: { type: Type.NUMBER, description: "عدد الفرص والحسابات المطلوب رصدها (الافتراضي 8)" },
+      },
+    },
+  },
+  {
+    name: "send_social_scout_offer",
+    description:
+      "إرسال عرض مخصص مباشر لحساب عميل مستهدف أو دفعة عملاء مستخرجين من كشافة السوشيال ميديا لأي براند في المنظومة (عبر واتساب وكيل المبيعات T2 Sales Agent، أو البريد الإلكتروني، أو محادثة ماسنجر/إنستجرام المباشرة).",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        brandId: { type: Type.STRING, description: "معرف أو slug البراند المرسل للعرض" },
+        opportunityId: { type: Type.STRING, description: "معرف فرصة السوشيال (اتركه فارغاً مع batch=true لإرسال عروض دفعة آمنة للحسابات المستخرجة)" },
+        channel: { type: Type.STRING, enum: ["whatsapp", "dm", "email"], description: "قناة إرسال العرض (الافتراضي whatsapp)" },
+        recipient: { type: Type.STRING, description: "رقم واتساب أو إيميل العميل (اختياري إذا كان مستخرجاً تلقائياً)" },
+        message: { type: Type.STRING, description: "نص العرض المخصص (اختياري — يُستخدم العرض الذكي المُجهز للفرصة تلقائياً)" },
+        batch: { type: Type.BOOLEAN, description: "ضع true لإرسال العرض تلقائياً لدفعة الحسابات المستخرجة ذات أرقام التواصل (حتى 5 عملاء بفاصل آمن)" },
       },
     },
   },

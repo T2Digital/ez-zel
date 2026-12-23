@@ -1245,12 +1245,97 @@ app.post("/api/ux/inspect", requireWorkerSecret, async (req, res) => {
   }
 });
 
-// Zero-Ban Open-Source Social Scout (Crawlee RequestQueue + Playwright Public Social SERP Discovery)
+// Zero-Ban Open-Source Social Scout (Crawlee RequestQueue + Real Persistent Chromium Google Social & Account Discovery)
+function extractSocialAccountMeta(rawUrl, title, breadcrumb, snippet) {
+  const u = String(rawUrl || "").trim();
+  const combined = `${title || ""} ${breadcrumb || ""} ${snippet || ""}`;
+  const phoneMatches = combined.match(/(?:\+?20|0)1[0125]\d{8}|(?:\+?966|0)5\d{8}|(?:\+?971|0)5\d{8}/g) || [];
+  const cleanPhones = [...new Set(phoneMatches.map((p) => p.replace(/[^\d+]/g, "")))];
+  const emailMatches = combined.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  const cleanEmails = [...new Set(emailMatches)];
+
+  let accountHandle = "";
+  let directDmUrl = "";
+
+  try {
+    const parsed = new URL(u);
+    const host = parsed.hostname.toLowerCase();
+    const segs = parsed.pathname.split("/").filter(Boolean);
+
+    if (host.includes("facebook.com") || host.includes("fb.com")) {
+      const reserved = new Set([
+        "groups", "watch", "reel", "reels", "permalink.php", "story.php",
+        "photo", "photo.php", "events", "marketplace", "share", "sharer",
+        "pages", "public", "hashtag", "gaming", "login", "help"
+      ]);
+      if (segs[0] === "profile.php" && parsed.searchParams.get("id")) {
+        const pid = parsed.searchParams.get("id");
+        accountHandle = `fb:${pid}`;
+        directDmUrl = `https://www.facebook.com/messages/t/${encodeURIComponent(pid)}`;
+      } else if (segs[0] === "people" && segs[1]) {
+        accountHandle = decodeURIComponent(segs[1]).replace(/[-_]+/g, " ");
+        if (segs[2] && /^\d+$/.test(segs[2])) {
+          directDmUrl = `https://www.facebook.com/messages/t/${segs[2]}`;
+        }
+      } else if (segs[0] && !reserved.has(segs[0].toLowerCase())) {
+        accountHandle = segs[0];
+        directDmUrl = `https://m.me/${encodeURIComponent(segs[0])}`;
+      }
+    } else if (host.includes("instagram.com")) {
+      const reservedIg = new Set(["p", "reel", "reels", "explore", "stories", "tv", "accounts"]);
+      if (segs[0] && !reservedIg.has(segs[0].toLowerCase())) {
+        accountHandle = `@${segs[0]}`;
+        directDmUrl = `https://ig.me/m/${encodeURIComponent(segs[0])}`;
+      } else {
+        const atMatch = combined.match(/@([a-zA-Z0-9._]{3,30})/);
+        if (atMatch?.[1]) {
+          accountHandle = `@${atMatch[1]}`;
+          directDmUrl = `https://ig.me/m/${encodeURIComponent(atMatch[1])}`;
+        }
+      }
+    } else if (host.includes("tiktok.com")) {
+      const tkSeg = segs.find((s) => s.startsWith("@"));
+      if (tkSeg) {
+        accountHandle = tkSeg;
+        directDmUrl = `https://www.tiktok.com/${tkSeg}`;
+      }
+    } else if (host.includes("linkedin.com")) {
+      if (segs[0] === "in" && segs[1]) {
+        accountHandle = segs[1];
+        directDmUrl = `https://www.linkedin.com/in/${encodeURIComponent(segs[1])}/`;
+      } else if (segs[0] === "posts" && segs[1]) {
+        const liUser = segs[1].split("_")[0];
+        if (liUser) {
+          accountHandle = liUser;
+          directDmUrl = `https://www.linkedin.com/in/${encodeURIComponent(liUser)}/`;
+        }
+      }
+    } else if (host.includes("x.com") || host.includes("twitter.com")) {
+      if (segs[0] && !["search", "explore", "home", "i", "hashtag"].includes(segs[0].toLowerCase())) {
+        accountHandle = `@${segs[0]}`;
+        directDmUrl = `https://x.com/${encodeURIComponent(segs[0])}`;
+      }
+    }
+  } catch {}
+
+  return {
+    accountHandle,
+    directDmUrl,
+    detectedPhone: cleanPhones[0] || "",
+    detectedEmail: cleanEmails[0] || "",
+  };
+}
+
 app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
   const queries = Array.isArray(req.body?.queries)
-    ? req.body.queries.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 6)
+    ? req.body.queries
+        .map((q) => (typeof q === "string" ? { query: q.trim(), recency: "y" } : { query: String(q?.query || "").trim(), recency: String(q?.recency || "y") }))
+        .filter((q) => q.query.length > 0)
+        .slice(0, 6)
     : [];
   const maxPerQuery = Math.min(Math.max(Number(req.body?.maxPerQuery || 5), 2), 8);
+  const deepInspectPhones = req.body?.deepInspect !== false;
+
   if (queries.length === 0) {
     return res.status(400).json({ ok: false, error: "At least one search query is required" });
   }
@@ -1259,90 +1344,178 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
   const seenBaseUrls = new Set();
 
   try {
-    const crawleeCfg = new CrawleeConfig({
-      persistStorage: false,
-    });
+    const crawleeCfg = new CrawleeConfig({ persistStorage: false });
     const queueId = `scout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const requestQueue = await RequestQueue.open(queueId, { config: crawleeCfg });
 
-    for (const q of queries) {
+    for (let i = 0; i < queries.length; i++) {
+      const { query: qStr, recency } = queries[i];
+      const tbsParam = recency === "m" ? "&tbs=qdr:m" : recency === "w" ? "&tbs=qdr:w" : recency === "all" ? "" : "&tbs=qdr:y";
       await requestQueue.addRequest({
-        url: `https://search.brave.com/search?q=${encodeURIComponent(q)}`,
-        uniqueKey: `brave:${q}`,
-        userData: { engine: "brave", query: q },
+        url: `https://www.google.com/search?q=${encodeURIComponent(qStr)}&hl=ar&num=10${tbsParam}`,
+        uniqueKey: `g_${i}_${qStr}`,
+        userData: { query: qStr, recency },
       });
     }
 
-    const stripTags = (s) =>
-      String(s || "")
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&quot;/g, '"')
-        .replace(/&amp;/g, "&")
-        .replace(/&#x27;/g, "'")
-        .replace(/\s+/g, " ")
-        .trim();
+    const basePage = await ensureBrowserPage();
+    const ctx = basePage.context();
+    const scoutPage = await ctx.newPage();
 
     try {
       let nextReq;
       while ((nextReq = await requestQueue.fetchNextRequest()) && discovered.length < queries.length * maxPerQuery) {
         const { query: matchedQuery } = nextReq.userData || {};
         try {
-          const resp = await fetch(nextReq.url, {
-            headers: {
-              "User-Agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-              "Accept-Language": "ar-EG,ar;q=0.9,en-US;q=0.8",
-            },
-            signal: AbortSignal.timeout(12000),
-          });
-          if (resp.ok) {
-            const html = await resp.text();
-            if (!detectHumanVerificationGate(nextReq.url, html.slice(0, 4000))) {
-              const blocks = html.split(/class="snippet\s/i).slice(1, 16);
-              let addedForReq = 0;
-              for (const block of blocks) {
-                if (addedForReq >= maxPerQuery) break;
-                const linkMatch = block.match(/href="(https?:\/\/[^"]+)"/i);
-                if (!linkMatch) continue;
-                const cleanUrl = linkMatch[1].replace(/&amp;/g, "&").trim();
-                if (!/^https?:\/\//i.test(cleanUrl)) continue;
-                if (/duckduckgo\.com|bing\.com|microsoft\.com|brave\.com|brave\.app|hackerone\.com/i.test(cleanUrl)) continue;
-                if (/\/(?:login|signup|uas\/login)/i.test(cleanUrl)) continue;
-                const dedupeKey = cleanUrl.split("?")[0].toLowerCase();
-                if (seenBaseUrls.has(dedupeKey)) continue;
-                seenBaseUrls.add(dedupeKey);
-                const titleMatch =
-                  block.match(/class="[^"]*(?:search-snippet-title|title)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span|a)>/i) ||
-                  block.match(/<a[^>]+href="https?:\/\/[^"]+"[^>]*>([\s\S]*?)<\/a>/i);
-                const descMatch = block.match(
-                  /class="[^"]*(?:snippet-description|snippet-content)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|p|span)>/i
-                );
-                discovered.push({
-                  url: cleanUrl,
-                  title: stripTags(titleMatch?.[1] || cleanUrl).slice(0, 200),
-                  snippet: stripTags(descMatch?.[1] || block.slice(0, 600)).slice(0, 420),
-                  matchedQuery,
-                  sourceEngine: "crawlee_brave",
-                });
-                addedForReq++;
+          await scoutPage.goto(nextReq.url, { waitUntil: "domcontentloaded", timeout: 16000 });
+          await scoutPage.waitForTimeout(900);
+
+          const bodySample = await scoutPage
+            .evaluate(() => (document.body?.innerText || "").slice(0, 3000))
+            .catch(() => "");
+
+          // Strict policy: never solve or bypass human verification / CAPTCHA gates
+          if (detectHumanVerificationGate(scoutPage.url(), bodySample)) {
+            await requestQueue.markRequestHandled(nextReq);
+            continue;
+          }
+
+          const rawCards = await scoutPage.evaluate(() => {
+            const results = [];
+            const root = document.querySelector("#rso") || document.querySelector("#search") || document.body;
+            const h3List = Array.from(root.querySelectorAll("a h3"));
+            for (const h3 of h3List) {
+              const a = h3.closest("a");
+              if (!a) continue;
+              let href = a.getAttribute("href") || a.href || "";
+              if (href.startsWith("/url?")) {
+                try {
+                  const u = new URL(href, "https://www.google.com");
+                  href = u.searchParams.get("q") || u.searchParams.get("url") || href;
+                } catch {}
               }
+              if (!/^https?:\/\//i.test(href)) continue;
+
+              // Climb up to result container card to extract breadcrumb & post snippet
+              let card = a.parentElement;
+              for (let depth = 0; depth < 6 && card && card.parentElement; depth++) {
+                if ((card.innerText || "").length > 140) break;
+                card = card.parentElement;
+              }
+              const citeEl = card?.querySelector("cite");
+              const breadcrumb = (citeEl?.textContent || "").replace(/\s+/g, " ").trim();
+              const fullCardText = (card?.innerText || "").replace(/\s+/g, " ").trim();
+              const titleText = (h3.textContent || "").replace(/\s+/g, " ").trim();
+              let snippetText = fullCardText.replace(titleText, "").replace(breadcrumb, "").trim();
+
+              results.push({
+                url: href,
+                title: titleText,
+                breadcrumb,
+                snippet: snippetText.slice(0, 460),
+              });
             }
+            return results;
+          });
+
+          let addedForReq = 0;
+          for (const it of rawCards) {
+            if (addedForReq >= maxPerQuery) break;
+            const cleanUrl = String(it?.url || "").trim();
+            if (!/^https?:\/\//i.test(cleanUrl)) continue;
+            if (
+              /google\.|gstatic\.|googleapis\.|youtube\.com\/results|\/search\?|\/search\/|\/login|\/signup|accounts\.google/i.test(
+                cleanUrl
+              )
+            ) {
+              continue;
+            }
+            const dedupeKey = cleanUrl.replace(/#.*$/, "").toLowerCase();
+            if (seenBaseUrls.has(dedupeKey)) continue;
+            seenBaseUrls.add(dedupeKey);
+
+            const meta = extractSocialAccountMeta(cleanUrl, it.title, it.breadcrumb, it.snippet);
+            discovered.push({
+              url: cleanUrl,
+              title: String(it.title || "").slice(0, 200),
+              breadcrumb: String(it.breadcrumb || "").slice(0, 140),
+              snippet: String(it.snippet || "").slice(0, 440),
+              accountHandle: meta.accountHandle,
+              directDmUrl: meta.directDmUrl,
+              detectedPhone: meta.detectedPhone,
+              detectedEmail: meta.detectedEmail,
+              matchedQuery,
+              sourceEngine: "google_real_chrome_crawlee",
+            });
+            addedForReq++;
           }
         } catch {}
         await requestQueue.markRequestHandled(nextReq).catch(() => {});
       }
+
+      // Deep inspect up to 2 public pages missing phone numbers to extract live wa.me / tel: / 010... contacts
+      if (deepInspectPhones && discovered.length > 0) {
+        let inspectedCount = 0;
+        for (const item of discovered) {
+          if (inspectedCount >= 2) break;
+          if (item.detectedPhone) continue;
+          if (/facebook\.com\/groups\//i.test(item.url)) continue;
+          try {
+            inspectedCount++;
+            await scoutPage.goto(item.url, { waitUntil: "domcontentloaded", timeout: 9000 });
+            await scoutPage.waitForTimeout(700);
+            const pageText = await scoutPage
+              .evaluate(() => {
+                const bodyTxt = (document.body?.innerText || "").slice(0, 6000);
+                const hrefs = Array.from(document.querySelectorAll('a[href*="wa.me"], a[href*="whatsapp"], a[href^="tel:"], a[href^="mailto:"]'))
+                  .map((a) => a.getAttribute("href") || "")
+                  .join(" ");
+                return `${bodyTxt} ${hrefs}`;
+              })
+              .catch(() => "");
+            if (pageText && !detectHumanVerificationGate(scoutPage.url(), pageText)) {
+              const extra = extractSocialAccountMeta(item.url, item.title, item.breadcrumb, pageText);
+              if (extra.detectedPhone) item.detectedPhone = extra.detectedPhone;
+              if (extra.detectedEmail && !item.detectedEmail) item.detectedEmail = extra.detectedEmail;
+            }
+          } catch {}
+        }
+      }
     } finally {
+      await scoutPage.close().catch(() => {});
       await requestQueue.drop().catch(() => {});
     }
 
     return res.json({
       ok: true,
-      engine: "crawlee_playwright",
+      engine: "google_real_chrome_crawlee",
       count: discovered.length,
       posts: discovered,
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err?.message || "Social scout worker error" });
+  }
+});
+
+// Open a real discovered post/account directly on the visible Virtual Computer desktop
+app.post("/api/social-scout/open-in-vc", requireWorkerSecret, async (req, res) => {
+  const targetUrl = String(req.body?.url || "").trim();
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    return res.status(400).json({ ok: false, error: "Valid URL required" });
+  }
+  try {
+    const page = await ensureBrowserPage();
+    await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 22000 });
+    await page.waitForTimeout(1000);
+    const screenshotDataUrl = await capturePageScreenshot(page);
+    return res.json({
+      ok: true,
+      url: page.url(),
+      title: await page.title().catch(() => ""),
+      screenshotDataUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Failed opening URL in Virtual Computer" });
   }
 });
 
