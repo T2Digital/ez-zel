@@ -151,136 +151,67 @@ export function buildSocialScoutQueries(params: {
     /t2os|حلول رقمية|تطوير الأعمال|تسويق|ذكاء اصطناعي/.test(ind)
   ) {
     return [
-      // Track A: Real entrepreneurs asking for e-commerce store / chatbot / clinic system
-      {
-        query: `site:facebook.com ("عايز اعمل متجر" OR "بكام متجر الكتروني" OR "انشاء متجر الكتروني")`,
-        recency: "y",
-      },
-      {
-        query: `site:facebook.com ("محتاج شات بوت" OR "بوت واتساب" OR "الرد التلقائي على الرسائل")`,
-        recency: "y",
-      },
-      {
-        query: `site:linkedin.com/posts ("متجر إلكتروني" OR "أتمتة المبيعات" OR "شات بوت واتساب")`,
-        recency: "y",
-      },
-      // Track B: Real active Egyptian businesses on Facebook/Instagram with WhatsApp numbers operating manually without a booking/store OS!
-      {
-        query: `site:facebook.com ("010" OR "011" OR "012") ("عيادة أسنان" OR "مركز تجميل" OR "لتأجير السيارات") "للحجز"`,
-        recency: "m",
-      },
-      {
-        query: `site:instagram.com ("010" OR "wa.me") ("متجر" OR "براند" OR "عيادة") القاهرة`,
-        recency: "y",
-      },
+      { query: `site:facebook.com عايز اعمل متجر الكتروني بكام`, recency: "y" },
+      { query: `site:facebook.com محتاج شات بوت واتساب الرد التلقائي`, recency: "y" },
+      { query: `site:linkedin.com/posts متجر إلكتروني أتمتة المبيعات واتساب`, recency: "y" },
+      { query: `site:instagram.com متجر براند للطلب واتساب 010 القاهرة`, recency: "y" },
+      { query: `site:facebook.com عيادة أسنان للحجز واتساب 010 القاهرة`, recency: "m" },
     ];
   }
 
-  // Dental & Medical Clinics (B2C Patients + Corporate/Local Reachable Inquiries)
+  // Dental & Medical Clinics (B2C Patients + Local Reachable Inquiries)
   if (/أسنان|اسنان|dental|teeth|عياد|طب/.test(ind)) {
     return [
-      {
-        query: `site:facebook.com/groups ("دكتور اسنان كويس" OR "ترشيح دكتور اسنان" OR "افضل عيادة اسنان") ${city}`,
-        recency: "y",
-      },
-      {
-        query: `site:facebook.com ("بكام زراعة الاسنان" OR "سعر تقويم الاسنان" OR "بكام ابتسامة هوليوود")`,
-        recency: "y",
-      },
-      {
-        query: `site:facebook.com/groups ("حد جرب عيادة اسنان" OR "وجع ضرس" OR "تبييض الاسنان بكام")`,
-        recency: "y",
-      },
-      {
-        query: `site:instagram.com ("ابتسامة هوليوود" OR "زراعة الاسنان") ("بكام" OR "السعر") ${city}`,
-        recency: "y",
-      },
+      { query: `site:facebook.com ترشيح دكتور اسنان شاطر ${city}`, recency: "y" },
+      { query: `site:facebook.com بكام زراعة الاسنان ابتسامة هوليوود ${city}`, recency: "y" },
+      { query: `site:facebook.com حد جرب عيادة اسنان تقويم تبييض ${city}`, recency: "y" },
+      { query: `site:instagram.com ابتسامة هوليوود زراعة اسنان بكام 010 ${city}`, recency: "y" },
+      { query: `site:tiktok.com تجربتي زراعة اسنان ابتسامة هوليوود مصر`, recency: "y" },
     ];
   }
 
   // Car Rental & Limousine
   if (/سيار|تأجير|ايجار|ليموزين|car/.test(ind)) {
     return [
-      {
-        query: `site:facebook.com/groups ("محتاج عربية ايجار" OR "تاجير سيارة بدون سائق" OR "مكتب ايجار سيارات") ${city}`,
-        recency: "y",
-      },
-      {
-        query: `site:facebook.com ("بكام ايجار عربية" OR "ليموزين مطار القاهرة" OR "ايجار سيارات زفاف")`,
-        recency: "m",
-      },
-      {
-        query: `site:instagram.com ("تأجير سيارات" OR "ليموزين") ${city} ("010" OR "للحجز")`,
-        recency: "y",
-      },
+      { query: `site:facebook.com محتاج عربية ايجار بدون سائق ${city}`, recency: "y" },
+      { query: `site:facebook.com بكام ايجار سيارات ليموزين مطار ${city}`, recency: "m" },
+      { query: `site:instagram.com تأجير سيارات ليموزين للحجز 010 ${city}`, recency: "y" },
     ];
   }
 
   // Real Estate
   if (/عقار|شقة|فيلا|كمبوند|real estate/.test(ind)) {
     return [
-      {
-        query: `site:facebook.com/groups ("مطلوب شقة" OR "عايز شقة بالتقسيط" OR "ترشيح كمبوند") ${city}`,
-        recency: "m",
-      },
-      {
-        query: `site:facebook.com ("مطلوب شقة تمليك" OR "استثمار عقاري") ("010" OR "تواصل") ${city}`,
-        recency: "m",
-      },
-      {
-        query: `site:linkedin.com/posts ("استثمار عقاري" OR "عقارات التجمع" OR "العاصمة الإدارية")`,
-        recency: "y",
-      },
+      { query: `site:facebook.com مطلوب شقة بالتقسيط ترشيح كمبوند ${city}`, recency: "m" },
+      { query: `site:facebook.com مطلوب شقة تمليك استثمار عقاري 010 ${city}`, recency: "m" },
+      { query: `site:linkedin.com/posts استثمار عقاري التجمع العاصمة الإدارية`, recency: "y" },
     ];
   }
 
   // Restaurants & Cafes
   if (/مطعم|كافيه|قهوة|مشويات|cafe|restaurant|food/.test(ind)) {
     return [
-      {
-        query: `site:facebook.com/groups ("ترشيح مطعم" OR "احسن كافيه" OR "عزومة في مطعم") ${city}`,
-        recency: "m",
-      },
-      {
-        query: `site:tiktok.com ("احسن مطعم" OR "تجربة مطعم" OR "كافيه") ${city}`,
-        recency: "y",
-      },
-      {
-        query: `site:instagram.com ("مطعم" OR "كافيه") ${city} ("منيو" OR "بكام")`,
-        recency: "y",
-      },
+      { query: `site:facebook.com ترشيح مطعم حلو عزومة ${city}`, recency: "m" },
+      { query: `site:tiktok.com احسن مطعم كافيه تجربة ${city}`, recency: "y" },
+      { query: `site:instagram.com مطعم كافيه منيو دليفري 010 ${city}`, recency: "y" },
     ];
   }
 
   // Home Cleaning & Maintenance
   if (/نظاف|تنظيف|صيان|clean/.test(ind)) {
     return [
-      {
-        query: `site:facebook.com/groups ("محتاجة شركة تنظيف" OR "ترشيح شركة نظافة" OR "تنظيف شقق بالبخار") ${city}`,
-        recency: "y",
-      },
-      {
-        query: `site:facebook.com ("بكام تنظيف الشقة" OR "غسيل انتريهات بالبخار" OR "تنظيف بعد التشطيب") ${city}`,
-        recency: "y",
-      },
+      { query: `site:facebook.com محتاجة شركة تنظيف شقق بالبخار ${city}`, recency: "y" },
+      { query: `site:facebook.com بكام تنظيف الشقة بعد التشطيب غسيل انتريهات ${city}`, recency: "y" },
+      { query: `site:instagram.com شركة تنظيف منازل للحجز 010 ${city}`, recency: "y" },
     ];
   }
 
   // General E-Commerce / Retail Stores
   const shortIndustry = String(params.industry || params.brandName || "متجر").slice(0, 36);
   return [
-    {
-      query: `site:facebook.com/groups ("حد جرب" OR "ترشيح" OR "بكام") ${shortIndustry} ${city}`,
-      recency: "y",
-    },
-    {
-      query: `site:instagram.com ${shortIndustry} ("بكام" OR "السعر" OR "طلب") ${city}`,
-      recency: "y",
-    },
-    {
-      query: `site:facebook.com ${shortIndustry} ("010" OR "للطلب") ${city}`,
-      recency: "m",
-    },
+    { query: `site:facebook.com حد جرب ترشيح بكام ${shortIndustry} ${city}`, recency: "y" },
+    { query: `site:instagram.com ${shortIndustry} بكام السعر 010 ${city}`, recency: "y" },
+    { query: `site:facebook.com ${shortIndustry} للطلب واتساب 010 ${city}`, recency: "m" },
   ];
 }
 
@@ -343,26 +274,38 @@ async function discoverViaGeminiGoogleGrounding(
   brandName: string,
   industry: string
 ): Promise<RawDiscoveredPost[]> {
-  const slot = getNextHealthyGeminiKey();
-  if (!slot) return [];
-  const ai = new GoogleGenAI({ apiKey: slot.key });
+  const apiKey = getNextHealthyGeminiKey("gemini-3.5-flash");
+  if (!apiKey) return [];
+  const ai = new GoogleGenAI({ apiKey });
   const results: RawDiscoveredPost[] = [];
   const seen = new Set<string>();
 
-  for (const gModel of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+  for (const gModel of ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]) {
     try {
       const res = await ai.models.generateContent({
         model: gModel,
-        contents: `ابحث في جوجل عن منشورات وحسابات حقيقية على فيسبوك وإنستجرام ولينكدإن في مصر والخليج حول: ${queries
+        contents: `ابحث في جوجل وهات روابط منشورات وحسابات حقيقية وفردية على facebook.com و instagram.com و linkedin.com و tiktok.com في مصر والخليج حول: ${queries
           .slice(0, 3)
           .map((q) => q.query)
           .join(" | ")} لمجال (${industry || brandName}).`,
         config: { tools: [{ googleSearch: {} }] },
       });
       const chunks = (res.candidates?.[0] as any)?.groundingMetadata?.groundingChunks || [];
-      for (const ch of chunks) {
-        const uri = String(ch?.web?.uri || "").trim();
+      for (const ch of chunks.slice(0, 14)) {
+        const rawUri = String(ch?.web?.uri || "").trim();
         const title = String(ch?.web?.title || "").trim();
+        if (!rawUri) continue;
+        let uri = rawUri;
+        if (rawUri.includes("grounding-api-redirect")) {
+          try {
+            const r = await fetch(rawUri, {
+              method: "HEAD",
+              redirect: "manual",
+              signal: AbortSignal.timeout(4500),
+            });
+            uri = r.headers.get("location") || rawUri;
+          } catch {}
+        }
         if (!isAuthenticIndividualUrl(uri)) continue;
         const key = uri.split("?")[0].toLowerCase();
         if (seen.has(key)) continue;
@@ -376,10 +319,12 @@ async function discoverViaGeminiGoogleGrounding(
         });
       }
       if (results.length > 0) {
-        markGeminiKeySuccess(slot.key);
+        markGeminiKeySuccess(apiKey, gModel);
         break;
       }
-    } catch {}
+    } catch (err: any) {
+      markGeminiKeyFailure(apiKey, err, gModel);
+    }
   }
   return results;
 }
@@ -455,11 +400,11 @@ export async function runSocialScoutScan(options: {
   });
   rawPosts = rawPosts.slice(0, 14);
 
-  // 2. AI Need Scoring + Tailored Direct Offer Generation via Gemini 3.1
+  // 2. AI Need Scoring + Tailored Direct Offer Generation via Gemini 3.5
   let scoredItems: any[] = [];
-  const keySlot = getNextHealthyGeminiKey();
-  if (keySlot && rawPosts.length > 0) {
-    const ai = new GoogleGenAI({ apiKey: keySlot.key });
+  const apiKey = getNextHealthyGeminiKey();
+  if (apiKey && rawPosts.length > 0) {
+    const ai = new GoogleGenAI({ apiKey });
     const postsDigest = rawPosts.map((p, idx) => ({
       idx,
       platform: detectPlatformFromUrl(p.url),
@@ -476,7 +421,7 @@ export async function runSocialScoutScan(options: {
         const res = await ai.models.generateContent({
           model: modelName,
           contents: `أنت قائد "أجنت كشافة السوشيال ومبيعات الوصول المباشر" لبراند (${brandName}) — الرابط الرسمي (${liveUrl}) — المجال (${ctx.industry || "حلول رقمية وتطوير أعمال"}).
-أمامك منشورات وحسابات حقيقية وفردية تم استخراجها للتو من فيسبوك وإنستجرام ولينكدإن:
+أمامك منشورات وحسابات حقيقية وفردية تم استخراجها للتو من فيسبوك وإنستجرام ولينكدإن وتيك توك:
 ${JSON.stringify(postsDigest, null, 2)}
 
 المطلوب: حلل أفضل ${Math.min(maxOut, rawPosts.length)} منشورات/حسابات حقيقية تصلح كعملاء مستهدفين لبراند (${shortBrandName}) وأرجع JSON Array فقط (بدون Markdown) بالمفاتيح التالية لكل عنصر:
@@ -495,11 +440,11 @@ ${JSON.stringify(postsDigest, null, 2)}
         const parsed = JSON.parse(txt);
         if (Array.isArray(parsed) && parsed.length > 0) {
           scoredItems = parsed;
-          markGeminiKeySuccess(keySlot.key);
+          markGeminiKeySuccess(apiKey, modelName);
           break;
         }
       } catch (err: any) {
-        markGeminiKeyFailure(keySlot.key, err?.message || "");
+        markGeminiKeyFailure(apiKey, err?.message || "", modelName);
       }
     }
   }

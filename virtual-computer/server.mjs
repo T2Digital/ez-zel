@@ -1350,11 +1350,11 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
 
     for (let i = 0; i < queries.length; i++) {
       const { query: qStr, recency } = queries[i];
-      const tbsParam = recency === "m" ? "&tbs=qdr:m" : recency === "w" ? "&tbs=qdr:w" : recency === "all" ? "" : "&tbs=qdr:y";
+      const dfParam = recency === "m" ? "&df=m" : recency === "w" ? "&df=w" : recency === "y" ? "&df=y" : "";
       await requestQueue.addRequest({
-        url: `https://www.google.com/search?q=${encodeURIComponent(qStr)}&hl=ar&num=10${tbsParam}`,
-        uniqueKey: `g_${i}_${qStr}`,
-        userData: { query: qStr, recency },
+        url: `https://duckduckgo.com/?q=${encodeURIComponent(qStr)}&kl=eg-ar&ia=web${dfParam}`,
+        uniqueKey: `ddg_${i}_${qStr}`,
+        userData: { query: qStr, recency, engineType: "ddg" },
       });
     }
 
@@ -1362,61 +1362,122 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
     const ctx = basePage.context();
     const scoutPage = await ctx.newPage();
 
+    const extractOrganicResultsFromDom = async (pageObj) => {
+      return await pageObj.evaluate(() => {
+        const results = [];
+        const host = location.hostname.toLowerCase();
+
+        if (host.includes("duckduckgo.com")) {
+          const anchors = Array.from(
+            document.querySelectorAll(
+              'article[data-testid="result"] h2 a[href^="http"], li[data-layout="organic"] h2 a[href^="http"], a[data-testid="result-title-a"]'
+            )
+          );
+          for (const a of anchors) {
+            const href = a.getAttribute("href") || a.href || "";
+            if (!/^https?:\/\//i.test(href) || /duckduckgo\.com/i.test(href)) continue;
+            const card = a.closest("article") || a.closest("li") || a.parentElement?.parentElement;
+            const titleText = (a.textContent || "").replace(/\s+/g, " ").trim();
+            const snippetEl =
+              card?.querySelector('[data-result="snippet"]') ||
+              card?.querySelector('[data-testid="result-extras-url-link"]');
+            const fullCardText = (card?.innerText || "").replace(/\s+/g, " ").trim();
+            const snippetText = (snippetEl?.textContent || fullCardText.replace(titleText, ""))
+              .replace(/\s+/g, " ")
+              .trim();
+            results.push({
+              url: href,
+              title: titleText,
+              breadcrumb: "",
+              snippet: snippetText.slice(0, 460),
+            });
+          }
+          return results;
+        }
+
+        // Google organic fallback
+        const root = document.querySelector("#rso") || document.querySelector("#search") || document.body;
+        const h3List = Array.from(root.querySelectorAll("a h3"));
+        for (const h3 of h3List) {
+          const a = h3.closest("a");
+          if (!a) continue;
+          let href = a.getAttribute("href") || a.href || "";
+          if (href.startsWith("/url?")) {
+            try {
+              const u = new URL(href, "https://www.google.com");
+              href = u.searchParams.get("q") || u.searchParams.get("url") || href;
+            } catch {}
+          }
+          if (!/^https?:\/\//i.test(href)) continue;
+          let card = a.parentElement;
+          for (let depth = 0; depth < 6 && card && card.parentElement; depth++) {
+            if ((card.innerText || "").length > 140) break;
+            card = card.parentElement;
+          }
+          const citeEl = card?.querySelector("cite");
+          const breadcrumb = (citeEl?.textContent || "").replace(/\s+/g, " ").trim();
+          const fullCardText = (card?.innerText || "").replace(/\s+/g, " ").trim();
+          const titleText = (h3.textContent || "").replace(/\s+/g, " ").trim();
+          const snippetText = fullCardText.replace(titleText, "").replace(breadcrumb, "").trim();
+          results.push({
+            url: href,
+            title: titleText,
+            breadcrumb,
+            snippet: snippetText.slice(0, 460),
+          });
+        }
+        return results;
+      });
+    };
+
     try {
       let nextReq;
       while ((nextReq = await requestQueue.fetchNextRequest()) && discovered.length < queries.length * maxPerQuery) {
-        const { query: matchedQuery } = nextReq.userData || {};
+        const { query: matchedQuery, recency } = nextReq.userData || {};
         try {
           await scoutPage.goto(nextReq.url, { waitUntil: "domcontentloaded", timeout: 16000 });
-          await scoutPage.waitForTimeout(900);
+          await scoutPage
+            .waitForSelector('article[data-testid="result"] h2 a, li[data-layout="organic"] h2 a, a h3', {
+              timeout: 4500,
+            })
+            .catch(() => {});
+          await scoutPage.waitForTimeout(450);
 
           const bodySample = await scoutPage
             .evaluate(() => (document.body?.innerText || "").slice(0, 3000))
             .catch(() => "");
 
-          // Strict policy: never solve or bypass human verification / CAPTCHA gates
-          if (detectHumanVerificationGate(scoutPage.url(), bodySample)) {
-            await requestQueue.markRequestHandled(nextReq);
-            continue;
+          let rawCards = [];
+          if (!detectHumanVerificationGate(scoutPage.url(), bodySample)) {
+            rawCards = await extractOrganicResultsFromDom(scoutPage);
           }
 
-          const rawCards = await scoutPage.evaluate(() => {
-            const results = [];
-            const root = document.querySelector("#rso") || document.querySelector("#search") || document.body;
-            const h3List = Array.from(root.querySelectorAll("a h3"));
-            for (const h3 of h3List) {
-              const a = h3.closest("a");
-              if (!a) continue;
-              let href = a.getAttribute("href") || a.href || "";
-              if (href.startsWith("/url?")) {
-                try {
-                  const u = new URL(href, "https://www.google.com");
-                  href = u.searchParams.get("q") || u.searchParams.get("url") || href;
-                } catch {}
-              }
-              if (!/^https?:\/\//i.test(href)) continue;
-
-              // Climb up to result container card to extract breadcrumb & post snippet
-              let card = a.parentElement;
-              for (let depth = 0; depth < 6 && card && card.parentElement; depth++) {
-                if ((card.innerText || "").length > 140) break;
-                card = card.parentElement;
-              }
-              const citeEl = card?.querySelector("cite");
-              const breadcrumb = (citeEl?.textContent || "").replace(/\s+/g, " ").trim();
-              const fullCardText = (card?.innerText || "").replace(/\s+/g, " ").trim();
-              const titleText = (h3.textContent || "").replace(/\s+/g, " ").trim();
-              let snippetText = fullCardText.replace(titleText, "").replace(breadcrumb, "").trim();
-
-              results.push({
-                url: href,
-                title: titleText,
-                breadcrumb,
-                snippet: snippetText.slice(0, 460),
-              });
+          // Retry without date filter on DuckDuckGo if 1-year/1-month filter had 0 matches
+          if (rawCards.length === 0 && nextReq.url.includes("&df=")) {
+            const broadDdgUrl = `https://duckduckgo.com/?q=${encodeURIComponent(matchedQuery)}&kl=eg-ar&ia=web`;
+            await scoutPage.goto(broadDdgUrl, { waitUntil: "domcontentloaded", timeout: 14000 });
+            await scoutPage
+              .waitForSelector('article[data-testid="result"] h2 a, li[data-layout="organic"] h2 a', { timeout: 4000 })
+              .catch(() => {});
+            const sample2 = await scoutPage.evaluate(() => (document.body?.innerText || "").slice(0, 2500)).catch(() => "");
+            if (!detectHumanVerificationGate(scoutPage.url(), sample2)) {
+              rawCards = await extractOrganicResultsFromDom(scoutPage);
             }
-            return results;
-          });
+          }
+
+          // Secondary fallback to Google if DuckDuckGo still returned 0
+          if (rawCards.length === 0) {
+            const tbsParam = recency === "m" ? "&tbs=qdr:m" : recency === "y" ? "&tbs=qdr:y" : "";
+            await scoutPage.goto(
+              `https://www.google.com/search?q=${encodeURIComponent(matchedQuery)}&hl=ar&num=10${tbsParam}`,
+              { waitUntil: "domcontentloaded", timeout: 14000 }
+            );
+            await scoutPage.waitForTimeout(700);
+            const gSample = await scoutPage.evaluate(() => (document.body?.innerText || "").slice(0, 2500)).catch(() => "");
+            if (!detectHumanVerificationGate(scoutPage.url(), gSample)) {
+              rawCards = await extractOrganicResultsFromDom(scoutPage);
+            }
+          }
 
           let addedForReq = 0;
           for (const it of rawCards) {
@@ -1424,7 +1485,7 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
             const cleanUrl = String(it?.url || "").trim();
             if (!/^https?:\/\//i.test(cleanUrl)) continue;
             if (
-              /google\.|gstatic\.|googleapis\.|youtube\.com\/results|\/search\?|\/search\/|\/login|\/signup|accounts\.google/i.test(
+              /google\.|gstatic\.|googleapis\.|duckduckgo\.|bing\.com|youtube\.com\/results|\/search\?|\/search\/|\/login|\/signup|accounts\.google/i.test(
                 cleanUrl
               )
             ) {
@@ -1445,7 +1506,7 @@ app.post("/api/social-scout/scan", requireWorkerSecret, async (req, res) => {
               detectedPhone: meta.detectedPhone,
               detectedEmail: meta.detectedEmail,
               matchedQuery,
-              sourceEngine: "google_real_chrome_crawlee",
+              sourceEngine: "real_chrome_crawlee",
             });
             addedForReq++;
           }

@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 
 export const ACTIVE_GEMINI_TEXT_MODELS = [
+  'gemini-3.5-flash',
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
@@ -103,6 +104,10 @@ export function getNextHealthyGeminiKey(model = 'gemini-3.5-flash-lite'): string
   });
 
   if (healthy.length > 0) {
+    const paidKey = String(process.env.GEMINI_PAID_API_KEY || '').trim();
+    if (paidKey && healthy.includes(paidKey)) {
+      return paidKey;
+    }
     const chosen = healthy[roundRobinIdx % healthy.length];
     roundRobinIdx = (roundRobinIdx + 1) % Math.max(1, healthy.length);
     return chosen;
