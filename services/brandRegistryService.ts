@@ -322,8 +322,9 @@ export function getBrandRegistryState(): BrandRegistryState {
   }
 
   const state: BrandRegistryState = {
-    defaultStage: raw?.defaultStage || 'paused_archive',
+    defaultStage: raw?.defaultStage || 'trial',
     coreNineSeededV1: true,
+    canonicalTenCuratedV1: raw?.canonicalTenCuratedV1 ?? true,
     brands,
     updatedAt: raw?.updatedAt,
   };
@@ -336,8 +337,9 @@ export function getBrandRegistryState(): BrandRegistryState {
 
 export function saveBrandRegistryState(state: BrandRegistryState): BrandRegistryState {
   const next: BrandRegistryState = {
-    defaultStage: state.defaultStage || 'paused_archive',
+    defaultStage: state.defaultStage || 'trial',
     coreNineSeededV1: state.coreNineSeededV1 ?? true,
+    canonicalTenCuratedV1: state.canonicalTenCuratedV1 ?? true,
     brands: state.brands || {},
     updatedAt: new Date().toISOString(),
   };
@@ -367,7 +369,7 @@ export function upsertBrandRegistryEntry(
   const existing = state.brands[matchedKey] || {
     canonicalId: matchedKey,
     slug: toCanonicalSlug(updates.slug || matchedKey),
-    lifecycleStage: state.defaultStage || 'paused_archive',
+    lifecycleStage: state.defaultStage || 'trial',
     updatedAt: new Date().toISOString(),
   };
 
@@ -481,7 +483,7 @@ export function bulkSetBrandLifecycle(
 
 export function applyRegistryToBrands(rawBrands: any[]): any[] {
   const state = getBrandRegistryState();
-  const defaultStage: BrandLifecycleStage = state.defaultStage || 'paused_archive';
+  const defaultStage: BrandLifecycleStage = state.defaultStage || 'trial';
 
   // Build set of alias IDs that were merged into another canonical record
   const mergedAliases = new Set<string>();
