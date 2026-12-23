@@ -503,13 +503,30 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
         if (modalChooser) {
           await modalChooser.setFiles(filePath);
           logs.push(`Uploaded file into Google Flow Media Library for slot "${slotLabel}"`);
-          // Wait up to 15s for upload processing & click "إضافة وسائط" / "Add media"
+          // Wait for upload to finish & select newest item in "عمليات التحميل" (Uploads) tab so pre-selected stock item isn't used
+          await page.waitForTimeout(4500);
+          try {
+            const uploadsTab = page
+              .locator('button:has-text("عمليات التحميل"), [role="tab"]:has-text("عمليات التحميل"), button:has-text("Uploads"), [role="tab"]:has-text("Uploads")')
+              .first();
+            if ((await uploadsTab.count().catch(() => 0)) > 0 && (await uploadsTab.isVisible().catch(() => false))) {
+              await uploadsTab.click({ timeout: 3000 });
+              await page.waitForTimeout(1500);
+              const newestUploadItem = page
+                .locator('[role="dialog"] [role="option"], [role="dialog"] [role="listitem"], [role="dialog"] li, [role="dialog"] button:has(img)')
+                .first();
+              if ((await newestUploadItem.count().catch(() => 0)) > 0 && (await newestUploadItem.isVisible().catch(() => false))) {
+                await newestUploadItem.click({ timeout: 3000 }).catch(() => {});
+                await page.waitForTimeout(600);
+              }
+            }
+          } catch {}
+
           const addMediaBtn = page
             .locator('button:has-text("إضافة وسائط"), button:has-text("Add media"), [role="button"]:has-text("إضافة وسائط")')
             .first();
           const addDeadline = Date.now() + 15_000;
           let attached = false;
-          await page.waitForTimeout(1800);
           while (Date.now() < addDeadline) {
             if ((await addMediaBtn.count().catch(() => 0)) > 0 && (await addMediaBtn.isVisible().catch(() => false))) {
               const dis = await addMediaBtn.isDisabled().catch(() => false);
@@ -626,26 +643,23 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     await clickOption(dialect);
     await clickOption(logoMode);
 
-    // Enable Auto-Production toggle ("إنتاج تلقائي") — live DOM uses <input type="checkbox">
+    // Enable Auto-Production toggle ("إنتاج تلقائي") via React label click + checkbox check
     if (autoProduce) {
       try {
         const autoCheckbox = scope.locator('input[type="checkbox"]').first();
         if ((await autoCheckbox.count().catch(() => 0)) > 0) {
           const checked = await autoCheckbox.isChecked().catch(() => false);
           if (!checked) {
-            await autoCheckbox.check({ force: true, timeout: 3000 });
-            logs.push("Enabled auto-production checkbox (إنتاج تلقائي)");
-          } else {
-            logs.push("Auto-production checkbox already enabled (إنتاج تلقائي)");
-          }
-        } else {
-          const autoBtn = scope.locator('button:has-text("إنتاج تلقائي"), label:has-text("إنتاج تلقائي")').first();
-          if ((await autoBtn.count()) > 0) {
-            const isChecked = (await autoBtn.getAttribute("aria-checked")) === "true";
-            if (!isChecked) {
-              await autoBtn.click({ timeout: 3000 });
-              logs.push("Enabled auto-production toggle (إنتاج تلقائي)");
+            const autoLbl = scope.locator('label:has-text("إنتاج تلقائي"), div:has(> input[type="checkbox"])').first();
+            if ((await autoLbl.count().catch(() => 0)) > 0) {
+              await autoLbl.click({ timeout: 3000 }).catch(() => {});
             }
+            if (!(await autoCheckbox.isChecked().catch(() => false))) {
+              await autoCheckbox.click({ force: true, timeout: 3000 }).catch(() => {});
+            }
+            logs.push("Enabled auto-production toggle (إنتاج تلقائي)");
+          } else {
+            logs.push("Auto-production toggle already enabled (إنتاج تلقائي)");
           }
         }
       } catch {}
@@ -823,8 +837,35 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     const pollDeadline = Date.now() + timeoutMs;
     await page.waitForTimeout(4000);
 
+    const clickedStageButtons = new Set();
     while (!savedFile && Date.now() < pollDeadline) {
-      // 0) Auto-approve Google Flow credit/project confirmation dialog ("الموافقة دائمًا في المشروع" / "موافقة" / "Always approve")
+      // 0a) Auto-advance multi-stage Studio Media workflow buttons ("بدء تصوير المشاهد" -> "دمج المشاهد" / "إنتاج الفيديو النهائي")
+      const stageAdvanceSelectors = [
+        'button:has-text("بدء تصوير المشاهد")',
+        'button:has-text("تصوير المشاهد")',
+        'button:has-text("دمج المشاهد")',
+        'button:has-text("الانتقال للتصوير")',
+        'button:has-text("الانتقال للنهائي")',
+        'button:has-text("إنتاج الفيديو النهائي")',
+      ];
+      for (const stSel of stageAdvanceSelectors) {
+        if (clickedStageButtons.has(stSel)) continue;
+        try {
+          const stBtn = scope.locator(stSel).first();
+          if ((await stBtn.count().catch(() => 0)) > 0 && (await stBtn.isVisible().catch(() => false))) {
+            const dis = await stBtn.isDisabled().catch(() => false);
+            if (!dis) {
+              await stBtn.click({ timeout: 5000 });
+              clickedStageButtons.add(stSel);
+              logs.push(`Auto-advanced Flow stage: ${stSel}`);
+              await page.waitForTimeout(3000);
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      // 0b) Auto-approve Google Flow credit/project confirmation dialog ("الموافقة دائمًا في المشروع" / "موافقة" / "Always approve")
       const approvalSelectors = [
         'button:has-text("الموافقة دائمًا في المشروع")',
         'button:has-text("Always approve")',
