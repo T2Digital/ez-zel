@@ -346,32 +346,36 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
                     <span>{adminPreviewVisitor ? '🛡️ العودة لوضع الإدارة' : '👁️ معاينة كزائر'}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEzZelNavOpen(false);
-                    stopAllJarvisAudio();
-                    if (onNavigateTo) onNavigateTo('/planet');
-                    else window.location.assign('/planet');
-                  }}
-                  className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
-                >
-                  <span>🪐 داشبورد الكوكب والمدارات</span>
-                  <span className="text-[10px] text-cyan-300 font-mono">/planet</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEzZelNavOpen(false);
-                    stopAllJarvisAudio();
-                    if (onNavigateTo) onNavigateTo('/chat');
-                    else window.location.assign('/chat');
-                  }}
-                  className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-200 flex items-center justify-between cursor-pointer text-right"
-                >
-                  <span>💬 الشات الشخصي مع الظل</span>
-                  <span className="text-[10px] text-emerald-300 font-mono">/chat</span>
-                </button>
+                {isMasterAdmin && !adminPreviewVisitor && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        if (onNavigateTo) onNavigateTo('/planet');
+                        else window.location.assign('/planet');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-cyan-500/20 text-xs font-black text-white flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>🪐 داشبورد الكوكب والمدارات</span>
+                      <span className="text-[10px] text-cyan-300 font-mono">/planet</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEzZelNavOpen(false);
+                        stopAllJarvisAudio();
+                        if (onNavigateTo) onNavigateTo('/chat');
+                        else window.location.assign('/chat');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-xs font-black text-emerald-200 flex items-center justify-between cursor-pointer text-right"
+                    >
+                      <span>💬 الشات الشخصي مع الظل</span>
+                      <span className="text-[10px] text-emerald-300 font-mono">/chat</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {

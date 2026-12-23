@@ -121,7 +121,10 @@ const App: React.FC = () => {
         isWallRoute ||
         location.pathname === '/chat' ||
         location.pathname.startsWith('/chat/') ||
-        location.pathname.startsWith('/admin')
+        location.pathname.startsWith('/admin') ||
+        location.pathname === '/pricing' ||
+        location.pathname.startsWith('/pricing/') ||
+        location.pathname.startsWith('/client/')
       ) && (
         <React.Suspense fallback={null}>
           <FloatingShadowAvatar
