@@ -89,6 +89,9 @@ const PUBLIC_API_PREFIXES = [
   "/api/wall/",
   "/api/client/recover-workspace",
   "/api/admin/virtual-computer/vnc/",
+  "/api/admin/virtual-computer/downloads/",
+  "/api/admin/reels/download/",
+  "/api/studio/flow-trigger",
 ];
 
 function isTrustedSameOrigin(req: Request): boolean {

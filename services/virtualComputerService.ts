@@ -392,7 +392,54 @@ export async function resolveBrandFlowContext(rawBrandId?: string): Promise<Bran
   };
 }
 
+export async function getFlowJobById(jobId: string): Promise<FlowJobRecord | null> {
+  const jobs = await listFlowJobs(80);
+  return jobs.find((j) => j.id === jobId) || null;
+}
+
+export async function startAsyncGoogleFlowVideoJob(input: Parameters<typeof runGoogleFlowVideoJob>[0]) {
+  const tools = await listFlowTools();
+  const tool = tools.find((t) => t.id === input.toolId) || tools[0];
+  const jobId = `flow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const ctx = await resolveBrandFlowContext(input.brandId || "t2_digital_os");
+
+  const queuedJob: FlowJobRecord = {
+    id: jobId,
+    toolId: tool?.id || input.toolId || "flow_tool_1",
+    brandId: ctx.canonicalId,
+    clinicId: ctx.titoStudioClinicId,
+    prompt: String(input.prompt || "").trim(),
+    status: "running",
+    logs: [
+      `Queued async Flow job (${tool?.name || input.toolId})`,
+      `Brand IDs => canonical=${ctx.canonicalId} | studio=${ctx.titoStudioClinicId} | agent=${ctx.agentBrandId}`,
+    ],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  await saveFlowJobRecord(queuedJob);
+
+  void runGoogleFlowVideoJob({ ...input, existingJobId: jobId }).catch(async (err: any) => {
+    await saveFlowJobRecord({
+      ...queuedJob,
+      status: "failed",
+      errorMessage: err?.message || "Async Flow execution error",
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {});
+  });
+
+  return {
+    ok: true,
+    accepted: true,
+    jobId,
+    job: queuedJob,
+    message: `بدأ إنتاج الفيديو في الخلفية لـ (${ctx.brandName}) — جاري المتابعة الحية بدون انقطاع الاتصال ⚡`,
+  };
+}
+
 export async function runGoogleFlowVideoJob(input: {
+  existingJobId?: string;
+  polishWithReelsEngine?: boolean;
   toolId: string;
   brandId?: string;
   prompt: string;
@@ -412,7 +459,7 @@ export async function runGoogleFlowVideoJob(input: {
 }) {
   const tools = await listFlowTools();
   const tool = tools.find((t) => t.id === input.toolId) || tools[0];
-  const jobId = `flow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const jobId = String(input.existingJobId || `flow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).trim();
 
   const ctx = await resolveBrandFlowContext(input.brandId || "t2_digital_os");
   const brandId = ctx.canonicalId;
@@ -550,20 +597,63 @@ export async function runGoogleFlowVideoJob(input: {
 
     const publicBase = String(process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
     const rawDownload = String(data.downloadUrl || "");
-    const proxiedMediaUrl = rawDownload
+    let proxiedMediaUrl = rawDownload
       ? `${publicBase}/api/admin/virtual-computer/downloads/${encodeURIComponent(rawDownload.split("/").pop() || `${jobId}.mp4`)}?dlToken=${encodeURIComponent(
           signVncToken(7 * 24 * 3600 * 1000)
         )}`
       : "";
+
+    // Optional automated Reels Engine v5.0 luxury 1080x1920 montage pass
+    const extraLogs: string[] = [];
+    if (input.polishWithReelsEngine && proxiedMediaUrl) {
+      try {
+        const { enqueueBrandReelRender, getReelsJobStatus } = await import("./reelsEngineClient");
+        const safeLogo = ctx.logoUrl && !/\.svg(\?|$)/i.test(ctx.logoUrl) ? ctx.logoUrl : undefined;
+        const rJob = await enqueueBrandReelRender({
+          videoUrl: proxiedMediaUrl,
+          brand: {
+            id: ctx.canonicalId,
+            industry: ctx.industry,
+            name_ar: ctx.brandName,
+            subtitle_ar: ctx.slogan || ctx.industry,
+            feature_ar: String(input.title || rawPrompt.slice(0, 60)),
+            address_ar: ctx.city,
+            phone: ctx.phone,
+            cta_text: ctx.appTemplate === "services_booking" ? "احجز موعدك الآن" : "اطلب الآن",
+            theme: "obsidian_gold",
+          },
+          logoUrl: safeLogo,
+          hookTag: "إعلان حصري",
+          hookLine1: String(input.title || ctx.brandName).slice(0, 40),
+          hookLine2: rawPrompt.slice(0, 50),
+        });
+        if (rJob.ok && rJob.jobId) {
+          for (let p = 0; p < 28; p++) {
+            await new Promise((r) => setTimeout(r, 2500));
+            const st = await getReelsJobStatus(rJob.jobId).catch(() => null);
+            if (st?.status === "done") {
+              proxiedMediaUrl = `${publicBase}/api/admin/reels/download/${encodeURIComponent(rJob.jobId)}?dlToken=${encodeURIComponent(
+                signVncToken(7 * 24 * 3600 * 1000)
+              )}`;
+              extraLogs.push(`Polished via Universal Reels Engine v5.0 (${rJob.jobId})`);
+              break;
+            }
+            if (st?.status === "error") break;
+          }
+        }
+      } catch (reErr: any) {
+        extraLogs.push(`Reels montage skipped: ${reErr?.message || reErr}`);
+      }
+    }
 
     let studioContentId = "";
     if (input.autoUploadToShowroom !== false && proxiedMediaUrl) {
       try {
         const created: any = await titoStudioApi.createContent({
           clinicId,
-          title: String(input.title || `فيديو Google Flow (${tool.name})`),
+          title: String(input.title || `فيديو Google Flow (${ctx.brandName})`),
           type: "video",
-          caption: input.prompt,
+          caption: rawPrompt,
           visualUrl: proxiedMediaUrl,
           status: "pending_approval",
           date: new Date().toISOString().slice(0, 10),
@@ -579,7 +669,12 @@ export async function runGoogleFlowVideoJob(input: {
       videoUrl: proxiedMediaUrl,
       studioContentId,
       screenshotDataUrl: String(data?.screenshotDataUrl || ""),
-      logs: [...(initialJob.logs || []), ...(Array.isArray(data?.logs) ? data.logs : []), studioContentId ? `Uploaded to Studio Showroom (${studioContentId})` : "Video captured cleanly"],
+      logs: [
+        ...(initialJob.logs || []),
+        ...(Array.isArray(data?.logs) ? data.logs : []),
+        ...extraLogs,
+        studioContentId ? `Uploaded to Studio Showroom (${studioContentId})` : "Video captured cleanly",
+      ],
       updatedAt: new Date().toISOString(),
     };
     await saveFlowJobRecord(completedJob);

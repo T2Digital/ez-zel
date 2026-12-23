@@ -741,7 +741,10 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
     ].filter(Boolean);
 
     let clicked = false;
-    const downloadPromise = page.waitForEvent("download", { timeout: timeoutMs }).catch(() => null);
+    let capturedDownload = null;
+    page.on("download", (dl) => {
+      if (!capturedDownload) capturedDownload = dl;
+    });
 
     for (const sel of submitCandidates) {
       try {
@@ -762,60 +765,109 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
 
     const outPath = path.join(DOWNLOADS_DIR, `${jobId}.mp4`);
     let savedFile = false;
+    const dlCandidates = [
+      downloadSelector,
+      'button:has-text("دمج وتصدير الفيديو")',
+      'button:has-text("تحميل الفيديو")',
+      'button:has-text("تحميل")',
+      'button:has-text("Download")',
+      'a[download]',
+    ].filter(Boolean);
 
-    if (downloadSelector) {
+    const pollDeadline = Date.now() + timeoutMs;
+    await page.waitForTimeout(4000);
+
+    while (!savedFile && Date.now() < pollDeadline) {
+      // 1) Browser download event fired automatically
+      if (capturedDownload) {
+        try {
+          await capturedDownload.saveAs(outPath);
+          if (fs.existsSync(outPath) && fs.statSync(outPath).size > 5000) {
+            savedFile = true;
+            logs.push("Saved automatic browser download event");
+            break;
+          }
+        } catch {}
+      }
+
+      // 2) Ready <video> element inside applet frame (handles BOTH blob: and https://!)
       try {
-        const dlBtn = scope.locator(downloadSelector).first();
-        await dlBtn.waitFor({ state: "visible", timeout: timeoutMs });
-        const [dl] = await Promise.all([
-          page.waitForEvent("download", { timeout: 30000 }),
-          dlBtn.click(),
-        ]);
-        await dl.saveAs(outPath);
-        savedFile = true;
-        logs.push(`Saved download via downloadSelector (${downloadSelector})`);
-      } catch {}
-    }
+        const vidLoc = scope.locator("video");
+        const vCount = await vidLoc.count().catch(() => 0);
+        for (let vi = vCount - 1; vi >= 0; vi--) {
+          const vEl = vidLoc.nth(vi);
+          const vInfo = await vEl
+            .evaluate(async (v) => {
+              const src = v.currentSrc || v.src || "";
+              if (!src) return null;
+              if (src.startsWith("blob:")) {
+                try {
+                  const r = await fetch(src);
+                  const ab = await r.arrayBuffer();
+                  if (ab.byteLength < 8000) return null;
+                  const bytes = new Uint8Array(ab);
+                  let bin = "";
+                  const chunk = 0x8000;
+                  for (let i = 0; i < bytes.length; i += chunk) {
+                    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+                  }
+                  return { kind: "blob_b64", b64: btoa(bin), size: ab.byteLength };
+                } catch {
+                  return null;
+                }
+              }
+              return { kind: "url", url: src, readyState: v.readyState };
+            })
+            .catch(() => null);
 
-    if (!savedFile) {
-      const directDownload = await Promise.race([
-        downloadPromise,
-        new Promise((r) => setTimeout(() => r(null), Math.min(timeoutMs, 180000))),
-      ]);
-      if (directDownload) {
-        await directDownload.saveAs(outPath);
-        savedFile = true;
-        logs.push("Saved browser download event");
-      }
-    }
-
-    if (!savedFile) {
-      let videoSrc = "";
-      try {
-        const innerVideo = scope.locator("video").first();
-        if ((await innerVideo.count()) > 0) {
-          videoSrc = (await innerVideo.getAttribute("src")) || (await innerVideo.evaluate((v) => v.currentSrc || v.src).catch(() => ""));
+          if (vInfo?.kind === "blob_b64" && vInfo.b64) {
+            fs.writeFileSync(outPath, Buffer.from(vInfo.b64, "base64"));
+            savedFile = true;
+            logs.push(`Extracted generated blob: video directly from applet frame (${Math.round(vInfo.size / 1024)} KB)`);
+            break;
+          }
+          if (vInfo?.kind === "url" && /^https?:\/\//i.test(vInfo.url)) {
+            const resp = await fetch(vInfo.url).catch(() => null);
+            if (resp && resp.ok) {
+              const buf = Buffer.from(await resp.arrayBuffer());
+              if (buf.length > 8000) {
+                fs.writeFileSync(outPath, buf);
+                savedFile = true;
+                logs.push(`Fetched generated HTTPS video URL (${Math.round(buf.length / 1024)} KB)`);
+                break;
+              }
+            }
+          }
         }
+        if (savedFile) break;
       } catch {}
-      if (!videoSrc) {
-        videoSrc = await page
-          .evaluate(() => {
-            const vids = Array.from(document.querySelectorAll("video"));
-            const hit = vids.find((v) => v.currentSrc || v.src);
-            return hit ? hit.currentSrc || hit.src : "";
-          })
-          .catch(() => "");
-      }
 
-      if (videoSrc && /^https?:\/\//i.test(videoSrc)) {
-        const resp = await fetch(videoSrc);
-        if (resp.ok) {
-          const ab = await resp.arrayBuffer();
-          fs.writeFileSync(outPath, Buffer.from(ab));
-          savedFile = true;
-          logs.push(`Fetched generated video URL directly: ${videoSrc}`);
-        }
+      // 3) Visible & enabled download/export button appeared in Stage 4
+      for (const dSel of dlCandidates) {
+        try {
+          const dlBtn = scope.locator(dSel).first();
+          if ((await dlBtn.count().catch(() => 0)) > 0 && (await dlBtn.isVisible().catch(() => false))) {
+            const disabled = await dlBtn.isDisabled().catch(() => false);
+            if (!disabled) {
+              const [dl] = await Promise.all([
+                page.waitForEvent("download", { timeout: 25000 }).catch(() => null),
+                dlBtn.click({ timeout: 5000 }).catch(() => null),
+              ]);
+              if (dl) {
+                await dl.saveAs(outPath);
+                if (fs.existsSync(outPath) && fs.statSync(outPath).size > 5000) {
+                  savedFile = true;
+                  logs.push(`Saved MP4 download via button (${dSel})`);
+                  break;
+                }
+              }
+            }
+          }
+        } catch {}
       }
+      if (savedFile) break;
+
+      await page.waitForTimeout(4500);
     }
 
     const screenshotDataUrl = await capturePageScreenshot(page);

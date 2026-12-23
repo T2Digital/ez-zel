@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { parseCookies, verifyAdminRequest, verifyAdminSessionToken } from "../services/serverAdminAuth";
 import {
   captureVirtualComputerScreenshot,
+  getFlowJobById,
   getVirtualComputerConfig,
   getVirtualComputerStatus,
   navigateVirtualComputer,
@@ -13,6 +14,7 @@ import {
   runGoogleFlowVideoJob,
   saveFlowTool,
   signVncToken,
+  startAsyncGoogleFlowVideoJob,
   verifyVncToken,
 } from "../services/virtualComputerService";
 import { listPainRadarLeads, runPainRadarScan } from "../services/painRadarService";
@@ -146,6 +148,18 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     }
   });
 
+  app.get("/api/admin/virtual-computer/jobs/:jobId", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const job = await getFlowJobById(String(req.params.jobId || "").trim());
+      if (!job) return res.status(404).json({ ok: false, error: "Job not found" });
+      return res.json({ ok: true, job });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed reading Flow job" });
+    }
+  });
+
   app.post("/api/admin/virtual-computer/flow-run", async (req: Request, res: Response) => {
     const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
     if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
@@ -156,12 +170,13 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       const title = String(req.body?.title || "").trim();
       const autoUploadToShowroom = req.body?.autoUploadToShowroom !== false;
       if (!prompt) return res.status(400).json({ ok: false, error: "يرجى كتابة وصف الفيديو (Prompt)" });
-      const result = await runGoogleFlowVideoJob({
+      const jobPayload = {
         toolId,
         brandId,
         prompt,
         title,
         autoUploadToShowroom,
+        polishWithReelsEngine: Boolean(req.body?.polishWithReelsEngine),
         logoUrl: req.body?.logoUrl ? String(req.body.logoUrl).trim() : undefined,
         productImageUrl: req.body?.productImageUrl ? String(req.body.productImageUrl).trim() : undefined,
         locationImageUrl: req.body?.locationImageUrl ? String(req.body.locationImageUrl).trim() : undefined,
@@ -172,7 +187,12 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
         resolution: req.body?.resolution ? String(req.body.resolution).trim() : undefined,
         engine: req.body?.engine ? String(req.body.engine).trim() : undefined,
         logoMode: req.body?.logoMode ? String(req.body.logoMode).trim() : undefined,
-      });
+      };
+      if (req.body?.asyncMode === true) {
+        const queued = await startAsyncGoogleFlowVideoJob(jobPayload);
+        return res.status(202).json(queued);
+      }
+      const result = await runGoogleFlowVideoJob(jobPayload);
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Flow execution failed" });
@@ -444,6 +464,30 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     }
   });
 
+  // Signed-token MP4 download proxy for Universal Reels Engine (safe for Studio Showroom & social publishing without exposing REELS_API_KEY)
+  app.get("/api/admin/reels/download/:jobId", async (req: Request, res: Response) => {
+    const dlTok = String(req.query?.dlToken || "");
+    const tokValid = verifyVncToken(dlTok);
+    const admin = tokValid ? { ok: true } : await verifyAdminRequest(req).catch(() => ({ ok: false }));
+    if (!admin.ok) return res.status(401).json({ ok: false, error: "Unauthorized media access" });
+    try {
+      const { getReelsEngineBaseUrl, getReelsAuthHeaders } = await import("../services/reelsEngineClient");
+      const base = getReelsEngineBaseUrl();
+      const safeId = String(req.params.jobId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      const upstream = await fetch(`${base}/api/download/${encodeURIComponent(safeId)}`, {
+        headers: getReelsAuthHeaders(),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!upstream.ok) return res.status(upstream.status).json({ ok: false, error: "Reel MP4 not ready" });
+      res.setHeader("Content-Type", "video/mp4");
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.send(buf);
+    } catch (err: any) {
+      return res.status(502).json({ ok: false, error: err?.message || "Failed proxying Reel MP4" });
+    }
+  });
+
   app.post("/api/admin/brands/:brandId/render-reel", async (req: Request, res: Response) => {
     const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
     if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
@@ -451,27 +495,24 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       const brandId = String(req.params.brandId || "").trim();
       const videoUrl = String(req.body?.videoUrl || "").trim();
       if (!videoUrl) return res.status(400).json({ ok: false, error: "videoUrl is required" });
-      const { enqueueBrandReelRender } = await import("../services/reelsEngineClient");
-      const { getUnifiedGrowthBrands } = await import("../services/obsidianVaultService");
-      const found = getUnifiedGrowthBrands().find(
-        (b: any) =>
-          String(b?.id || "").toLowerCase() === brandId.toLowerCase() ||
-          String(b?.slug || "").toLowerCase() === brandId.toLowerCase()
-      );
+      const { enqueueBrandReelRender, getReelsJobStatus } = await import("../services/reelsEngineClient");
+      const ctx = await resolveBrandFlowContext(brandId);
+      const safeLogo = String(req.body?.logoUrl || ctx.logoUrl || "").trim();
+      const rasterLogo = safeLogo && !/\.svg(\?|$)/i.test(safeLogo) ? safeLogo : "";
       const out = await enqueueBrandReelRender({
         videoUrl,
         brand: {
-          id: brandId,
-          industry: String(req.body?.industry || found?.businessType || "general"),
-          name_ar: String(req.body?.brandName || found?.name || brandId),
-          subtitle_ar: String(req.body?.subtitle || found?.slogan || found?.businessType || ""),
+          id: ctx.canonicalId,
+          industry: String(req.body?.industry || ctx.industry || "general"),
+          name_ar: String(req.body?.brandName || ctx.brandName || brandId),
+          subtitle_ar: String(req.body?.subtitle || ctx.slogan || ctx.industry || ""),
           feature_ar: String(req.body?.feature || ""),
-          address_ar: String(req.body?.address || found?.address || ""),
-          phone: String(req.body?.phone || found?.phone || ""),
-          cta_text: String(req.body?.ctaText || "احجز الآن"),
+          address_ar: String(req.body?.address || ctx.city || ""),
+          phone: String(req.body?.phone || ctx.phone || ""),
+          cta_text: String(req.body?.ctaText || (ctx.appTemplate === "services_booking" ? "احجز الآن" : "اطلب الآن")),
           theme: String(req.body?.theme || "obsidian_gold"),
         },
-        logoUrl: String(req.body?.logoUrl || found?.logoUrl || ""),
+        logoUrl: rasterLogo || undefined,
         outroBgUrl: req.body?.outroBgUrl ? String(req.body.outroBgUrl) : undefined,
         beforeUrl: req.body?.beforeUrl ? String(req.body.beforeUrl) : undefined,
         afterUrl: req.body?.afterUrl ? String(req.body.afterUrl) : undefined,
@@ -484,6 +525,39 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
         musicStyle: req.body?.musicStyle ? String(req.body.musicStyle) : undefined,
         sfxEnabled: req.body?.sfxEnabled !== false,
       });
+
+      // Auto-upload finished montaged Reel straight into Tito Studio Showroom in background
+      if (out.ok && out.jobId && req.body?.autoUploadToShowroom !== false) {
+        const publicBase = String(process.env.PUBLIC_BASE_URL || "https://t2os.app").replace(/\/+$/, "");
+        const jobId = out.jobId;
+        void (async () => {
+          try {
+            const { titoStudioApi } = await import("../services/titoStudioApiClient");
+            for (let p = 0; p < 30; p++) {
+              await new Promise((r) => setTimeout(r, 2500));
+              const st = await getReelsJobStatus(jobId).catch(() => null);
+              if (st?.status === "done") {
+                const proxiedUrl = `${publicBase}/api/admin/reels/download/${encodeURIComponent(jobId)}?dlToken=${encodeURIComponent(
+                  signVncToken(7 * 24 * 3600 * 1000)
+                )}`;
+                await titoStudioApi.createContent({
+                  clinicId: ctx.titoStudioClinicId,
+                  title: String(req.body?.hookLine1 || `ريل مونتاج احترافي (${ctx.brandName})`),
+                  type: "video",
+                  caption: String(req.body?.feature || req.body?.hookLine1 || `ريل جديد لـ ${ctx.brandName}`),
+                  visualUrl: proxiedUrl,
+                  status: "pending_approval",
+                  date: new Date().toISOString().slice(0, 10),
+                  scheduledPlatforms: ["instagram", "tiktok", "facebook", "youtube"],
+                });
+                break;
+              }
+              if (st?.status === "error") break;
+            }
+          } catch {}
+        })();
+      }
+
       return res.status(out.ok ? 200 : 502).json(out);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Reel render failed" });

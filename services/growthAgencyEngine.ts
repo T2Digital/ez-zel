@@ -786,4 +786,79 @@ export function setupAutonomousAgencyCron() {
     // Post-boot gentle warmup (2 brands after 90s) + recurring sweep every 6 hours (up to 3 brands/cycle)
     setTimeout(() => { void runAutonomousOrganicSwarmSweep(2); }, 90 * 1000).unref();
     setInterval(() => { void runAutonomousOrganicSwarmSweep(3); }, 6 * 60 * 60 * 1000).unref();
+
+    // Autonomous Day-5 Trial ROI & Conversion Nudge Loop (sends 1 non-spammy ROI proof report 24-72h before trial ends)
+    const runTrialRoiConversionSweep = async () => {
+        try {
+            const { getBrandRegistryState } = await import('./brandRegistryService');
+            const { getUnifiedGrowthBrands, persistBrandUpdateAcrossEcosystem } = await import('./obsidianVaultService');
+            const { t2AgentApi } = await import('./t2AgentApiClient');
+
+            const reg = getBrandRegistryState();
+            const regList = Object.values(reg?.brands || {});
+            const allBrands = getUnifiedGrowthBrands();
+            const publicBase = (process.env.PUBLIC_BASE_URL || 'https://t2os.app').replace(/\/+$/, '');
+            const nowMs = Date.now();
+
+            for (const entry of regList) {
+                if (entry.lifecycleStage !== 'trial' || entry.subscriptionStatus === 'active') continue;
+                const brand: any = allBrands.find(
+                    (b: any) => b?.id === entry.canonicalId || b?.slug === entry.slug || b?.id === entry.slug
+                );
+                if (!brand || brand.trialRoiNudgeSentAt) continue;
+
+                const endsIso = entry.trialEndsAt || brand.trialEndsAt;
+                if (!endsIso) continue;
+                const msLeft = Date.parse(String(endsIso)) - nowMs;
+                // Trigger when 6h..72h remain in the 7-day trial
+                if (Number.isNaN(msLeft) || msLeft <= 6 * 3600 * 1000 || msLeft > 72 * 3600 * 1000) continue;
+
+                const slug = String(entry.slug || entry.canonicalId);
+                const postsReady = Array.isArray(brand.weekContentPlan) ? brand.weekContentPlan.length : 3;
+                const convCount = Number(brand.handledConversations || 0);
+                const ordersCount = Number(brand.completedOrders || 0);
+                const hoursLeft = Math.max(6, Math.round(msLeft / 3600000));
+                const upgradeUrl = `${publicBase}/pricing?brandId=${encodeURIComponent(slug)}`;
+
+                const roiMessage = [
+                    `تقرير أداء تجربتك المجانية في T2OS لبراند (${brand.name || slug}) 📊`,
+                    `• المحتوى الاستراتيجي المجهز: ${postsReady} قطع`,
+                    `• قواعد الرد الأورجانيك ووكيل المبيعات: مفعّلة 24/7`,
+                    ...(convCount > 0 ? [`• المحادثات التي تمت إدارتها: ${convCount}`] : []),
+                    ...(ordersCount > 0 ? [`• الطلبات/الحجوزات المسجلة: ${ordersCount}`] : []),
+                    `متبقي حوالي ${hoursLeft} ساعة على انتهاء فترة التجربة. لاستمرار التشغيل وتفعيل باقتك ومستودعك المستقل:`,
+                    upgradeUrl,
+                ].join('\n');
+
+                const nowIso = new Date().toISOString();
+                persistBrandUpdateAcrossEcosystem(brand.id || slug, {
+                    trialRoiNudgeSentAt: nowIso,
+                    trialRoiSummary: {
+                        generatedAt: nowIso,
+                        hoursRemaining: hoursLeft,
+                        postsReady,
+                        handledConversations: convCount,
+                        completedOrders: ordersCount,
+                        upgradeUrl,
+                    },
+                } as any);
+
+                const cleanPhone = String(brand.whatsapp || brand.phone || '').replace(/\D+/g, '');
+                if (cleanPhone.length >= 10) {
+                    const normalizedWa = cleanPhone.startsWith('01') && cleanPhone.length === 11 ? `2${cleanPhone}` : cleanPhone;
+                    await t2AgentApi
+                        .executeExternalAction('t2_digital_os', 'whatsapp', 'send_message', {
+                            phone: normalizedWa,
+                            message: roiMessage,
+                        })
+                        .catch(() => {});
+                }
+                console.log(`[TrialRoiCron] Generated Day-5 ROI conversion summary for ${slug} (${hoursLeft}h left)`);
+            }
+        } catch (err: any) {
+            console.warn('[TrialRoiCron] Sweep skipped:', err?.message || err);
+        }
+    };
+
+    setInterval(() => { void runTrialRoiConversionSweep(); }, 6 * 60 * 60 * 1000).unref();
 }

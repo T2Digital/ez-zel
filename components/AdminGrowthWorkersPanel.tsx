@@ -267,6 +267,7 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         method: 'POST',
         headers,
         body: JSON.stringify({
+          asyncMode: true,
           toolId: runToolId,
           brandId: runBrandId,
           prompt: runPrompt,
@@ -280,11 +281,38 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
         }),
       });
       const data = await res.json();
-      if (data?.job?.screenshotDataUrl) setVcScreenshot(data.job.screenshotDataUrl);
-      setStatusMsg({
-        type: data?.ok ? 'ok' : 'err',
-        text: data?.message || (data?.ok ? 'تم تنفيذ مهمة Google Flow ✅' : 'توقفت المهمة وتحتاج مراجعتك'),
-      });
+      if (data?.accepted && data?.jobId) {
+        setStatusMsg({ type: 'ok', text: data.message || `بدأ الإنتاج الحي في الخلفية (${data.jobId}) ⚡` });
+        const pollJobId = String(data.jobId);
+        for (let attempt = 0; attempt < 95; attempt++) {
+          await new Promise((r) => setTimeout(r, 4500));
+          const pollHeaders = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+          const jRes = await fetch(`/api/admin/virtual-computer/jobs/${encodeURIComponent(pollJobId)}`, { headers: pollHeaders });
+          const jData = await jRes.json().catch(() => null);
+          const jb = jData?.job;
+          if (!jb) continue;
+          if (jb.screenshotDataUrl) setVcScreenshot(jb.screenshotDataUrl);
+          if (jb.status === 'running') {
+            const lastLog = Array.isArray(jb.logs) && jb.logs.length > 0 ? jb.logs[jb.logs.length - 1] : 'جاري المعالجة داخل Google Flow...';
+            setStatusMsg({ type: 'ok', text: `⚡ قيد الإنتاج: ${lastLog}` });
+            continue;
+          }
+          setStatusMsg({
+            type: jb.status === 'completed' ? 'ok' : 'err',
+            text:
+              jb.status === 'completed'
+                ? `تم إنتاج الفيديو ورفعه لصالة الاعتماد بنجاح ${jb.studioContentId ? `(${jb.studioContentId})` : ''} ✅`
+                : jb.errorMessage || 'توقفت المهمة وتحتاج مراجعتك',
+          });
+          break;
+        }
+      } else {
+        if (data?.job?.screenshotDataUrl) setVcScreenshot(data.job.screenshotDataUrl);
+        setStatusMsg({
+          type: data?.ok ? 'ok' : 'err',
+          text: data?.message || (data?.ok ? 'تم تنفيذ مهمة Google Flow ✅' : 'توقفت المهمة وتحتاج مراجعتك'),
+        });
+      }
       await loadAll();
     } catch (err: any) {
       setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تشغيل أداة Google Flow' });

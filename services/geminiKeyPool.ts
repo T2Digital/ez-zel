@@ -1,20 +1,20 @@
 import { GoogleGenAI } from '@google/genai';
 
 export const ACTIVE_GEMINI_TEXT_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
   'gemini-flash-latest',
   'gemini-flash-lite-latest',
 ] as const;
 
 export function sanitizeGeminiTextModel(model?: string): string {
   const m = String(model || '').trim();
-  if (!m) return 'gemini-3.5-flash-lite';
+  if (!m) return 'gemini-3.1-flash-lite';
   if (/tts|image|nano-banana|veo|embedding|live/i.test(m)) {
     return m;
   }
   if (/gemini-1\.|gemini-2\.0|gemini-2\.5|gemini-omni/i.test(m)) {
-    return 'gemini-3.5-flash-lite';
+    return 'gemini-3.1-flash-lite';
   }
   return m;
 }

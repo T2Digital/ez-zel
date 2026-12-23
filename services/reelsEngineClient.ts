@@ -4,12 +4,20 @@
  */
 
 export function getReelsEngineBaseUrl(): string {
-  return String(process.env.REELS_ENGINE_URL || "").trim().replace(/\/+$/, "");
+  return String(
+    process.env.REELS_ENGINE_URL || "http://kaggdk6n7yds3jvoo5puwduv.2.29.187.138.sslip.io"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+export function getReelsAuthHeaders(): Record<string, string> {
+  const key = String(process.env.REELS_API_KEY || "").trim();
+  return key ? { "x-api-key": key } : {};
 }
 
 function getReelsHeaders(): Record<string, string> {
-  const key = String(process.env.REELS_API_KEY || "").trim();
-  return key ? { "x-api-key": key } : {};
+  return getReelsAuthHeaders();
 }
 
 export async function checkReelsEngineHealth(): Promise<{

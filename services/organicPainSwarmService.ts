@@ -26,7 +26,7 @@ export interface OrganicPainSwarmResult {
   city: string;
   liveUrl: string;
   adSpendEgp: 0;
-  source?: "gemini_live_search" | "vertical_fallback";
+  source?: "gemini_live_search" | "gemini_ai_tailored" | "vertical_fallback";
   painPoints: string[];
   trendingAngles: string[];
   commentIntentRules: {
@@ -552,20 +552,18 @@ export async function runAndWireOrganicSwarmForBrand(input: {
 
   let finalResult: OrganicPainSwarmResult = { ...baseResult };
 
-  // Dynamic AI discovery with Google Search Grounding
+  // Dynamic AI discovery: Tier 1 (Google Search Grounding) -> Tier 2 (Pure Gemini JSON tailored to brand/catalog) -> Tier 3 (Vertical Playbook)
   try {
     const { GoogleGenAI } = await import("@google/genai");
     const {
       ACTIVE_GEMINI_TEXT_MODELS,
       getNextHealthyGeminiKey,
+      loadGeminiKeysFromEnv,
       markGeminiKeyFailure,
       markGeminiKeySuccess,
     } = await import("./geminiKeyPool");
 
-    const model = ACTIVE_GEMINI_TEXT_MODELS[0] || "gemini-2.5-flash";
-    const apiKey = getNextHealthyGeminiKey(model);
-    if (apiKey) {
-      const prompt = `أنت قائد "سرب التسويق الأورجانيك" في منظومة T2OS. ابحث في الويب والسوق الفعلي عن أحدث آلام العملاء والمواضيع الرائجة لهذا البراند واصنع خطة استحواذ عضوية جاهزة للربط الفوري مع الاستوديو ووكيل المبيعات.
+    const prompt = `أنت قائد "سرب التسويق الأورجانيك" في منظومة T2OS. حلل السوق الفعلي وأحدث آلام العملاء والمواضيع الرائجة لهذا البراند واصنع خطة استحواذ عضوية جاهزة للربط الفوري مع الاستوديو ووكيل المبيعات.
 البراند: ${brandName}
 المجال: ${businessType}
 المدينة/السوق: ${city}
@@ -594,64 +592,98 @@ export async function runAndWireOrganicSwarmForBrand(input: {
   ],
   "whatsappClosingScript": "رسالة إغلاق مبيعات جاهزة للواتساب تتضمن ${brandName} والرابط ${liveUrl}"
 }`;
+
+    const applyParsedSwarm = (parsed: any, src: "gemini_live_search" | "gemini_ai_tailored") => {
+      const safeStrArr = (v: any, min = 2, max = 10) =>
+        Array.isArray(v) && v.map((x) => String(x || "").trim()).filter(Boolean).length >= min
+          ? v.map((x) => String(x || "").trim()).filter(Boolean).slice(0, max)
+          : null;
+      finalResult = {
+        ...baseResult,
+        source: src,
+        painPoints: safeStrArr(parsed?.painPoints, 2, 6) || baseResult.painPoints,
+        trendingAngles: safeStrArr(parsed?.trendingAngles, 2, 6) || baseResult.trendingAngles,
+        commentIntentRules: {
+          keywords: safeStrArr(parsed?.commentIntentRules?.keywords, 3, 14) || baseResult.commentIntentRules.keywords,
+          publicReplyTemplate:
+            String(parsed?.commentIntentRules?.publicReplyTemplate || "").trim() ||
+            baseResult.commentIntentRules.publicReplyTemplate,
+          dmOfferTemplate:
+            String(parsed?.commentIntentRules?.dmOfferTemplate || "").trim() ||
+            baseResult.commentIntentRules.dmOfferTemplate,
+        },
+        freeLeadMagnet: {
+          title: String(parsed?.freeLeadMagnet?.title || "").trim() || baseResult.freeLeadMagnet.title,
+          description: String(parsed?.freeLeadMagnet?.description || "").trim() || baseResult.freeLeadMagnet.description,
+          ctaButton: String(parsed?.freeLeadMagnet?.ctaButton || "").trim() || baseResult.freeLeadMagnet.ctaButton,
+        },
+        contentPack:
+          Array.isArray(parsed?.contentPack) && parsed.contentPack.length >= 2
+            ? parsed.contentPack.slice(0, 5).map((item: any, idx: number) => ({
+                type: item?.type === "reel" ? "reel" : item?.type === "post" ? "post" : idx === 2 ? "reel" : "design",
+                hook: String(item?.hook || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].hook,
+                solution: String(item?.solution || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].solution,
+                cta: String(item?.cta || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].cta,
+                visualPrompt: String(item?.visualPrompt || "").trim() || undefined,
+                painPoint: String(item?.painPoint || "").trim() || undefined,
+              }))
+            : baseResult.contentPack,
+        whatsappClosingScript:
+          String(parsed?.whatsappClosingScript || "").trim() || baseResult.whatsappClosingScript,
+        generatedAt: new Date().toISOString(),
+      };
+    };
+
+    const allKeys = loadGeminiKeysFromEnv();
+    const model = ACTIVE_GEMINI_TEXT_MODELS[0] || "gemini-3.1-flash-lite";
+    let aiSucceeded = false;
+
+    // Tier 1: Try Google Search Grounding first
+    const searchKey = getNextHealthyGeminiKey(model);
+    if (searchKey) {
       try {
-        const ai = new GoogleGenAI({ apiKey });
+        const ai = new GoogleGenAI({ apiKey: searchKey });
         const response = await ai.models.generateContent({
           model,
           contents: prompt,
-          config: {
-            tools: [{ googleSearch: {} }],
-            temperature: 0.4,
-          },
+          config: { tools: [{ googleSearch: {} }], temperature: 0.4 },
         });
-        markGeminiKeySuccess(apiKey, model);
-
         const rawText = String(response?.text || "").trim();
         const jsonMatch = rawText.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          const safeStrArr = (v: any, min = 2, max = 10) =>
-            Array.isArray(v) && v.map((x) => String(x || "").trim()).filter(Boolean).length >= min
-              ? v.map((x) => String(x || "").trim()).filter(Boolean).slice(0, max)
-              : null;
-
-          finalResult = {
-            ...baseResult,
-            source: "gemini_live_search",
-            painPoints: safeStrArr(parsed?.painPoints, 2, 6) || baseResult.painPoints,
-            trendingAngles: safeStrArr(parsed?.trendingAngles, 2, 6) || baseResult.trendingAngles,
-            commentIntentRules: {
-              keywords: safeStrArr(parsed?.commentIntentRules?.keywords, 3, 14) || baseResult.commentIntentRules.keywords,
-              publicReplyTemplate:
-                String(parsed?.commentIntentRules?.publicReplyTemplate || "").trim() ||
-                baseResult.commentIntentRules.publicReplyTemplate,
-              dmOfferTemplate:
-                String(parsed?.commentIntentRules?.dmOfferTemplate || "").trim() ||
-                baseResult.commentIntentRules.dmOfferTemplate,
-            },
-            freeLeadMagnet: {
-              title: String(parsed?.freeLeadMagnet?.title || "").trim() || baseResult.freeLeadMagnet.title,
-              description: String(parsed?.freeLeadMagnet?.description || "").trim() || baseResult.freeLeadMagnet.description,
-              ctaButton: String(parsed?.freeLeadMagnet?.ctaButton || "").trim() || baseResult.freeLeadMagnet.ctaButton,
-            },
-            contentPack:
-              Array.isArray(parsed?.contentPack) && parsed.contentPack.length >= 2
-                ? parsed.contentPack.slice(0, 5).map((item: any, idx: number) => ({
-                    type: item?.type === "reel" ? "reel" : item?.type === "post" ? "post" : idx === 2 ? "reel" : "design",
-                    hook: String(item?.hook || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].hook,
-                    solution: String(item?.solution || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].solution,
-                    cta: String(item?.cta || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].cta,
-                    visualPrompt: String(item?.visualPrompt || "").trim() || undefined,
-                    painPoint: String(item?.painPoint || "").trim() || undefined,
-                  }))
-                : baseResult.contentPack,
-            whatsappClosingScript:
-              String(parsed?.whatsappClosingScript || "").trim() || baseResult.whatsappClosingScript,
-            generatedAt: new Date().toISOString(),
-          };
+          applyParsedSwarm(JSON.parse(jsonMatch[0]), "gemini_live_search");
+          markGeminiKeySuccess(searchKey, model);
+          aiSucceeded = true;
         }
-      } catch (aiErr: any) {
-        markGeminiKeyFailure(apiKey, model, aiErr?.message || "organic swarm gemini error");
+      } catch {
+        // Do not poison plain text generation cooldown when only googleSearch grounding quota is exhausted
+      }
+    }
+
+    // Tier 2: Pure Gemini JSON reasoning across rotated keys & models (fast, high quota, tailored to brand)
+    if (!aiSucceeded && allKeys.length > 0) {
+      const candidateModels = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+      outerLoop: for (const m of candidateModels) {
+        for (const k of allKeys.slice(0, 3)) {
+          try {
+            const ai = new GoogleGenAI({ apiKey: k });
+            const response = await ai.models.generateContent({
+              model: m,
+              contents: prompt,
+              config: { responseMimeType: "application/json", temperature: 0.45 },
+            });
+            const rawText = String(response?.text || "").trim();
+            const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+              applyParsedSwarm(JSON.parse(jsonMatch[0]), "gemini_ai_tailored");
+              markGeminiKeySuccess(k, m);
+              aiSucceeded = true;
+              break outerLoop;
+            }
+          } catch (err2: any) {
+            markGeminiKeyFailure(k, m, err2?.message || "organic swarm tier2 error");
+          }
+        }
       }
     }
   } catch {}
