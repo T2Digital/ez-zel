@@ -492,6 +492,10 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
 
   useEffect(() => {
     if (!isOpen || !selectedBrandId || selectedBrandId === SOVEREIGN_GLOBAL_SCOPE) return;
+    try {
+      localStorage.setItem('t2_active_brand_id', selectedBrandId);
+      window.dispatchEvent(new CustomEvent('t2_active_brand_changed', { detail: { brandId: selectedBrandId } }));
+    } catch {}
     if (studioEmbed?.open) {
       openRealStudioRef.current(studioEmbed.view || 'calendar', selectedBrandId);
     } else if (agentEmbed?.open) {

@@ -730,4 +730,60 @@ export function setupAutonomousAgencyCron() {
             }
         }
     }, 1000 * 60 * 60);
+
+    // Autonomous Organic Marketing Swarm Loop (ALL active Trial, Paid & Self-Growth brands — refreshes stale > 72h)
+    const SWARM_STALE_MS = 72 * 60 * 60 * 1000;
+    let swarmSweepRunning = false;
+    const runAutonomousOrganicSwarmSweep = async (maxBrandsPerRun: number) => {
+        if (swarmSweepRunning) return;
+        swarmSweepRunning = true;
+        try {
+            const { getBrandRegistryState } = await import('./brandRegistryService');
+            const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
+            const { runAndWireOrganicSwarmForBrand } = await import('./organicPainSwarmService');
+
+            const reg = getBrandRegistryState();
+            const pausedSet = new Set(
+                Object.values(reg?.brands || {})
+                    .filter((e) => e.lifecycleStage === 'paused_archive')
+                    .map((e) => String(e.canonicalId || e.slug).toLowerCase())
+            );
+
+            const allBrands = getUnifiedGrowthBrands();
+            const nowMs = Date.now();
+            const stale = allBrands.filter((b: any) => {
+                const bid = String(b?.slug || b?.id || '').trim();
+                if (!bid) return false;
+                if (pausedSet.has(bid.toLowerCase()) || pausedSet.has(String(b?.id || '').toLowerCase())) return false;
+                const lastRun = b?.lastOrganicSwarmAt ? Date.parse(String(b.lastOrganicSwarmAt)) : 0;
+                return !lastRun || Number.isNaN(lastRun) || (nowMs - lastRun) >= SWARM_STALE_MS;
+            });
+
+            const batch = stale.slice(0, maxBrandsPerRun);
+            for (const b of batch) {
+                const bid = String(b?.slug || b?.id || '').trim();
+                try {
+                    const out = await runAndWireOrganicSwarmForBrand({
+                        brandId: bid,
+                        syncToStudio: true,
+                        syncToAgent: true,
+                    });
+                    console.log(
+                        `[OrganicSwarmCron] Synced ${bid} (src=${out.source}, studio=${out.wiring?.studioSynced}, agent=${out.wiring?.agentSynced})`
+                    );
+                } catch (err: any) {
+                    console.warn(`[OrganicSwarmCron] Failed for ${bid}:`, err?.message || err);
+                }
+                await new Promise((r) => setTimeout(r, 3000));
+            }
+        } catch (err: any) {
+            console.warn('[OrganicSwarmCron] Sweep skipped:', err?.message || err);
+        } finally {
+            swarmSweepRunning = false;
+        }
+    };
+
+    // Post-boot gentle warmup (2 brands after 90s) + recurring sweep every 6 hours (up to 3 brands/cycle)
+    setTimeout(() => { void runAutonomousOrganicSwarmSweep(2); }, 90 * 1000).unref();
+    setInterval(() => { void runAutonomousOrganicSwarmSweep(3); }, 6 * 60 * 60 * 1000).unref();
 }

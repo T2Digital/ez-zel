@@ -210,26 +210,116 @@ app.get("/api/screenshot", requireWorkerSecret, async (_req, res) => {
   }
 });
 
-async function downloadImageToTemp(urlOrData, prefix) {
+async function rasterizeSvgToPng(page, svgBuf, outPngPath, logs) {
+  let tmpPage = null;
+  try {
+    tmpPage = await page.context().newPage();
+    const dataUri = `data:image/svg+xml;base64,${svgBuf.toString("base64")}`;
+    await tmpPage.setViewportSize({ width: 512, height: 512 });
+    await tmpPage.setContent(
+      `<!doctype html><html><body style="margin:0;background:transparent;display:flex;align-items:center;justify-content:center;width:512px;height:512px;"><img id="logo" src="${dataUri}" style="max-width:480px;max-height:480px;object-fit:contain;" /></body></html>`,
+      { waitUntil: "load" }
+    );
+    await tmpPage.waitForTimeout(250);
+    await tmpPage.screenshot({ path: outPngPath, omitBackground: true });
+    logs?.push(`Converted SVG logo to PNG: ${path.basename(outPngPath)}`);
+    return outPngPath;
+  } catch (err) {
+    logs?.push(`SVG rasterize warning: ${err?.message || err}`);
+    return null;
+  } finally {
+    if (tmpPage) await tmpPage.close().catch(() => {});
+  }
+}
+
+async function downloadImageToTemp(urlOrData, prefix, page = null, logs = null) {
   const raw = String(urlOrData || "").trim();
   if (!raw) return null;
   if (raw.startsWith("data:image/")) {
-    const m = raw.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+    const m = raw.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
     if (!m) return null;
+    const isSvg = m[1].toLowerCase().includes("svg");
+    const buf = Buffer.from(m[2], "base64");
+    if (isSvg && page) {
+      const pngPath = path.join("/tmp", `${prefix}_${Date.now()}.png`);
+      return await rasterizeSvgToPng(page, buf, pngPath, logs);
+    }
     const ext = m[1].includes("png") ? "png" : m[1].includes("webp") ? "webp" : "jpg";
     const outPath = path.join("/tmp", `${prefix}_${Date.now()}.${ext}`);
-    fs.writeFileSync(outPath, Buffer.from(m[2], "base64"));
+    fs.writeFileSync(outPath, buf);
     return outPath;
   }
   if (!/^https?:\/\//i.test(raw)) return null;
   const resp = await fetch(raw, { signal: AbortSignal.timeout(20000) });
   if (!resp.ok) return null;
   const ctype = String(resp.headers.get("content-type") || "").toLowerCase();
+  const buf = Buffer.from(await resp.arrayBuffer());
+  const isSvg = ctype.includes("svg") || /\.svg(\?|$)/i.test(raw) || buf.slice(0, 200).toString("utf8").includes("<svg");
+  if (isSvg && page) {
+    const pngPath = path.join("/tmp", `${prefix}_${Date.now()}.png`);
+    return await rasterizeSvgToPng(page, buf, pngPath, logs);
+  }
   const ext = ctype.includes("png") ? "png" : ctype.includes("webp") ? "webp" : "jpg";
   const outPath = path.join("/tmp", `${prefix}_${Date.now()}.${ext}`);
-  const buf = Buffer.from(await resp.arrayBuffer());
   fs.writeFileSync(outPath, buf);
   return outPath;
+}
+
+async function enterGoogleFlowSharedTool(page, logs) {
+  // Handle Google Flow shared-tool interstitial ("التجربة في مشروع" / "Try in a project")
+  const entrySelectors = [
+    'button:has-text("التجربة في مشروع")',
+    'a:has-text("التجربة في مشروع")',
+    'button:has-text("Try in a project")',
+    'a:has-text("Try in a project")',
+    'button:has-text("Open in a project")',
+    'button:has-text("تجربة الأداة")',
+    'button:has-text("فتح في مشروع")',
+  ];
+  for (const sel of entrySelectors) {
+    try {
+      const btn = page.locator(sel).first();
+      if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+        await btn.click({ timeout: 6000 });
+        logs.push(`Clicked shared-tool entry button: ${sel}`);
+        await page.waitForTimeout(2500);
+        break;
+      }
+    } catch {}
+  }
+
+  // Handle optional "New project" / "مشروع جديد" confirmation modal
+  const modalSelectors = [
+    'button:has-text("مشروع جديد")',
+    'button:has-text("New project")',
+    'button:has-text("Create project")',
+    'button:has-text("متابعة")',
+    'button:has-text("Continue")',
+  ];
+  for (const sel of modalSelectors) {
+    try {
+      const btn = page.locator(sel).first();
+      if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+        await btn.click({ timeout: 4000 });
+        logs.push(`Clicked Flow confirmation button: ${sel}`);
+        await page.waitForTimeout(2500);
+        break;
+      }
+    } catch {}
+  }
+
+  // Wait up to 20s for the cross-origin flow-applet-runner iframe to attach
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    const hasIframe =
+      (await page.locator('iframe[src*="flow-applet-runner"], iframe[src*="scf.usercontent.goog"]').count().catch(() => 0)) > 0;
+    if (hasIframe) {
+      logs.push(`Flow applet iframe attached at URL: ${page.url()}`);
+      await page.waitForTimeout(1800);
+      break;
+    }
+    await page.waitForTimeout(1200);
+  }
 }
 
 async function resolveFlowScope(page, logs) {
@@ -249,6 +339,18 @@ async function resolveFlowScope(page, logs) {
 async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
   if (!filePath || !fs.existsSync(filePath)) return false;
   try {
+    // 1) Try direct hidden/inline input[type="file"] inside the container matching slotLabel
+    const containerFileInput = scope
+      .locator(`div:has-text("${slotLabel}") input[type="file"], label:has-text("${slotLabel}") input[type="file"], section:has-text("${slotLabel}") input[type="file"]`)
+      .last();
+    if ((await containerFileInput.count().catch(() => 0)) > 0) {
+      await containerFileInput.setInputFiles(filePath);
+      logs.push(`Uploaded file to slot "${slotLabel}" via direct input[type=file]`);
+      await page.waitForTimeout(700);
+      return true;
+    }
+
+    // 2) Fallback: click label/button and intercept filechooser
     const btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}"), div:has-text("${slotLabel}")`).last();
     if ((await btn.count()) > 0) {
       const [chooser] = await Promise.all([
@@ -317,7 +419,8 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       });
     }
 
-    // Target inside Google Flow cross-origin applet iframe
+    // Enter shared tool project if interstitial is displayed, then target cross-origin iframe
+    await enterGoogleFlowSharedTool(page, logs);
     const scope = await resolveFlowScope(page, logs);
     await page.waitForTimeout(1500);
 
@@ -373,7 +476,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
         for (const item of logoTargets) {
           if (!item?.logoUrl) continue;
           try {
-            const tmpLogo = await downloadImageToTemp(item.logoUrl, `${jobId}_logo_${String(item.id || "c").replace(/[^a-z0-9_]/gi, "")}`);
+            const tmpLogo = await downloadImageToTemp(item.logoUrl, `${jobId}_logo_${String(item.id || "c").replace(/[^a-z0-9_]/gi, "")}`, page, logs);
             if (tmpLogo) {
               tempFiles.push(tmpLogo);
               await uploadToSlotByLabel(page, scope, "شعارات العيادات", tmpLogo, logs);
@@ -429,7 +532,7 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
       for (const slot of slotMap) {
         if (!slot.url) continue;
         try {
-          const tmp = await downloadImageToTemp(slot.url, `${jobId}_${slot.prefix}`);
+          const tmp = await downloadImageToTemp(slot.url, `${jobId}_${slot.prefix}`, page, logs);
           if (tmp) {
             tempFiles.push(tmp);
             await uploadToSlotByLabel(page, scope, slot.label, tmp, logs);
@@ -610,6 +713,113 @@ app.get("/api/downloads/:filename", requireWorkerSecret, (req, res) => {
     return res.status(404).json({ ok: false, error: "File not found" });
   }
   return res.sendFile(fullPath);
+});
+
+// Read-only live DOM inspection inside a logged-in Google Flow tool (never clicks Generate)
+app.post("/api/flow/inspect-tool", requireWorkerSecret, async (req, res) => {
+  const toolUrl = String(req.body?.toolUrl || "").trim();
+  if (!/^https?:\/\//i.test(toolUrl)) {
+    return res.status(400).json({ ok: false, error: "Valid toolUrl required" });
+  }
+  const logs = [];
+  let tmpPage = null;
+  try {
+    const basePage = await ensureBrowserPage();
+    tmpPage = await basePage.context().newPage();
+    await tmpPage.goto(toolUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await tmpPage.waitForTimeout(3000);
+
+    const outerText = await tmpPage.evaluate(() => document.body?.innerText?.slice(0, 3000) || "").catch(() => "");
+    const gate = detectHumanVerificationGate(tmpPage.url(), outerText);
+    if (gate) {
+      return res.json({
+        ok: false,
+        status: "awaiting_human_login",
+        gateType: gate,
+        currentUrl: tmpPage.url(),
+        logs,
+        textSample: outerText.slice(0, 600),
+      });
+    }
+
+    await enterGoogleFlowSharedTool(tmpPage, logs);
+    const hasIframe =
+      (await tmpPage.locator('iframe[src*="flow-applet-runner"], iframe[src*="scf.usercontent.goog"]').count().catch(() => 0)) > 0;
+    let iframeSrc = "";
+    if (hasIframe) {
+      iframeSrc = await tmpPage
+        .locator('iframe[src*="flow-applet-runner"], iframe[src*="scf.usercontent.goog"]')
+        .first()
+        .getAttribute("src")
+        .catch(() => "");
+    }
+
+    const inspectScope = async (target) => {
+      const buttons = [];
+      const btnLoc = target.locator("button");
+      const btnCount = Math.min(await btnLoc.count().catch(() => 0), 80);
+      for (let i = 0; i < btnCount; i++) {
+        const txt = ((await btnLoc.nth(i).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+        if (txt) buttons.push(txt.slice(0, 80));
+      }
+
+      const inputs = [];
+      const inpLoc = target.locator("input");
+      const inpCount = Math.min(await inpLoc.count().catch(() => 0), 40);
+      for (let i = 0; i < inpCount; i++) {
+        const el = inpLoc.nth(i);
+        const type = (await el.getAttribute("type").catch(() => "text")) || "text";
+        const placeholder = (await el.getAttribute("placeholder").catch(() => "")) || "";
+        inputs.push({ type, placeholder: placeholder.slice(0, 80) });
+      }
+
+      const textareas = [];
+      const taLoc = target.locator("textarea");
+      const taCount = Math.min(await taLoc.count().catch(() => 0), 20);
+      for (let i = 0; i < taCount; i++) {
+        const placeholder = (await taLoc.nth(i).getAttribute("placeholder").catch(() => "")) || "";
+        textareas.push({ placeholder: placeholder.slice(0, 80) });
+      }
+
+      const fileInputsCount = await target.locator('input[type="file"]').count().catch(() => 0);
+
+      const labels = [];
+      const lblLoc = target.locator("label");
+      const lblCount = Math.min(await lblLoc.count().catch(() => 0), 40);
+      for (let i = 0; i < lblCount; i++) {
+        const txt = ((await lblLoc.nth(i).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+        if (txt) labels.push(txt.slice(0, 80));
+      }
+
+      const textSample = ((await target.locator("body").innerText().catch(() => "")) || "").slice(0, 1800);
+      return {
+        buttons: [...new Set(buttons)],
+        inputs,
+        textareas,
+        fileInputsCount,
+        labels: [...new Set(labels)],
+        textSample,
+      };
+    };
+
+    const scope = await resolveFlowScope(tmpPage, logs);
+    const dom = await inspectScope(scope);
+    const screenshotDataUrl = await capturePageScreenshot(tmpPage);
+
+    return res.json({
+      ok: true,
+      currentUrl: tmpPage.url(),
+      hasIframe,
+      iframeSrc: String(iframeSrc || "").slice(0, 160),
+      logs,
+      ...dom,
+      screenshotLength: screenshotDataUrl.length,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Flow tool inspect failed", logs });
+  } finally {
+    if (tmpPage) await tmpPage.close().catch(() => {});
+  }
 });
 
 app.post("/api/ux/inspect", requireWorkerSecret, async (req, res) => {

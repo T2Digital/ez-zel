@@ -9,6 +9,7 @@ import {
   getVirtualComputerConfig,
   getVirtualComputerStatus,
   navigateVirtualComputer,
+  resolveBrandFlowContext,
   runGoogleFlowVideoJob,
   saveFlowTool,
   signVncToken,
@@ -155,7 +156,23 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       const title = String(req.body?.title || "").trim();
       const autoUploadToShowroom = req.body?.autoUploadToShowroom !== false;
       if (!prompt) return res.status(400).json({ ok: false, error: "يرجى كتابة وصف الفيديو (Prompt)" });
-      const result = await runGoogleFlowVideoJob({ toolId, brandId, prompt, title, autoUploadToShowroom });
+      const result = await runGoogleFlowVideoJob({
+        toolId,
+        brandId,
+        prompt,
+        title,
+        autoUploadToShowroom,
+        logoUrl: req.body?.logoUrl ? String(req.body.logoUrl).trim() : undefined,
+        productImageUrl: req.body?.productImageUrl ? String(req.body.productImageUrl).trim() : undefined,
+        locationImageUrl: req.body?.locationImageUrl ? String(req.body.locationImageUrl).trim() : undefined,
+        actorImageUrl: req.body?.actorImageUrl ? String(req.body.actorImageUrl).trim() : undefined,
+        dialect: req.body?.dialect ? String(req.body.dialect).trim() : undefined,
+        duration: req.body?.duration ? String(req.body.duration).trim() : undefined,
+        aspectRatio: req.body?.aspectRatio ? String(req.body.aspectRatio).trim() : undefined,
+        resolution: req.body?.resolution ? String(req.body.resolution).trim() : undefined,
+        engine: req.body?.engine ? String(req.body.engine).trim() : undefined,
+        logoMode: req.body?.logoMode ? String(req.body.logoMode).trim() : undefined,
+      });
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Flow execution failed" });
@@ -371,26 +388,36 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     }
   });
 
-  // 3. Per-Brand Organic Pain Swarm (7-Day Trial Sales Engine — 0 EGP Ad Spend)
+  // 2.5 Brand-aware Flow inputs preview (canonical IDs + Studio Media Library assets + Organic Swarm status)
+  app.get("/api/admin/brands/:brandId/flow-inputs", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const brandId = String(req.params.brandId || "").trim();
+      const context = await resolveBrandFlowContext(brandId);
+      return res.json({ ok: true, context });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed resolving brand flow inputs" });
+    }
+  });
+
+  // 3. Per-Brand Dynamic Organic Marketing Swarm (Live AI + auto-wired to Studio & Sales Agent)
   app.post("/api/admin/brands/:brandId/organic-pain-swarm", async (req: Request, res: Response) => {
     const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
     if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
     try {
       const brandId = String(req.params.brandId || "").trim();
-      const { runBrandOrganicPainSwarm } = await import("../services/organicPainSwarmService");
-      const { getUnifiedGrowthBrands } = await import("../services/obsidianVaultService");
-      const found = getUnifiedGrowthBrands().find(
-        (b: any) =>
-          String(b?.id || "").toLowerCase() === brandId.toLowerCase() ||
-          String(b?.slug || "").toLowerCase() === brandId.toLowerCase()
-      );
-      const result = runBrandOrganicPainSwarm({
+      const { runAndWireOrganicSwarmForBrand } = await import("../services/organicPainSwarmService");
+      const result = await runAndWireOrganicSwarmForBrand({
         brandId,
-        brandName: String(req.body?.brandName || found?.name || brandId),
-        businessType: String(req.body?.businessType || found?.businessType || ""),
-        appTemplate: String(req.body?.appTemplate || found?.appTemplate || ""),
-        city: String(req.body?.city || found?.city || "مصر"),
-        liveUrl: String(req.body?.liveUrl || found?.liveUrl || found?.appUrl || "https://t2os.app"),
+        brandName: req.body?.brandName ? String(req.body.brandName) : undefined,
+        businessType: req.body?.businessType ? String(req.body.businessType) : undefined,
+        appTemplate: req.body?.appTemplate ? String(req.body.appTemplate) : undefined,
+        city: req.body?.city ? String(req.body.city) : undefined,
+        dialect: req.body?.dialect ? String(req.body.dialect) : undefined,
+        liveUrl: req.body?.liveUrl ? String(req.body.liveUrl) : undefined,
+        syncToStudio: req.body?.syncToStudio !== false,
+        syncToAgent: req.body?.syncToAgent !== false,
       });
       return res.json(result);
     } catch (err: any) {

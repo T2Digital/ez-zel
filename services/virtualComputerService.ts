@@ -242,6 +242,156 @@ export async function inspectUrlWithVirtualComputer(url: string) {
   }
 }
 
+function normVcBrandKey(s: any): string {
+  return String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+const DENTAL_6_CANONICAL_SET = new Set([
+  "alshomoukhdentistry",
+  "crystalteeth",
+  "socotradental",
+  "alkhaligdental",
+  "dentaldistrict",
+  "meccadental",
+]);
+
+export interface BrandFlowContext {
+  canonicalId: string;
+  slug: string;
+  brandName: string;
+  industry: string;
+  phone: string;
+  slogan: string;
+  city: string;
+  dialect: string;
+  appTemplate: string;
+  liveUrl: string;
+  titoStudioClinicId: string;
+  agentBrandId: string;
+  isDental6Clinic: boolean;
+  logoUrl: string;
+  productImageUrl: string;
+  locationImageUrl: string;
+  actorImageUrl: string;
+  mediaAssets: {
+    products: Array<{ id: string; url: string; name: string; price?: string }>;
+    places: Array<{ id: string; url: string; name: string }>;
+    staff: Array<{ id: string; url: string; name: string }>;
+    other: Array<{ id: string; url: string; name: string }>;
+  };
+  lastOrganicSwarmAt: string | null;
+  organicSwarmSource: string | null;
+  organicSwarmPainCount: number;
+}
+
+export async function resolveBrandFlowContext(rawBrandId?: string): Promise<BrandFlowContext> {
+  const { getBrandRegistryState } = await import("./brandRegistryService");
+  const targetQuery = String(rawBrandId || "t2_digital_os").trim() || "t2_digital_os";
+  const qKey = normVcBrandKey(targetQuery);
+
+  const regState = getBrandRegistryState();
+  const regEntries = Object.values(regState?.brands || {});
+  const regEntry = regEntries.find(
+    (e) =>
+      normVcBrandKey(e.canonicalId) === qKey ||
+      normVcBrandKey(e.slug) === qKey ||
+      normVcBrandKey(e.titoStudioClinicId) === qKey ||
+      normVcBrandKey(e.agentBrandId) === qKey ||
+      (Array.isArray(e.mergedFromIds) && e.mergedFromIds.some((m) => normVcBrandKey(m) === qKey))
+  );
+
+  const brands = getUnifiedGrowthBrands();
+  const matchedBrand: any = brands.find(
+    (b: any) =>
+      normVcBrandKey(b?.id) === qKey ||
+      normVcBrandKey(b?.slug) === qKey ||
+      (regEntry &&
+        (normVcBrandKey(b?.id) === normVcBrandKey(regEntry.canonicalId) ||
+          normVcBrandKey(b?.slug) === normVcBrandKey(regEntry.slug)))
+  );
+
+  const canonicalId = String(regEntry?.canonicalId || matchedBrand?.id || matchedBrand?.slug || targetQuery).trim();
+  const slug = String(regEntry?.slug || matchedBrand?.slug || canonicalId).trim();
+  const titoStudioClinicId = String(regEntry?.titoStudioClinicId || matchedBrand?.titoStudioClinicId || canonicalId).trim();
+  const agentBrandId = String(regEntry?.agentBrandId || matchedBrand?.agentBrandId || slug || canonicalId).trim();
+
+  let studioBrand: any = null;
+  let mediaAssets: BrandFlowContext["mediaAssets"] = { products: [], places: [], staff: [], other: [] };
+
+  try {
+    const [sbRes, mediaRes]: any[] = await Promise.all([
+      titoStudioApi.getBrand(titoStudioClinicId).catch(() => null),
+      titoStudioApi.getBrandMediaAssets(titoStudioClinicId).catch(() => null),
+    ]);
+    studioBrand = sbRes?.brand || null;
+    if (mediaRes?.grouped) {
+      const pick = (arr: any[]) =>
+        (Array.isArray(arr) ? arr : [])
+          .filter((a) => a?.url && /^https?:\/\//i.test(String(a.url)))
+          .slice(0, 12)
+          .map((a) => ({
+            id: String(a.id || ""),
+            url: String(a.url),
+            name: String(a.name || ""),
+            ...(a.price ? { price: String(a.price) } : {}),
+          }));
+      mediaAssets = {
+        products: pick(mediaRes.grouped.products),
+        places: pick(mediaRes.grouped.places),
+        staff: pick(mediaRes.grouped.staff),
+        other: pick(mediaRes.grouped.other),
+      };
+    }
+  } catch {}
+
+  const brandName = String(studioBrand?.name || regEntry?.name || matchedBrand?.name || canonicalId).trim();
+  const industry = String(studioBrand?.industry || regEntry?.businessType || matchedBrand?.businessType || "تجارة وخدمات").trim();
+  const phone = String(studioBrand?.whatsappNumber || studioBrand?.phone || matchedBrand?.phone || matchedBrand?.whatsapp || "").trim();
+  const slogan = String(studioBrand?.slogan || matchedBrand?.slogan || "").trim();
+  const city = String(matchedBrand?.city || matchedBrand?.location || "مصر").trim();
+  const dialect = String(matchedBrand?.dialect || "مصري").trim();
+  const appTemplate = String(regEntry?.appTemplate || matchedBrand?.appTemplate || "").trim();
+  const liveUrl = String(regEntry?.dedicatedLiveUrl || regEntry?.appUrl || matchedBrand?.liveUrl || matchedBrand?.vercelUrl || "https://t2os.app").trim();
+
+  const logoUrl = String(studioBrand?.logoUrl || studioBrand?.logo || matchedBrand?.logoUrl || matchedBrand?.logo || "").trim();
+  const catalogImg = String(
+    matchedBrand?.productsCatalog?.find((p: any) => p?.imageUrl || p?.image)?.imageUrl ||
+      matchedBrand?.productsCatalog?.find((p: any) => p?.image)?.image ||
+      ""
+  ).trim();
+  const productImageUrl = mediaAssets.products[0]?.url || catalogImg || "";
+  const locationImageUrl = mediaAssets.places[0]?.url || String(matchedBrand?.heroImage || "").trim() || "";
+  const actorImageUrl = mediaAssets.staff[0]?.url || "";
+
+  const isDental6Clinic =
+    DENTAL_6_CANONICAL_SET.has(normVcBrandKey(canonicalId)) ||
+    DENTAL_6_CANONICAL_SET.has(normVcBrandKey(slug));
+
+  return {
+    canonicalId,
+    slug,
+    brandName,
+    industry,
+    phone,
+    slogan,
+    city,
+    dialect,
+    appTemplate,
+    liveUrl,
+    titoStudioClinicId: String(studioBrand?.id || titoStudioClinicId),
+    agentBrandId,
+    isDental6Clinic,
+    logoUrl,
+    productImageUrl,
+    locationImageUrl,
+    actorImageUrl,
+    mediaAssets,
+    lastOrganicSwarmAt: matchedBrand?.lastOrganicSwarmAt ? String(matchedBrand.lastOrganicSwarmAt) : null,
+    organicSwarmSource: matchedBrand?.organicSwarm?.source ? String(matchedBrand.organicSwarm.source) : null,
+    organicSwarmPainCount: Array.isArray(matchedBrand?.organicSwarm?.painPoints) ? matchedBrand.organicSwarm.painPoints.length : 0,
+  };
+}
+
 export async function runGoogleFlowVideoJob(input: {
   toolId: string;
   brandId?: string;
@@ -264,15 +414,10 @@ export async function runGoogleFlowVideoJob(input: {
   const tool = tools.find((t) => t.id === input.toolId) || tools[0];
   const jobId = `flow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  const targetQuery = String(input.brandId || "").trim();
+  const ctx = await resolveBrandFlowContext(input.brandId || "t2_digital_os");
+  const brandId = ctx.canonicalId;
+  const clinicId = ctx.titoStudioClinicId;
   const brands = getUnifiedGrowthBrands();
-  const matchedBrand = brands.find(
-    (b: any) =>
-      String(b?.id || "").toLowerCase() === targetQuery.toLowerCase() ||
-      String(b?.slug || "").toLowerCase() === targetQuery.toLowerCase()
-  );
-  const brandId = String(matchedBrand?.slug || matchedBrand?.id || targetQuery || "t2_digital_os").trim();
-  const clinicId = String(matchedBrand?.titoStudioClinicId || matchedBrand?.id || brandId).trim();
 
   const initialJob: FlowJobRecord = {
     id: jobId,
@@ -281,7 +426,10 @@ export async function runGoogleFlowVideoJob(input: {
     clinicId,
     prompt: String(input.prompt || "").trim(),
     status: "running",
-    logs: [`Started Flow job for tool (${tool?.name || input.toolId}) and brand (${brandId})`],
+    logs: [
+      `Started Flow job for tool (${tool?.name || input.toolId})`,
+      `Resolved brand IDs => canonical=${brandId} | studio=${clinicId} | agent=${ctx.agentBrandId}`,
+    ],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -303,6 +451,45 @@ export async function runGoogleFlowVideoJob(input: {
     };
   }
 
+  // Auto-enrich prompt with brand brief if not already present (for Tool #1)
+  const rawPrompt = String(input.prompt || "").trim();
+  const enrichedPrompt =
+    tool?.id === "flow_tool_2" || rawPrompt.includes(ctx.brandName)
+      ? rawPrompt
+      : [
+          `البراند: ${ctx.brandName} | المجال: ${ctx.industry}${ctx.phone ? ` | التواصل: ${ctx.phone}` : ""}${ctx.slogan ? ` | الرسالة: ${ctx.slogan}` : ""}`,
+          `المشهد المطلوب: ${rawPrompt}`,
+        ].join("\n");
+
+  let clinicLogos: Array<{ id: string; name: string; logoUrl: string }> | undefined;
+  if (tool?.id === "flow_tool_2") {
+    const localLogos = brands
+      .filter((b: any) => DENTAL_6_CANONICAL_SET.has(normVcBrandKey(b?.id || b?.slug || "")))
+      .map((b: any) => ({
+        id: String(b?.slug || b?.id || ""),
+        name: String(b?.name || ""),
+        logoUrl: String(b?.logoUrl || b?.logo || "").trim(),
+      }))
+      .filter((c: any) => c.logoUrl);
+
+    if (localLogos.length < 6) {
+      try {
+        const stList: any = await titoStudioApi.listBrands().catch(() => null);
+        const arr = Array.isArray(stList?.brands) ? stList.brands : [];
+        const seen = new Set(localLogos.map((c) => normVcBrandKey(c.id)));
+        for (const sb of arr) {
+          const sk = normVcBrandKey(sb?.slug || sb?.id || "");
+          const slogo = String(sb?.logoUrl || sb?.logo || "").trim();
+          if (slogo && DENTAL_6_CANONICAL_SET.has(sk) && !seen.has(sk)) {
+            localLogos.push({ id: String(sb?.slug || sb?.id), name: String(sb?.name || ""), logoUrl: slogo });
+            seen.add(sk);
+          }
+        }
+      } catch {}
+    }
+    clinicLogos = localLogos;
+  }
+
   try {
     const workerResp = await fetch(`${cfg.url}/api/flow/run`, {
       method: "POST",
@@ -313,36 +500,26 @@ export async function runGoogleFlowVideoJob(input: {
       body: JSON.stringify({
         jobId,
         toolUrl: tool.toolUrl,
-        prompt: input.prompt,
+        prompt: enrichedPrompt,
         inputSelector: tool.inputSelector || "",
         submitSelector: tool.submitSelector || "",
         downloadSelector: tool.downloadSelector || "",
         timeoutSec: tool.timeoutSec || 360,
-        logoUrl: input.logoUrl || matchedBrand?.logoUrl || matchedBrand?.logo || "",
-        clinicLogos:
-          tool.id === "flow_tool_2"
-            ? brands
-                .filter((b: any) =>
-                  [
-                    "al_shomoukh_dentistry",
-                    "crystal_teeth",
-                    "socotra_dental",
-                    "alkhalig_dental",
-                    "dental_district",
-                    "mecca_dental",
-                  ].includes(String(b?.id || b?.slug || ""))
-                )
-                .map((b: any) => ({
-                  id: String(b?.id || b?.slug || ""),
-                  name: String(b?.name || ""),
-                  logoUrl: String(b?.logoUrl || b?.logo || "").trim(),
-                }))
-                .filter((c: any) => c.logoUrl)
-            : undefined,
-        actorImageUrl: input.actorImageUrl || "",
-        productImageUrl: input.productImageUrl || matchedBrand?.productsCatalog?.[0]?.imageUrl || "",
-        locationImageUrl: input.locationImageUrl || "",
-        dialect: input.dialect || "مصري",
+        logoUrl: input.logoUrl || ctx.logoUrl,
+        clinicLogos,
+        brandMeta: {
+          canonicalId: ctx.canonicalId,
+          brandName: ctx.brandName,
+          titoStudioClinicId: ctx.titoStudioClinicId,
+          industry: ctx.industry,
+          phone: ctx.phone,
+          slogan: ctx.slogan,
+          targetClinicName: ctx.isDental6Clinic ? ctx.brandName : "",
+        },
+        actorImageUrl: input.actorImageUrl || ctx.actorImageUrl,
+        productImageUrl: input.productImageUrl || ctx.productImageUrl,
+        locationImageUrl: input.locationImageUrl || ctx.locationImageUrl,
+        dialect: input.dialect || ctx.dialect || "مصري",
         duration: input.duration || "8 ثوانٍ",
         aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
         resolution: input.resolution || "720p",

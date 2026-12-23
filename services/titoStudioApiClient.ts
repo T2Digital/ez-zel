@@ -287,7 +287,11 @@ export const titoStudioApi = {
       providerSettings: providerSettings || { provider: "t2_agent_baileys" },
     }),
 
-  // --- 9. Cloud Storage & Scraper ---
+  // --- 9. Cloud Storage, Media Library & Scraper ---
+  getBrandMediaAssets: (clinicId: string) =>
+    studioRequest("GET", "/api/media", undefined, { clinicId }, 10000),
+  syncOrganicSwarmToStudio: (clinicId: string, payload: Record<string, any>) =>
+    studioRequest("POST", `/api/brands/${encodeURIComponent(clinicId)}/organic-swarm`, payload, undefined, 12000),
   uploadMediaAsset: (data: string, fileName: string) =>
     studioRequest("POST", "/api/upload", { data, fileName }),
   testStorageBucket: (storageConfig: Record<string, any>) =>
@@ -311,11 +315,17 @@ export const titoStudioApi = {
     const base = getTitoStudioBaseUrl();
     const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
     const aliasMap: Record<string, string> = {
-      titomedia: "tito_media",
-      t2media: "tito_media",
-      t2studio: "tito_media",
+      titomedia: "brand_1779847291377",
+      t2media: "brand_1779847291377",
+      t2studio: "brand_1779847291377",
       t2digitalos: "t2_digital_os",
-      cleanmaster: "clean_master",
+      cleanmaster: "clean-master",
+      crystalteeth: "2",
+      alkhaligdental: "4",
+      alshomoukhdentistry: "al-shomoukh-dentistry",
+      socotradental: "socotra-dental",
+      dentaldistrict: "dental-district",
+      meccadental: "mecca-dental",
       autohouse: "brand_1794892093806",
       alkhedr: "brand_1785774967683",
       kyan: "brand_1782148514207",
@@ -325,7 +335,7 @@ export const titoStudioApi = {
       almeshwar: "brand_1789888817820",
       cryptobelarabi: "brand_1779846650608",
     };
-    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "tito_media");
+    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "brand_1779847291377");
     const isPublicClientView = view === "clientPortal" || view === "showroom";
     const qs = new URLSearchParams({
       embed: "1",
@@ -347,11 +357,17 @@ export const titoStudioApi = {
     const base = getTitoStudioBaseUrl();
     const norm = String(clinicId || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
     const aliasMap: Record<string, string> = {
-      titomedia: "tito_media",
-      t2media: "tito_media",
-      t2studio: "tito_media",
+      titomedia: "brand_1779847291377",
+      t2media: "brand_1779847291377",
+      t2studio: "brand_1779847291377",
       t2digitalos: "t2_digital_os",
-      cleanmaster: "clean_master",
+      cleanmaster: "clean-master",
+      crystalteeth: "2",
+      alkhaligdental: "4",
+      alshomoukhdentistry: "al-shomoukh-dentistry",
+      socotradental: "socotra-dental",
+      dentaldistrict: "dental-district",
+      meccadental: "mecca-dental",
       autohouse: "brand_1794892093806",
       alkhedr: "brand_1785774967683",
       kyan: "brand_1782148514207",
@@ -361,7 +377,7 @@ export const titoStudioApi = {
       almeshwar: "brand_1789888817820",
       cryptobelarabi: "brand_1779846650608",
     };
-    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "tito_media");
+    const safeClinicId = aliasMap[norm] || (clinicId && clinicId !== "1" ? clinicId : "brand_1779847291377");
     const isPublicClientView = view === "clientPortal" || view === "showroom";
     const qs = new URLSearchParams({
       view: view || "calendar",
@@ -383,6 +399,8 @@ export const titoStudioApi = {
     city?: string;
     dialect?: string;
     productsSample?: string[];
+    organicPainPoints?: string[];
+    trendingAngles?: string[];
     planMode?: "trial_3" | "paid_monthly";
     planId?: string;
     targetDesignsCount?: number;

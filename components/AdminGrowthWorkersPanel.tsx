@@ -33,7 +33,20 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   const [vcFullScreen, setVcFullScreen] = useState(false);
   const [navUrl, setNavUrl] = useState('https://flow.google.com/shared/tool/7805d68f-1983-4937-982c-c72e33d41810');
   const [runToolId, setRunToolId] = useState('flow_tool_1');
-  const [runBrandId, setRunBrandId] = useState('t2_digital_os');
+  const [runBrandId, setRunBrandId] = useState(() => {
+    try {
+      return localStorage.getItem('t2_active_brand_id') || 't2_digital_os';
+    } catch {
+      return 't2_digital_os';
+    }
+  });
+  const [flowBrandContext, setFlowBrandContext] = useState<any>(null);
+  const [flowBrandLoading, setFlowBrandLoading] = useState(false);
+  const [selectedProductUrl, setSelectedProductUrl] = useState('');
+  const [selectedLocationUrl, setSelectedLocationUrl] = useState('');
+  const [selectedActorUrl, setSelectedActorUrl] = useState('');
+  const [swarmBusy, setSwarmBusy] = useState(false);
+  const [lastSwarmSummary, setLastSwarmSummary] = useState<any>(null);
   const [runPrompt, setRunPrompt] = useState('');
   const [runTitle, setRunTitle] = useState('');
   const [vcBusy, setVcBusy] = useState(false);
@@ -111,6 +124,73 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Listen to currently open brand synced from Jarvis Battle Station
+  useEffect(() => {
+    const onActiveBrandChanged = (evt: Event) => {
+      const nextId = String((evt as CustomEvent)?.detail?.brandId || '').trim();
+      if (nextId && nextId !== '__ALL__' && nextId !== '__all__') {
+        setRunBrandId(nextId);
+      }
+    };
+    window.addEventListener('t2_active_brand_changed', onActiveBrandChanged);
+    return () => window.removeEventListener('t2_active_brand_changed', onActiveBrandChanged);
+  }, []);
+
+  const loadFlowBrandContext = useCallback(async (targetId: string) => {
+    if (!targetId) return;
+    setFlowBrandLoading(true);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch(`/api/admin/brands/${encodeURIComponent(targetId)}/flow-inputs`, { headers });
+      const data = await res.json().catch(() => null);
+      if (data?.ok && data.context) {
+        setFlowBrandContext(data.context);
+        setSelectedProductUrl(String(data.context.productImageUrl || ''));
+        setSelectedLocationUrl(String(data.context.locationImageUrl || ''));
+        setSelectedActorUrl(String(data.context.actorImageUrl || ''));
+      }
+    } catch {
+    } finally {
+      setFlowBrandLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (runBrandId) {
+      try { localStorage.setItem('t2_active_brand_id', runBrandId); } catch {}
+      loadFlowBrandContext(runBrandId);
+    }
+  }, [runBrandId, loadFlowBrandContext]);
+
+  const handleRunOrganicSwarmForBrand = async () => {
+    if (!runBrandId) return;
+    setSwarmBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch(`/api/admin/brands/${encodeURIComponent(runBrandId)}/organic-pain-swarm`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ syncToStudio: true, syncToAgent: true }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        setLastSwarmSummary(data);
+        setStatusMsg({
+          type: 'ok',
+          text: `تم تشغيل ومزامنة سرب الأورجانيك لـ ${data.brandName} (${data.source === 'gemini_live_search' ? 'بحث حي AI' : 'خطة القطاع'}) • الاستوديو: ${data.wiring?.studioSynced ? '✅' : '⚠️'} • وكيل المبيعات: ${data.wiring?.agentSynced ? '✅' : '⚠️'}`,
+        });
+        await loadFlowBrandContext(runBrandId);
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر تشغيل سرب الأورجانيك' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تشغيل سرب الأورجانيك' });
+    } finally {
+      setSwarmBusy(false);
+    }
+  };
 
   const handleSaveTool = async (tool: any) => {
     setVcBusy(true);
@@ -192,6 +272,11 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
           prompt: runPrompt,
           title: runTitle,
           autoUploadToShowroom: true,
+          logoUrl: flowBrandContext?.logoUrl || undefined,
+          productImageUrl: selectedProductUrl || undefined,
+          locationImageUrl: selectedLocationUrl || undefined,
+          actorImageUrl: selectedActorUrl || undefined,
+          dialect: flowBrandContext?.dialect || undefined,
         }),
       });
       const data = await res.json();
@@ -532,6 +617,104 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                     </option>
                   ))}
                 </select>
+              </div>
+              {/* Brand-aware resolved IDs + Auto-pulled Studio Media Library Inputs + Live Organic Swarm */}
+              <div className="rounded-2xl border border-cyan-500/25 bg-black/50 p-3 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {flowBrandContext?.logoUrl ? (
+                      <img
+                        src={flowBrandContext.logoUrl}
+                        alt={flowBrandContext.brandName}
+                        className="w-8 h-8 rounded-lg object-contain bg-white/10 border border-white/15 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 shrink-0 flex items-center justify-center text-[10px] text-white/40">
+                        Logo
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">
+                        {flowBrandLoading ? 'جاري جلب مدخلات البراند...' : flowBrandContext?.brandName || runBrandId}
+                      </p>
+                      <p className="text-[10px] font-mono text-cyan-300/80 truncate" dir="ltr">
+                        ID: {flowBrandContext?.canonicalId || runBrandId} | Studio: {flowBrandContext?.titoStudioClinicId || '-'} | Agent: {flowBrandContext?.agentBrandId || '-'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                {flowBrandContext?.mediaAssets && (
+                  <div className="grid grid-cols-1 gap-1.5 pt-1">
+                    {flowBrandContext.mediaAssets.products?.length > 0 && (
+                      <select
+                        value={selectedProductUrl}
+                        onChange={(e) => setSelectedProductUrl(e.target.value)}
+                        className="w-full bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-emerald-200"
+                      >
+                        <option value="">المنتج التلقائي ({flowBrandContext.mediaAssets.products.length} متاح في الاستوديو)</option>
+                        {flowBrandContext.mediaAssets.products.map((a: any) => (
+                          <option key={a.id} value={a.url}>
+                            منتج: {a.name || a.id}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {flowBrandContext.mediaAssets.places?.length > 0 && (
+                      <select
+                        value={selectedLocationUrl}
+                        onChange={(e) => setSelectedLocationUrl(e.target.value)}
+                        className="w-full bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-sky-200"
+                      >
+                        <option value="">المكان/العيادة التلقائي ({flowBrandContext.mediaAssets.places.length} متاح)</option>
+                        {flowBrandContext.mediaAssets.places.map((a: any) => (
+                          <option key={a.id} value={a.url}>
+                            مقر: {a.name || a.id}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {flowBrandContext.mediaAssets.staff?.length > 0 && (
+                      <select
+                        value={selectedActorUrl}
+                        onChange={(e) => setSelectedActorUrl(e.target.value)}
+                        className="w-full bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-amber-200"
+                      >
+                        <option value="">الممثل/الدكتور التلقائي ({flowBrandContext.mediaAssets.staff.length} متاح)</option>
+                        {flowBrandContext.mediaAssets.staff.map((a: any) => (
+                          <option key={a.id} value={a.url}>
+                            فريق: {a.name || a.id}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {!(
+                      flowBrandContext.mediaAssets.products?.length ||
+                      flowBrandContext.mediaAssets.places?.length ||
+                      flowBrandContext.mediaAssets.staff?.length
+                    ) && (
+                      <p className="text-[10px] text-white/50">
+                        المدخلات الجاهزة: شعار البراند {flowBrandContext.logoUrl ? '✅' : '⚠️'} • صورة منتج {selectedProductUrl ? '✅' : '—'} • مقر/خلفية {selectedLocationUrl ? '✅' : '—'}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRunOrganicSwarmForBrand}
+                  disabled={swarmBusy}
+                  className="w-full py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{swarmBusy ? 'جاري تشغيل ومزامنة السرب...' : 'تشغيل ومزامنة سرب الأورجانيك لهذا البراند'}</span>
+                </button>
+                {(lastSwarmSummary?.wiring || flowBrandContext?.lastOrganicSwarmAt) && (
+                  <p className="text-[10px] text-white/55">
+                    آخر مزامنة سرب:{' '}
+                    {lastSwarmSummary?.wiring
+                      ? `أفكار الاستوديو (+${lastSwarmSummary.wiring.savedIdeasCount ?? 0}) • Agent: ${lastSwarmSummary.wiring.agentSynced ? '✅' : '⚠️'}`
+                      : new Date(flowBrandContext.lastOrganicSwarmAt).toLocaleString('ar-EG')}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] text-white/70 mb-1">عنوان الفيديو (اختياري):</label>

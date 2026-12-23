@@ -134,6 +134,8 @@ export async function conductAIMarketResearchAndStrategy(params: {
   appTemplate?: string;
   city?: string;
   productsSample?: string[];
+  organicPainPoints?: string[];
+  trendingAngles?: string[];
   dialect?: string;
   planMode?: "trial_3" | "paid_8" | "paid_monthly";
   planId?: string;
@@ -154,6 +156,8 @@ export async function conductAIMarketResearchAndStrategy(params: {
     appTemplate = "products_erp",
     city = "مصر",
     productsSample = [],
+    organicPainPoints = [],
+    trendingAngles = [],
     dialect = "اللهجة المصرية الاحترافية",
     planMode = "paid_monthly",
     planId,
@@ -174,6 +178,8 @@ export async function conductAIMarketResearchAndStrategy(params: {
       city,
       dialect,
       productsSample,
+      organicPainPoints,
+      trendingAngles,
       planMode: studioPlanMode,
       planId: resolvedQuota.planId,
       targetDesignsCount: resolvedQuota.designsCount,
@@ -215,6 +221,8 @@ export async function conductAIMarketResearchAndStrategy(params: {
       city,
       dialect,
       productsSample,
+      organicPainPoints,
+      trendingAngles,
       planMode: studioPlanMode,
       planPriceEgp,
       autoEnqueueExecution,
@@ -275,6 +283,27 @@ export async function triggerPostSubscriptionGrowthCycle(input: {
   const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
   const appTemplate = classifyBrandArchetype(brand);
 
+  // Run dynamic Organic Marketing Swarm first & auto-wire to Studio + Sales Agent
+  let swarmPainPoints: string[] = [];
+  let swarmTrendingAngles: string[] = [];
+  try {
+    const { runAndWireOrganicSwarmForBrand } = await import("../services/organicPainSwarmService");
+    const swarmRes = await runAndWireOrganicSwarmForBrand({
+      brandId: brand?.id || input.brandId,
+      brandName,
+      businessType: industry,
+      appTemplate,
+      city,
+      productsSample,
+      syncToStudio: true,
+      syncToAgent: true,
+    });
+    swarmPainPoints = swarmRes.painPoints || [];
+    swarmTrendingAngles = swarmRes.trendingAngles || [];
+  } catch (swErr: any) {
+    console.warn(`[Orchestration] Post-subscription organic swarm skipped for ${input.brandId}:`, swErr?.message);
+  }
+
   const strategyPack = await conductAIMarketResearchAndStrategy({
     clinicId,
     brandName,
@@ -282,6 +311,8 @@ export async function triggerPostSubscriptionGrowthCycle(input: {
     appTemplate,
     city,
     productsSample,
+    organicPainPoints: swarmPainPoints,
+    trendingAngles: swarmTrendingAngles,
     planMode: "paid_8",
     planPriceEgp: input.planPriceEgp,
     autoEnqueueExecution: true,
@@ -322,6 +353,8 @@ export async function triggerTrialOnboardingCycle(input: {
   industry?: string;
   city?: string;
   productsSample?: string[];
+  organicPainPoints?: string[];
+  trendingAngles?: string[];
   dialect?: string;
 }): Promise<{
   ok: boolean;
@@ -351,6 +384,29 @@ export async function triggerTrialOnboardingCycle(input: {
   const clinicId = String(brand?.titoStudioClinicId || brand?.id || input.brandId);
   const appTemplate = classifyBrandArchetype(brand);
 
+  // Run dynamic Organic Marketing Swarm first (non-blocking guard) & feed its pain points/trends into Studio Strategy
+  let trialSwarmPains: string[] = [];
+  let trialSwarmTrends: string[] = [];
+  try {
+    const { runAndWireOrganicSwarmForBrand } = await import("../services/organicPainSwarmService");
+    const swarmRes = await runAndWireOrganicSwarmForBrand({
+      brandId: brand?.id || input.brandId,
+      brandName,
+      businessType: industry,
+      appTemplate,
+      city,
+      dialect: input.dialect || brand?.dialect,
+      liveUrl: brand?.liveUrl || brand?.vercelUrl,
+      productsSample,
+      syncToStudio: true,
+      syncToAgent: true,
+    });
+    trialSwarmPains = swarmRes.painPoints || [];
+    trialSwarmTrends = swarmRes.trendingAngles || [];
+  } catch (swErr: any) {
+    console.warn(`[Orchestration] Trial organic swarm skipped for ${input.brandId}:`, swErr?.message);
+  }
+
   // Full 3-item strategy plan (2 designs + 1 reel) is saved for the free week,
   // but ONLY the 1st design image is generated automatically on signup so paid quota stays protected
   // until the admin triggers the remaining week content.
@@ -361,6 +417,8 @@ export async function triggerTrialOnboardingCycle(input: {
     appTemplate,
     city,
     productsSample,
+    organicPainPoints: trialSwarmPains,
+    trendingAngles: trialSwarmTrends,
     dialect: input.dialect || brand?.dialect || "اللهجة المصرية الاحترافية",
     planMode: "trial_3",
     planPriceEgp: 0,

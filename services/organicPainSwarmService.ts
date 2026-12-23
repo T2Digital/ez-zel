@@ -26,6 +26,7 @@ export interface OrganicPainSwarmResult {
   city: string;
   liveUrl: string;
   adSpendEgp: 0;
+  source?: "gemini_live_search" | "vertical_fallback";
   painPoints: string[];
   trendingAngles: string[];
   commentIntentRules: {
@@ -49,8 +50,19 @@ export interface OrganicPainSwarmResult {
     hook: string;
     solution: string;
     cta: string;
+    visualPrompt?: string;
+    painPoint?: string;
   }>;
   whatsappClosingScript: string;
+  wiring?: {
+    persisted: boolean;
+    studioSynced: boolean;
+    studioClinicId?: string;
+    savedIdeasCount?: number;
+    agentSynced: boolean;
+    agentBrandId?: string;
+    errorNotes?: string[];
+  };
   generatedAt: string;
 }
 
@@ -432,6 +444,280 @@ export function runBrandOrganicPainSwarm(params: {
     },
     contentPack: playbook.contentPack,
     whatsappClosingScript: playbook.closing(params.brandName, liveUrl),
+    source: "vertical_fallback",
     generatedAt: new Date().toISOString(),
   };
+}
+
+function normBrandKey(s: any): string {
+  return String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+function buildAgentSwarmKnowledgeBlock(swarm: OrganicPainSwarmResult): string {
+  const startTag = "[T2OS_ORGANIC_SWARM_RULES]";
+  const endTag = "[/T2OS_ORGANIC_SWARM_RULES]";
+  const lines = [
+    startTag,
+    `آخر تحديث لسرب التسويق الأورجانيك: ${swarm.generatedAt}`,
+    `المصدر: ${swarm.source === "gemini_live_search" ? "بحث حي بالذكاء الاصطناعي (Google Search)" : "خطة القطاع المعتمدة"}`,
+    `العرض المجاني لجذب العملاء (Lead Magnet): ${swarm.freeLeadMagnet.title} — ${swarm.freeLeadMagnet.description}`,
+    `كلمات نية الشراء في التعليقات: ${swarm.commentIntentRules.keywords.join("، ")}`,
+    `قالب الرد العام على التعليق: ${swarm.commentIntentRules.publicReplyTemplate}`,
+    `قالب رسالة الخاص (DM) بالعرض المجاني: ${swarm.commentIntentRules.dmOfferTemplate}`,
+    `نقاط ألم الجمهور المرصودة:\n${swarm.painPoints.map((p) => `- ${p}`).join("\n")}`,
+    `المواضيع والزوايا الرائجة حالياً:\n${swarm.trendingAngles.map((a) => `- ${a}`).join("\n")}`,
+    `سكريبت إغلاق الواتساب:\n${swarm.whatsappClosingScript}`,
+    endTag,
+  ];
+  return lines.join("\n");
+}
+
+/**
+ * Dynamic End-to-End Organic Marketing Swarm Runner & Auto-Wirer:
+ * 1) Resolves canonical 3-system brand IDs (Ez-Zel / Tito Studio / T2 Sales Agent)
+ * 2) Runs live Gemini + Google Search Grounding (merging cleanly over 7-vertical fallback)
+ * 3) Persists intelligence into Ez-Zel brand state
+ * 4) Syncs blueprint & deduplicated approved ideas into Tito Studio (/api/brands/:id/organic-swarm)
+ * 5) Injects comment-intent keywords, public/DM offer rules & pain points into T2 Sales Agent (brands.update)
+ */
+export async function runAndWireOrganicSwarmForBrand(input: {
+  brandId: string;
+  brandName?: string;
+  businessType?: string;
+  appTemplate?: string;
+  city?: string;
+  dialect?: string;
+  liveUrl?: string;
+  productsSample?: string[];
+  syncToStudio?: boolean;
+  syncToAgent?: boolean;
+  forceAi?: boolean;
+}): Promise<OrganicPainSwarmResult> {
+  const { getBrandRegistryState } = await import("./brandRegistryService");
+  const { getUnifiedGrowthBrands, persistBrandUpdateAcrossEcosystem } = await import("./obsidianVaultService");
+  const { titoStudioApi } = await import("./titoStudioApiClient");
+  const { t2AgentApi } = await import("./t2AgentApiClient");
+
+  const queryKey = normBrandKey(input.brandId);
+  const regState = getBrandRegistryState();
+  const regList = Object.values(regState?.brands || {});
+  const regEntry = regList.find(
+    (e) =>
+      normBrandKey(e.canonicalId) === queryKey ||
+      normBrandKey(e.slug) === queryKey ||
+      normBrandKey(e.titoStudioClinicId) === queryKey ||
+      normBrandKey(e.agentBrandId) === queryKey ||
+      (Array.isArray(e.mergedFromIds) && e.mergedFromIds.some((m) => normBrandKey(m) === queryKey))
+  );
+
+  const unifiedBrands = getUnifiedGrowthBrands();
+  const brand = unifiedBrands.find(
+    (b: any) =>
+      normBrandKey(b?.id) === queryKey ||
+      normBrandKey(b?.slug) === queryKey ||
+      (regEntry &&
+        (normBrandKey(b?.id) === normBrandKey(regEntry.canonicalId) ||
+          normBrandKey(b?.slug) === normBrandKey(regEntry.slug)))
+  );
+
+  const canonicalId = String(regEntry?.canonicalId || brand?.id || brand?.slug || input.brandId).trim();
+  const studioClinicId = String(regEntry?.titoStudioClinicId || (brand as any)?.titoStudioClinicId || canonicalId).trim();
+  const agentBrandId = String(regEntry?.agentBrandId || (brand as any)?.agentBrandId || regEntry?.slug || brand?.slug || canonicalId).trim();
+  const brandName = String(input.brandName || regEntry?.name || brand?.name || canonicalId).trim();
+  const businessType = String(input.businessType || regEntry?.businessType || brand?.businessType || "تجارة وخدمات").trim();
+  const appTemplate = String(input.appTemplate || regEntry?.appTemplate || (brand as any)?.appTemplate || "").trim();
+  const city = String(input.city || (brand as any)?.city || (brand as any)?.location || "مصر").trim();
+  const dialect = String(input.dialect || (brand as any)?.dialect || "اللهجة المصرية الاحترافية").trim();
+  const liveUrl = String(
+    input.liveUrl || regEntry?.dedicatedLiveUrl || regEntry?.appUrl || (brand as any)?.liveUrl || (brand as any)?.vercelUrl || "https://t2os.app"
+  ).trim();
+  const productsSample = (
+    Array.isArray(input.productsSample) && input.productsSample.length > 0
+      ? input.productsSample
+      : Array.isArray((brand as any)?.productsCatalog)
+        ? (brand as any).productsCatalog.map((p: any) => String(p?.name || p || "").trim())
+        : []
+  )
+    .filter(Boolean)
+    .slice(0, 8);
+
+  const baseResult = runBrandOrganicPainSwarm({
+    brandId: canonicalId,
+    brandName,
+    businessType,
+    appTemplate,
+    city,
+    liveUrl,
+  });
+
+  let finalResult: OrganicPainSwarmResult = { ...baseResult };
+
+  // Dynamic AI discovery with Google Search Grounding
+  try {
+    const { GoogleGenAI } = await import("@google/genai");
+    const {
+      ACTIVE_GEMINI_TEXT_MODELS,
+      getNextHealthyGeminiKey,
+      markGeminiKeyFailure,
+      markGeminiKeySuccess,
+    } = await import("./geminiKeyPool");
+
+    const model = ACTIVE_GEMINI_TEXT_MODELS[0] || "gemini-2.5-flash";
+    const apiKey = getNextHealthyGeminiKey(model);
+    if (apiKey) {
+      const prompt = `أنت قائد "سرب التسويق الأورجانيك" في منظومة T2OS. ابحث في الويب والسوق الفعلي عن أحدث آلام العملاء والمواضيع الرائجة لهذا البراند واصنع خطة استحواذ عضوية جاهزة للربط الفوري مع الاستوديو ووكيل المبيعات.
+البراند: ${brandName}
+المجال: ${businessType}
+المدينة/السوق: ${city}
+اللهجة: ${dialect}
+الرابط الحي: ${liveUrl}
+أمثلة المنتجات/الخدمات: ${productsSample.join("، ") || "الخدمات الرئيسية"}
+
+أرجع JSON صالح فقط (بدون أي نص أو markdown خارجه) بهذا الهيكل الدقيق:
+{
+  "painPoints": ["ألم حقيقي ملموس 1", "ألم 2", "ألم 3", "ألم 4"],
+  "trendingAngles": ["زاوية ترند حالية 1", "زاوية ترند 2", "زاوية ترند 3"],
+  "commentIntentRules": {
+    "keywords": ["كلمة1", "كلمة2", "كلمة3", "كلمة4", "كلمة5", "كلمة6"],
+    "publicReplyTemplate": "رد عام مختصر وودي على التعليق يدعو لتفقد الخاص/الواتساب",
+    "dmOfferTemplate": "رسالة خاص احترافية تتضمن ${brandName} وعرضاً مجانياً واضحاً والرابط ${liveUrl}"
+  },
+  "freeLeadMagnet": {
+    "title": "عنوان عرض مجاني/استشارة/كشف/معاينة مناسبة للمجال",
+    "description": "وصف قصير لطريقة الاستفادة بدون مخاطرة",
+    "ctaButton": "نص زر الحجز/الطلب"
+  },
+  "contentPack": [
+    { "type": "design", "hook": "عنوان خاطف 1", "solution": "كيف يحل ${brandName} المشكلة", "cta": "دعوة واضحة للفعل", "visualPrompt": "وصف بصري للتصميم", "painPoint": "الألم المستهدف" },
+    { "type": "post", "hook": "عنوان خاطف 2", "solution": "قيمة عملية وتصحيح مفهوم", "cta": "دعوة للتعليق أو واتساب", "visualPrompt": "وصف بصري للبوست", "painPoint": "الألم المستهدف" },
+    { "type": "reel", "hook": "عنوان ريل خاطف 3", "solution": "فكرة مشهد 15 ثانية سريع الانتشار", "cta": "دعوة للرابط ${liveUrl}", "visualPrompt": "وصف مشاهد ريل 9:16", "painPoint": "الألم المستهدف" }
+  ],
+  "whatsappClosingScript": "رسالة إغلاق مبيعات جاهزة للواتساب تتضمن ${brandName} والرابط ${liveUrl}"
+}`;
+      try {
+        const ai = new GoogleGenAI({ apiKey });
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+            temperature: 0.4,
+          },
+        });
+        markGeminiKeySuccess(apiKey, model);
+
+        const rawText = String(response?.text || "").trim();
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const safeStrArr = (v: any, min = 2, max = 10) =>
+            Array.isArray(v) && v.map((x) => String(x || "").trim()).filter(Boolean).length >= min
+              ? v.map((x) => String(x || "").trim()).filter(Boolean).slice(0, max)
+              : null;
+
+          finalResult = {
+            ...baseResult,
+            source: "gemini_live_search",
+            painPoints: safeStrArr(parsed?.painPoints, 2, 6) || baseResult.painPoints,
+            trendingAngles: safeStrArr(parsed?.trendingAngles, 2, 6) || baseResult.trendingAngles,
+            commentIntentRules: {
+              keywords: safeStrArr(parsed?.commentIntentRules?.keywords, 3, 14) || baseResult.commentIntentRules.keywords,
+              publicReplyTemplate:
+                String(parsed?.commentIntentRules?.publicReplyTemplate || "").trim() ||
+                baseResult.commentIntentRules.publicReplyTemplate,
+              dmOfferTemplate:
+                String(parsed?.commentIntentRules?.dmOfferTemplate || "").trim() ||
+                baseResult.commentIntentRules.dmOfferTemplate,
+            },
+            freeLeadMagnet: {
+              title: String(parsed?.freeLeadMagnet?.title || "").trim() || baseResult.freeLeadMagnet.title,
+              description: String(parsed?.freeLeadMagnet?.description || "").trim() || baseResult.freeLeadMagnet.description,
+              ctaButton: String(parsed?.freeLeadMagnet?.ctaButton || "").trim() || baseResult.freeLeadMagnet.ctaButton,
+            },
+            contentPack:
+              Array.isArray(parsed?.contentPack) && parsed.contentPack.length >= 2
+                ? parsed.contentPack.slice(0, 5).map((item: any, idx: number) => ({
+                    type: item?.type === "reel" ? "reel" : item?.type === "post" ? "post" : idx === 2 ? "reel" : "design",
+                    hook: String(item?.hook || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].hook,
+                    solution: String(item?.solution || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].solution,
+                    cta: String(item?.cta || "").trim() || baseResult.contentPack[idx % baseResult.contentPack.length].cta,
+                    visualPrompt: String(item?.visualPrompt || "").trim() || undefined,
+                    painPoint: String(item?.painPoint || "").trim() || undefined,
+                  }))
+                : baseResult.contentPack,
+            whatsappClosingScript:
+              String(parsed?.whatsappClosingScript || "").trim() || baseResult.whatsappClosingScript,
+            generatedAt: new Date().toISOString(),
+          };
+        }
+      } catch (aiErr: any) {
+        markGeminiKeyFailure(apiKey, model, aiErr?.message || "organic swarm gemini error");
+      }
+    }
+  } catch {}
+
+  const errorNotes: string[] = [];
+  let persisted = false;
+  let studioSynced = false;
+  let savedIdeasCount = 0;
+  let agentSynced = false;
+
+  // 1) Persist into Ez-Zel brand state
+  try {
+    persistBrandUpdateAcrossEcosystem(canonicalId, {
+      organicSwarm: finalResult,
+      lastOrganicSwarmAt: finalResult.generatedAt,
+      strategicPainPoints: finalResult.painPoints,
+    } as any);
+    persisted = true;
+  } catch (e: any) {
+    errorNotes.push(`ez-zel persist: ${e?.message || e}`);
+  }
+
+  // 2) Wire into Tito Studio (clinic doc + deduplicated approved ideas bank)
+  if (input.syncToStudio !== false) {
+    try {
+      const studioRes: any = await titoStudioApi.syncOrganicSwarmToStudio(studioClinicId, {
+        ...finalResult,
+        canonicalBrandId: canonicalId,
+      });
+      studioSynced = Boolean(studioRes?.success);
+      savedIdeasCount = Number(studioRes?.savedIdeasCount || 0);
+    } catch (e: any) {
+      errorNotes.push(`studio sync: ${e?.message || e}`);
+    }
+  }
+
+  // 3) Wire into T2 Sales Agent (comment-intent rules, DM offer & pain points knowledge)
+  if (input.syncToAgent !== false) {
+    try {
+      const swarmBlock = buildAgentSwarmKnowledgeBlock(finalResult);
+      const closingRules = [
+        `عرض الجذب المجاني: ${finalResult.freeLeadMagnet.title}`,
+        `كلمات نية الشراء: ${finalResult.commentIntentRules.keywords.join("، ")}`,
+        `الرد العام: ${finalResult.commentIntentRules.publicReplyTemplate}`,
+        `رسالة الخاص/الواتساب: ${finalResult.commentIntentRules.dmOfferTemplate}`,
+      ].join("\n");
+
+      await t2AgentApi.executeExternalAction(agentBrandId, "brands", "update", {
+        closingRules,
+        knowledgeText: swarmBlock,
+      });
+      agentSynced = true;
+    } catch (e: any) {
+      errorNotes.push(`agent sync: ${e?.message || e}`);
+    }
+  }
+
+  finalResult.wiring = {
+    persisted,
+    studioSynced,
+    studioClinicId,
+    savedIdeasCount,
+    agentSynced,
+    agentBrandId,
+    ...(errorNotes.length ? { errorNotes } : {}),
+  };
+
+  return finalResult;
 }
