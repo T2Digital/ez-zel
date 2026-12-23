@@ -446,7 +446,7 @@ export const AdminBrandRegistryPanel: React.FC = () => {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-black hover:bg-emerald-500/30 disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>{busyId === '__core9__' ? 'جاري التفعيل...' : '⚡ تفعيل باكدج 5,000 للـ 9 براندات النشطة'}</span>
+            <span>{busyId === '__core9__' ? 'جاري التفعيل...' : '⚡ تفعيل باكدج النمو (6,000) للبراندات النشطة'}</span>
           </button>
           <button
             onClick={handleBulkPauseAll}

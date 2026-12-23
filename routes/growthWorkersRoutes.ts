@@ -171,12 +171,23 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
     }
   });
 
-  // Reverse proxy for noVNC static assets (requires signed short-lived vncToken OR admin session)
+  // Reverse proxy for noVNC static assets (requires signed short-lived vncToken query/cookie OR admin session)
   app.use("/api/admin/virtual-computer/vnc", async (req: Request, res: Response) => {
-    const vncToken = String(req.query?.vncToken || "");
+    const cookieHeader = String(req.headers.cookie || "");
+    const cookieMatch = cookieHeader.match(/(?:^|;\s*)t2_vnc_tok=([^;]+)/);
+    const cookieTok = cookieMatch ? decodeURIComponent(cookieMatch[1]) : "";
+    const queryTok = String(req.query?.vncToken || "");
+    const vncToken = queryTok || cookieTok;
     const tokOk = verifyVncToken(vncToken);
     const admin = tokOk ? { ok: true } : await verifyAdminRequest(req).catch(() => ({ ok: false }));
     if (!admin.ok) return res.status(401).send("Unauthorized VNC access");
+
+    if (queryTok && tokOk) {
+      res.setHeader(
+        "Set-Cookie",
+        `t2_vnc_tok=${encodeURIComponent(queryTok)}; Path=/api/admin/virtual-computer/vnc; HttpOnly; SameSite=Lax; Max-Age=900`
+      );
+    }
 
     const cfg = getVirtualComputerConfig();
     if (!cfg.configured) return res.status(503).send("Virtual Computer worker is not configured");

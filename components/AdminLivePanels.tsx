@@ -18,7 +18,8 @@ export const AdminLiveStudioPanel: React.FC<AdminLivePanelsProps> = ({ onOpenBra
   const loadStudioData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/obsidian/graph');
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/obsidian/graph', { credentials: 'include', headers });
       const data = await res.json();
       if (data?.success && Array.isArray(data.growthAgencyBrands)) {
         setBrands(data.growthAgencyBrands);
@@ -37,9 +38,11 @@ export const AdminLiveStudioPanel: React.FC<AdminLivePanelsProps> = ({ onOpenBra
     setBusyBrandId(brand.id);
     setToastMsg(null);
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/tito-studio/generate-week-plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify({ brandId: brand.id, brandName: brand.name }),
       });
       const data = await res.json();
@@ -190,7 +193,9 @@ export const AdminLiveAgentPanel: React.FC<AdminLivePanelsProps> = ({ onOpenBran
     }
   };
 
-  const brands = Array.isArray(fleet?.brands) ? fleet.brands : [];
+  const brands = (Array.isArray(fleet?.brands) ? fleet.brands : []).filter(
+    (b: any) => b && String(b.id || b.slug || '').trim().length > 0
+  );
   const totalConvs = brands.reduce((acc: number, b: any) => acc + Number(b.conversationsCount || b.handledConversations || 0), 0);
   const activeBots = brands.filter((b: any) => b.status !== 'paused' && !b.isPaused).length;
 
