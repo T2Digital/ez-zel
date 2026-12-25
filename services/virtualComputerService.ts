@@ -523,15 +523,59 @@ export async function runGoogleFlowVideoJob(input: {
     };
   }
 
-  // Auto-enrich prompt with brand brief if not already present (for Tool #1)
+function buildBrandVideoDirectorPrompt(ctx: BrandFlowContext, rawPrompt: string): string {
+  const cleanRaw = String(rawPrompt || "").trim();
+  const isT2Flagship = normVcBrandKey(ctx.canonicalId) === "t2digitalos" || normVcBrandKey(ctx.slug) === "t2digitalos";
+  const combined = `${ctx.canonicalId} ${ctx.brandName} ${ctx.industry} ${ctx.appTemplate}`.toLowerCase();
+  const shortUrl = String(ctx.liveUrl || (isT2Flagship ? "https://t2os.app" : "https://t2os.app"))
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+
+  const safePhone =
+    isT2Flagship || !ctx.phone || ctx.phone.replace(/\D/g, "") === "01013372674"
+      ? ""
+      : ctx.phone.trim();
+
+  let sectorEnvironment = "";
+  if (isT2Flagship || /t2os|ذكاء اصطناعي|حلول رقمية|تطوير الأعمال/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (غرفة قيادة T2OS الهولوجرامية): جدران زجاجية منحنية سوداء وذهبية تنبض في كل ثانية من المشاهد الثلاثة بشاشات ذكاء اصطناعي حية، منحنيات مبيعات ثلاثية الأبعاد، شبكات بيانات عصبية وأيقونات واتساب وإنستجرام وفيسبوك ومتاجر إلكترونية تطير بمسارات ضوئية ذهبية وسماوية متوهجة. ممنوع أي حوائط سادة أو مكاتب تقليدية أو فراغ صامت.";
+  } else if (/أسنان|اسنان|dental|teeth|عياد|طب/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (عيادة رقمية فاخرة): عيادة حديثة فائقة النظافة والإضاءة مع شاشات مسح رقمي ثلاثية الأبعاد لابتسامات مثالية وأيقونات حجز فوري عائمة بخفة في المشاهد الثلاثة كلها. ممنوع الممرات أو الحوائط الفارغة.";
+  } else if (/سيار|تأجير|ايجار|ليموزين|car/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (معرض سيارات فاخر وحركة طريق سينمائية): إضاءة ليلية/غروب درامية على سيارات فارهة نظيفة مع واجهات حجز وتأكيد فوري هولوجرامية شفافة تطفو في كل مشهد.";
+  } else if (/عقار|شقة|فيلا|كمبوند|real\s*estate/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (مشروع عقاري معماري فاخر وقت الغروب): لقطات بانورامية لبنتهاوس وكمبوند عصري مع مخططات 3D ومؤشرات تقسيط وموقع هولوجرامية تتحرك في المشاهد الثلاثة كلها.";
+  } else if (/مطعم|كافيه|قهوة|مشويات|cafe|restaurant|food/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (مطبخ وضيافة فاخرة حية): لقطات ماكرو شهية بطيئة الحركة للبخار واللهب والتقديم الفني مع أجواء دافئة حيوية وبطاقات طلب فوري عائمة في المشاهد الثلاثة.";
+  } else if (/نظاف|تنظيف|صيان|clean/.test(combined)) {
+    sectorEnvironment =
+      "بيئة التصوير (تحوّل تنظيف وتعقيم لامع بالبخار): مشاهد قبل/بعد مبهرة لأثاث ومنزل مشرق بأشعة الشمس مع أيقونات حجز زيارة منزلية فورية في كل مشهد.";
+  } else {
+    sectorEnvironment =
+      "بيئة التصوير (استوديو عرض منتجات تجاري فاخر): إضاءة إعلانية ماكرو درامية تبرز المنتج والهوية مع إشعارات طلبات مؤكدة وشحن سريع عائمة في الهواء عبر المشاهد الثلاثة.";
+  }
+
+  const ctaDirective = safePhone
+    ? `الدعوة لاتخاذ إجراء (CTA): اعرض الرابط المختصر (${shortUrl}) واضحاً على الشاشة طوال النهاية. رقم التواصل اختياري كتابةً فقط (${safePhone}) — ممنوع نطق أرقام الهاتف صوتياً بشكل خاطئ.`
+    : `الدعوة لاتخاذ إجراء (CTA): وجّه المشاهد إلى (${shortUrl}) فقط. ممنوع نهائياً اختراع أو كتابة أو نطق أي رقم موبايل على الشاشة أو في الصوت!`;
+
+  const headerLines = [
+    `البراند: ${ctx.brandName} | المجال: ${ctx.industry}${ctx.slogan ? ` | الرسالة: ${ctx.slogan}` : ""}`,
+    sectorEnvironment,
+    ctaDirective,
+  ];
+  return cleanRaw.includes(ctx.brandName) ? `${cleanRaw}\n${sectorEnvironment}\n${ctaDirective}` : [...headerLines, `المشهد المطلوب: ${cleanRaw}`].join("\n");
+}
+
+// Auto-enrich prompt with brand brief if not already present (for Tool #1)
   const rawPrompt = String(input.prompt || "").trim();
   const enrichedPrompt =
-    tool?.id === "flow_tool_2" || rawPrompt.includes(ctx.brandName)
-      ? rawPrompt
-      : [
-          `البراند: ${ctx.brandName} | المجال: ${ctx.industry}${ctx.phone ? ` | التواصل: ${ctx.phone}` : ""}${ctx.slogan ? ` | الرسالة: ${ctx.slogan}` : ""}`,
-          `المشهد المطلوب: ${rawPrompt}`,
-        ].join("\n");
+    tool?.id === "flow_tool_2" ? rawPrompt : buildBrandVideoDirectorPrompt(ctx, rawPrompt);
 
   let clinicLogos: Array<{ id: string; name: string; logoUrl: string }> | undefined;
   if (tool?.id === "flow_tool_2") {
@@ -587,7 +631,7 @@ export async function runGoogleFlowVideoJob(input: {
       productImageUrl: input.productImageUrl || ctx.productImageUrl,
       locationImageUrl: input.locationImageUrl || ctx.locationImageUrl,
       dialect: input.dialect || ctx.dialect || "مصري",
-      duration: input.duration || "10 ثوانٍ",
+      duration: input.duration || "8 ثوانٍ",
       aspectRatio: input.aspectRatio || tool.defaultAspectRatio || "9:16",
       resolution: input.resolution || "720p",
       engine: input.engine || "Omni 1.2 Flash",
