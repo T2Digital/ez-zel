@@ -787,6 +787,69 @@ export function setupAutonomousAgencyCron() {
     setTimeout(() => { void runAutonomousOrganicSwarmSweep(2); }, 90 * 1000).unref();
     setInterval(() => { void runAutonomousOrganicSwarmSweep(3); }, 6 * 60 * 60 * 1000).unref();
 
+    // Autonomous Multi-Brand Social Scout Loop (discovers real individual customer posts/accounts + ready offers across ALL active non-paused brands)
+    const SOCIAL_SCOUT_STALE_MS = 24 * 60 * 60 * 1000;
+    let socialScoutSweepRunning = false;
+    const runAutonomousSocialScoutSweep = async (maxBrandsPerRun: number) => {
+        if (socialScoutSweepRunning) return;
+        socialScoutSweepRunning = true;
+        try {
+            const { getBrandRegistryState } = await import('./brandRegistryService');
+            const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
+            const { listSocialScoutOpportunities, runSocialScoutScan } = await import('./socialScoutAgentService');
+
+            const reg = getBrandRegistryState();
+            const pausedSet = new Set(
+                Object.values(reg?.brands || {})
+                    .filter((e) => e.lifecycleStage === 'paused_archive')
+                    .map((e) => String(e.canonicalId || e.slug).toLowerCase())
+            );
+
+            const allBrands = getUnifiedGrowthBrands();
+            const existingOpps = await listSocialScoutOpportunities();
+            const latestByBrand = new Map<string, number>();
+            for (const op of existingOpps) {
+                const bid = String(op?.brandId || '').toLowerCase();
+                const ts = op?.scannedAt ? Date.parse(String(op.scannedAt)) : 0;
+                if (bid && !Number.isNaN(ts) && ts > (latestByBrand.get(bid) || 0)) {
+                    latestByBrand.set(bid, ts);
+                }
+            }
+
+            const nowMs = Date.now();
+            const candidates = allBrands
+                .map((b: any) => String(b?.slug || b?.id || '').trim())
+                .filter((bid) => bid && !pausedSet.has(bid.toLowerCase()));
+            // Ensure flagship t2_digital_os is always included at the front
+            const uniqueIds = Array.from(new Set(['t2_digital_os', ...candidates]));
+            const staleIds = uniqueIds.filter((bid) => {
+                const last = latestByBrand.get(bid.toLowerCase()) || 0;
+                return !last || (nowMs - last) >= SOCIAL_SCOUT_STALE_MS;
+            });
+
+            const batch = staleIds.slice(0, maxBrandsPerRun);
+            for (const bid of batch) {
+                try {
+                    const out = await runSocialScoutScan({ brandId: bid, maxOpportunities: 6 });
+                    console.log(
+                        `[SocialScoutCron] ${bid}: discovered=${out.opportunities?.length || 0} contactable=${out.contactableCount || 0} engine=${out.engineUsed}`
+                    );
+                } catch (err: any) {
+                    console.warn(`[SocialScoutCron] Failed for ${bid}:`, err?.message || err);
+                }
+                await new Promise((r) => setTimeout(r, 5000));
+            }
+        } catch (err: any) {
+            console.warn('[SocialScoutCron] Sweep skipped:', err?.message || err);
+        } finally {
+            socialScoutSweepRunning = false;
+        }
+    };
+
+    // Gentle post-boot warmup (2 brands after 180s) + recurring 6-hour sweep across all active brands (3 brands/cycle)
+    setTimeout(() => { void runAutonomousSocialScoutSweep(2); }, 180 * 1000).unref();
+    setInterval(() => { void runAutonomousSocialScoutSweep(3); }, 6 * 60 * 60 * 1000).unref();
+
     // Autonomous Day-5 Trial ROI & Conversion Nudge Loop (sends 1 non-spammy ROI proof report 24-72h before trial ends)
     const runTrialRoiConversionSweep = async () => {
         try {

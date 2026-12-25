@@ -612,13 +612,36 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
     // Step 0: Upload the brand logo/asset into Google Flow's Project Media Library ("كل الوسائط") at project start
     const preloadedInProject = await preloadFileIntoProjectMediaLibrary(page, filePath, logs);
 
+    // If replacing an already-populated location thumbnail inside "مواقع التصوير (1)", remove old item first
+    if (slotLabel === "إضافة موقع") {
+      try {
+        const hasExistingLoc =
+          (await scope.locator('text=/مواقع التصوير\\s*\\([1-9]/').count().catch(() => 0)) > 0;
+        if (hasExistingLoc) {
+          const removeLocBtns = scope.locator(
+            'div:has(> :text-matches("مواقع التصوير")) button:has-text("close"), div:has(> :text-matches("مواقع التصوير")) button:has-text("delete"), div:has(> :text-matches("مواقع التصوير")) button[aria-label*="delete"], div:has(> :text-matches("مواقع التصوير")) button[aria-label*="remove"]'
+          );
+          const rmCnt = await removeLocBtns.count().catch(() => 0);
+          for (let ri = rmCnt - 1; ri >= 0; ri--) {
+            await removeLocBtns.nth(ri).click({ timeout: 2500 }).catch(() => {});
+            await page.waitForTimeout(300);
+          }
+          if (rmCnt > 0) logs.push(`Cleared ${rmCnt} previous location thumbnail(s) before attaching new HQ`);
+        }
+      } catch {}
+    }
+
     let btn = scope.locator(`button:has-text("${slotLabel}"), label:has-text("${slotLabel}")`).first();
-    // When a logo is already attached in Logo Fusion Engine v3, the replace button displays Material icon text "sync"
-    if ((await btn.count().catch(() => 0)) === 0 && (slotLabel === "اللوجو" || slotLabel === "شعار")) {
-      const syncBtn = scope.locator('button:has-text("sync")').first();
-      if ((await syncBtn.count().catch(() => 0)) > 0) {
-        btn = syncBtn;
-        logs.push(`Using "sync" replace-logo button for slot "${slotLabel}"`);
+    // When actor or logo is already populated in Logo Fusion Engine v3, replace buttons show Material icon text "sync"
+    if ((await btn.count().catch(() => 0)) === 0) {
+      const syncBtns = scope.locator('button:has-text("sync")');
+      const syncCnt = await syncBtns.count().catch(() => 0);
+      if (slotLabel === "الممثل الثابت" && syncCnt > 0) {
+        btn = syncBtns.first();
+        logs.push(`Using first "sync" replace button for slot "${slotLabel}" (syncCount=${syncCnt})`);
+      } else if ((slotLabel === "اللوجو" || slotLabel === "شعار") && syncCnt > 0) {
+        btn = syncCnt >= 2 ? syncBtns.nth(1) : syncBtns.first();
+        logs.push(`Using "sync" replace-logo button for slot "${slotLabel}" (syncCount=${syncCnt})`);
       }
     }
     if ((await btn.count().catch(() => 0)) > 0) {
@@ -639,6 +662,19 @@ async function uploadToSlotByLabel(page, scope, slotLabel, filePath, logs) {
       const addMediaBtn = page
         .locator('button:has-text("إضافة وسائط"), button:has-text("Add media"), [role="button"]:has-text("إضافة وسائط")')
         .first();
+
+      // Deselect any previously selected tiles inside [role="dialog"] so an old logo/image NEVER contaminates this slot!
+      await page
+        .evaluate(() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          if (!dlg) return;
+          const selected = dlg.querySelectorAll('[aria-selected="true"], [aria-checked="true"]');
+          selected.forEach((el) => {
+            try { el.click(); } catch {}
+          });
+        })
+        .catch(() => {});
+      await page.waitForTimeout(300);
 
       // Snapshot all existing images in [role="dialog"] BEFORE uploading so we never pick an old random project frame!
       const beforeDialogImgs = new Set(
