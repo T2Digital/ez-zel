@@ -19,12 +19,15 @@ import {
 } from "../services/virtualComputerService";
 import { listPainRadarLeads, runPainRadarScan } from "../services/painRadarService";
 import {
+  getSocialScoutAutoOutreachConfig,
   hijackSocialPainToStudioDesign,
   listSocialScoutOpportunities,
   openScoutTargetInVirtualComputer,
+  runSafeAutoOutreachForBrand,
   runSocialScoutScan,
   sendBatchOffersToScoutTargets,
   sendDirectOfferToScoutTarget,
+  updateSocialScoutAutoOutreachConfig,
 } from "../services/socialScoutAgentService";
 import {
   dispatchProspectOutreach,
@@ -664,6 +667,39 @@ export function registerGrowthWorkersRoutes(app: Express, httpServer: http.Serve
       return res.json(out);
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || "Failed opening post in Virtual Computer" });
+    }
+  });
+
+  app.get("/api/admin/social-scout/auto-outreach", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const config = getSocialScoutAutoOutreachConfig();
+      return res.json({ ok: true, config });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed reading auto-outreach config" });
+    }
+  });
+
+  app.post("/api/admin/social-scout/auto-outreach", async (req: Request, res: Response) => {
+    const auth = await verifyAdminRequest(req).catch(() => ({ ok: false as const }));
+    if (!auth.ok) return res.status(401).json({ ok: false, error: "Admin authorization required" });
+    try {
+      const config = updateSocialScoutAutoOutreachConfig({
+        globalEnabled: typeof req.body?.globalEnabled === "boolean" ? req.body.globalEnabled : undefined,
+        brandId: req.body?.brandId ? String(req.body.brandId).trim() : undefined,
+        brandSettings: req.body?.brandSettings || undefined,
+      });
+      let execution: any = null;
+      if (req.body?.runNow === true && req.body?.brandId) {
+        execution = await runSafeAutoOutreachForBrand(
+          String(req.body.brandId).trim(),
+          Math.min(Math.max(Number(req.body?.maxPerTick || 1), 1), 2)
+        );
+      }
+      return res.json({ ok: true, config, execution });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || "Failed updating auto-outreach config" });
     }
   });
 }

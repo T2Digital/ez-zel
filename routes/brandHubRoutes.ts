@@ -257,7 +257,7 @@ export function registerBrandHubRoutes(app: Express, deps: BrandHubDeps) {
           businessType: b.businessType,
           phone: b.phone,
           lifecycleStage: b.lifecycleStage,
-          planAmount: b.planAmount || (b.lifecycleStage === "active_client" ? 5000 : 0),
+          planAmount: b.planAmount || (b.lifecycleStage === "active_client" ? 6000 : 0),
           status: b.botPaused ? "paused" : "active",
           conversationsCount: Number(b.conversationsCount || 0),
           whatsappConnected: Boolean(b.whatsappConnected),

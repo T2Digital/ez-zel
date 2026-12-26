@@ -177,7 +177,7 @@ export async function getBrandAiCostMarginsSummary(
     perBrand.push({
       brandId: k,
       brandName: String(b?.name || (k === "system" ? "نظام المنصة العام" : k)),
-      planId: String(b?.planId || (subPrice >= 5000 ? "growth_5000" : "trial_7d")),
+      planId: String(b?.planId || (subPrice >= 6000 ? "tier_6000" : "trial_7d")),
       subscriptionEgp: subPrice,
       netSystemRevenueEgp: netSystemRev,
       textAndAgentCalls: stats.textCalls,

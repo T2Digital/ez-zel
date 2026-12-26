@@ -410,7 +410,7 @@ export function upsertBrandRegistryEntry(
       subscriptionStatus:
         merged.subscriptionStatus ||
         (merged.lifecycleStage === 'active_client' ? 'active' : merged.lifecycleStage === 'paused_archive' ? 'expired' : 'trial'),
-      planId: merged.planId || (merged.lifecycleStage === 'active_client' ? 'growth_5000' : 'trial_7d'),
+      planId: merged.planId || (merged.lifecycleStage === 'active_client' ? 'tier_6000' : 'trial_7d'),
       planAmountEgp: merged.planAmount || 0,
       trialStartedAt: merged.trialStartedAt || null,
       trialEndsAt: merged.trialEndsAt || null,
@@ -522,8 +522,8 @@ export function applyRegistryToBrands(rawBrands: any[]): any[] {
     const isPaused = lifecycleStage === 'paused_archive';
     const resolvedTemplate = entry?.appTemplate || resolveBrandTemplate(b);
 
-    const resolvedPlanId = entry?.planId || b.planId || (lifecycleStage === 'active_client' ? 'growth_5000' : b.planId);
-    const resolvedPlanAmount = entry?.planAmount ?? b.planAmount ?? (lifecycleStage === 'active_client' ? 5000 : 0);
+    const resolvedPlanId = entry?.planId || b.planId || (lifecycleStage === 'active_client' ? 'tier_6000' : b.planId);
+    const resolvedPlanAmount = entry?.planAmount ?? b.planAmount ?? (lifecycleStage === 'active_client' ? 6000 : 0);
     const resolvedDedicatedUrl = entry?.dedicatedLiveUrl || b.dedicatedLiveUrl || undefined;
     const resolvedAppUrl =
       [entry?.dedicatedLiveUrl, entry?.appUrl, b.dedicatedLiveUrl, b.appUrl].find(
@@ -582,7 +582,7 @@ export function applyRegistryToBrands(rawBrands: any[]): any[] {
     if (!entryName) continue;
     const lifecycleStage: BrandLifecycleStage = entry.lifecycleStage || defaultStage;
     const isPaused = lifecycleStage === 'paused_archive';
-    const planAmount = entry.planAmount ?? (lifecycleStage === 'active_client' ? 5000 : 0);
+    const planAmount = entry.planAmount ?? (lifecycleStage === 'active_client' ? 6000 : 0);
     out.push({
       id: entry.canonicalId,
       canonicalId: entry.canonicalId,
@@ -601,7 +601,7 @@ export function applyRegistryToBrands(rawBrands: any[]): any[] {
       dedicatedLiveUrl: entry.dedicatedLiveUrl,
       dedicatedRepoUrl: entry.dedicatedRepoUrl,
       appUrl: entry.dedicatedLiveUrl || entry.appUrl || `/store/${entry.slug || entry.canonicalId}`,
-      planId: entry.planId || (lifecycleStage === 'active_client' ? 'growth_5000' : ''),
+      planId: entry.planId || (lifecycleStage === 'active_client' ? 'tier_6000' : ''),
       planAmount,
       ...(entry.trialStartedAt ? { trialStartedAt: entry.trialStartedAt } : {}),
       ...(entry.trialEndsAt ? { trialEndsAt: entry.trialEndsAt } : {}),

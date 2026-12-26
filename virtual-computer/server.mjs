@@ -962,6 +962,39 @@ app.post("/api/flow/run", requireWorkerSecret, async (req, res) => {
         { label: "إضافة موقع", url: locationImageUrl, prefix: "location" },
         { label: "إضافة منتج", url: productImageUrl, prefix: "product" },
       ];
+      // Prevent stale actor leakage (e.g. T2OS Jarvis robot) when switching to a client brand with no actorImageUrl
+      if (!actorImageUrl) {
+        try {
+          const clearedActor = await scope
+            .evaluate(() => {
+              const allLabels = Array.from(document.querySelectorAll("div, section, label, span"));
+              const actorHeader = allLabels.find(
+                (el) => /الممثل الثابت/.test(el.textContent || "") && el.children.length <= 4
+              );
+              const card = actorHeader?.closest("div")?.parentElement || actorHeader?.parentElement;
+              if (!card) return 0;
+              const btns = Array.from(card.querySelectorAll("button"));
+              let clicked = 0;
+              for (const b of btns) {
+                const txt = (b.textContent || "").toLowerCase();
+                const aria = (b.getAttribute("aria-label") || "").toLowerCase();
+                if (
+                  /close|delete|clear|remove|حذف|مسح|إزالة/.test(txt + " " + aria) &&
+                  !/لوجو|شعار|logo/.test(txt + " " + aria)
+                ) {
+                  b.click();
+                  clicked++;
+                }
+              }
+              return clicked;
+            })
+            .catch(() => 0);
+          if (clearedActor > 0) {
+            logs.push(`Cleared previous actor thumbnail because actorImageUrl is empty (count=${clearedActor})`);
+            await page.waitForTimeout(400);
+          }
+        } catch {}
+      }
       for (const slot of slotMap) {
         if (!slot.url) continue;
         try {

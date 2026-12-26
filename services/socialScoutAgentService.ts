@@ -873,3 +873,193 @@ export async function hijackSocialPainToStudioDesign(
     modelUsed,
   };
 }
+
+export interface BrandAutoOutreachSettings {
+  enabled: boolean;
+  maxDailyMessages: number; // Hard-capped at 15/day for anti-ban safety
+  minDelaySec: number;
+  maxDelaySec: number;
+  channels: Array<"whatsapp" | "email">;
+  updatedAt?: string;
+}
+
+export interface SocialScoutAutoOutreachConfig {
+  globalEnabled: boolean;
+  brands: Record<string, BrandAutoOutreachSettings>;
+  updatedAt?: string;
+}
+
+const AUTO_OUTREACH_CFG_DOC = "social_scout_auto_outreach_config_v1";
+const AUTO_OUTREACH_CFG_FILE = "social_scout_auto_outreach_config_v1.json";
+
+export function getSocialScoutAutoOutreachConfig(): SocialScoutAutoOutreachConfig {
+  const cfg = readPersistentJson<SocialScoutAutoOutreachConfig>(AUTO_OUTREACH_CFG_FILE, {
+    globalEnabled: false,
+    brands: {},
+  });
+  return {
+    globalEnabled: Boolean(cfg?.globalEnabled),
+    brands: cfg?.brands && typeof cfg.brands === "object" ? cfg.brands : {},
+    updatedAt: cfg?.updatedAt,
+  };
+}
+
+export function updateSocialScoutAutoOutreachConfig(patch: {
+  globalEnabled?: boolean;
+  brandId?: string;
+  brandSettings?: Partial<BrandAutoOutreachSettings>;
+}): SocialScoutAutoOutreachConfig {
+  const current = getSocialScoutAutoOutreachConfig();
+  if (typeof patch.globalEnabled === "boolean") {
+    current.globalEnabled = patch.globalEnabled;
+  }
+  if (patch.brandId && patch.brandSettings) {
+    const bid = String(patch.brandId).trim();
+    const prev = current.brands[bid] || {
+      enabled: false,
+      maxDailyMessages: 10,
+      minDelaySec: 180,
+      maxDelaySec: 420,
+      channels: ["whatsapp", "email"],
+    };
+    const nextMax = Math.min(Math.max(Number(patch.brandSettings.maxDailyMessages ?? prev.maxDailyMessages) || 10, 1), 15);
+    const nextMinDelay = Math.min(Math.max(Number(patch.brandSettings.minDelaySec ?? prev.minDelaySec) || 180, 60), 1800);
+    const nextMaxDelay = Math.min(Math.max(Number(patch.brandSettings.maxDelaySec ?? prev.maxDelaySec) || 420, nextMinDelay), 3600);
+    const rawChannels = Array.isArray(patch.brandSettings.channels) ? patch.brandSettings.channels : prev.channels;
+    const validChannels = rawChannels.filter((c): c is "whatsapp" | "email" => c === "whatsapp" || c === "email");
+    current.brands[bid] = {
+      enabled: typeof patch.brandSettings.enabled === "boolean" ? patch.brandSettings.enabled : prev.enabled,
+      maxDailyMessages: nextMax,
+      minDelaySec: nextMinDelay,
+      maxDelaySec: nextMaxDelay,
+      channels: validChannels.length > 0 ? validChannels : ["whatsapp", "email"],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  current.updatedAt = new Date().toISOString();
+  savePersistentJson(AUTO_OUTREACH_CFG_DOC, AUTO_OUTREACH_CFG_FILE, current);
+  return current;
+}
+
+export async function runSafeAutoOutreachForBrand(
+  brandId: string,
+  maxPerTick = 2
+): Promise<{
+  ok: boolean;
+  brandId: string;
+  attempted: number;
+  delivered: number;
+  skippedDuplicates: number;
+  dailySentCount: number;
+  dailyLimit: number;
+  reason: string;
+}> {
+  const cfg = getSocialScoutAutoOutreachConfig();
+  const bid = String(brandId || "").trim();
+  const bCfg = cfg.brands[bid] || cfg.brands[bid.toLowerCase()];
+  if (!cfg.globalEnabled || !bCfg?.enabled) {
+    return {
+      ok: true,
+      brandId: bid,
+      attempted: 0,
+      delivered: 0,
+      skippedDuplicates: 0,
+      dailySentCount: 0,
+      dailyLimit: bCfg?.maxDailyMessages || 10,
+      reason: "disabled",
+    };
+  }
+
+  const dailyLimit = Math.min(Math.max(Number(bCfg.maxDailyMessages || 10), 1), Math.min(15, MAX_DAILY_BRAND_WHATSAPP_OFFERS));
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const quotaMap = readPersistentJson<Record<string, { date: string; count: number; recipients?: string[] }>>(
+    SCOUT_OUTREACH_QUOTA_FILE,
+    {}
+  );
+  const qEntry = quotaMap[bid]?.date === todayKey ? quotaMap[bid] : { date: todayKey, count: 0, recipients: [] };
+  if (qEntry.count >= dailyLimit) {
+    return {
+      ok: true,
+      brandId: bid,
+      attempted: 0,
+      delivered: 0,
+      skippedDuplicates: 0,
+      dailySentCount: qEntry.count,
+      dailyLimit,
+      reason: "daily_limit_reached",
+    };
+  }
+
+  const opps = await listSocialScoutOpportunities(bid);
+  const sentRecipients = new Set<string>(Array.isArray(qEntry.recipients) ? qEntry.recipients : []);
+  for (const op of opps) {
+    if (op.outreachStatus === "sent_whatsapp" || op.outreachStatus === "sent_email") {
+      if (op.detectedPhone) sentRecipients.add(op.detectedPhone.replace(/\D/g, "").slice(-10));
+      if (op.detectedEmail) sentRecipients.add(op.detectedEmail.toLowerCase().trim());
+    }
+  }
+
+  const allowWa = bCfg.channels.includes("whatsapp");
+  const allowEmail = bCfg.channels.includes("email");
+  const remaining = Math.min(dailyLimit - qEntry.count, Math.max(1, maxPerTick));
+
+  let attempted = 0;
+  let delivered = 0;
+  let skippedDuplicates = 0;
+
+  for (const op of opps) {
+    if (attempted >= remaining) break;
+    if (op.outreachStatus === "sent_whatsapp" || op.outreachStatus === "sent_email") continue;
+
+    const phoneNorm = String(op.detectedPhone || "").replace(/\D/g, "").slice(-10);
+    const emailNorm = String(op.detectedEmail || "").toLowerCase().trim();
+    let chosenChannel: "whatsapp" | "email" | null = null;
+    let recipientKey = "";
+
+    if (allowWa && phoneNorm.length >= 10) {
+      chosenChannel = "whatsapp";
+      recipientKey = phoneNorm;
+    } else if (allowEmail && emailNorm.includes("@")) {
+      chosenChannel = "email";
+      recipientKey = emailNorm;
+    }
+    if (!chosenChannel || !recipientKey) continue;
+    if (sentRecipients.has(recipientKey)) {
+      skippedDuplicates++;
+      continue;
+    }
+
+    if (attempted > 0) {
+      const waitMs = Math.min(Math.max(Number(bCfg.minDelaySec || 180) * 1000, 1500), 15000);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+
+    attempted++;
+    const res = await sendDirectOfferToScoutTarget({
+      opportunityId: op.id,
+      brandId: bid,
+      channel: chosenChannel,
+      recipient: chosenChannel === "whatsapp" ? op.detectedPhone : op.detectedEmail,
+      message: op.directOfferMessage,
+    });
+    sentRecipients.add(recipientKey);
+    if (res.delivered) {
+      delivered++;
+      qEntry.count++;
+    }
+    qEntry.recipients = Array.from(sentRecipients).slice(-500);
+    quotaMap[bid] = qEntry;
+    savePersistentJson("social_scout_outreach_quota_v1", SCOUT_OUTREACH_QUOTA_FILE, quotaMap);
+  }
+
+  return {
+    ok: true,
+    brandId: bid,
+    attempted,
+    delivered,
+    skippedDuplicates,
+    dailySentCount: qEntry.count,
+    dailyLimit,
+    reason: attempted > 0 ? "executed" : "no_eligible_pending_leads",
+  };
+}

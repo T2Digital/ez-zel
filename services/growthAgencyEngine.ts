@@ -80,7 +80,12 @@ export function logPublishedPost(entry: any) {
  */
 export function validateAndBindBrandContent(brand: any, post: any) {
     const cleanBrandName = String(brand?.name || 'البراند').trim();
-    const canonicalPhone = String(brand?.phone || brand?.whatsapp || '01013372674').trim();
+    const isT2Flagship = String(brand?.id || brand?.slug || '').toLowerCase().replace(/[\s_-]+/g, '') === 't2digitalos';
+    const rawPhone = String(brand?.phone || brand?.whatsapp || '').trim();
+    const canonicalPhone =
+        isT2Flagship || rawPhone.replace(/\D/g, '') === '01013372674' || rawPhone.replace(/\D/g, '') === '01013373634'
+            ? ''
+            : rawPhone;
     const rawUrl = String(brand?.vercelUrl || brand?.appUrl || brand?.websiteUrl || '').trim();
     const slug = String(brand?.slug || brand?.id || '').trim();
     const appTemplate = classifyBrandArchetype(brand);
@@ -796,7 +801,7 @@ export function setupAutonomousAgencyCron() {
         try {
             const { getBrandRegistryState } = await import('./brandRegistryService');
             const { getUnifiedGrowthBrands } = await import('./obsidianVaultService');
-            const { listSocialScoutOpportunities, runSocialScoutScan } = await import('./socialScoutAgentService');
+            const { listSocialScoutOpportunities, runSocialScoutScan, runSafeAutoOutreachForBrand } = await import('./socialScoutAgentService');
 
             const reg = getBrandRegistryState();
             const pausedSet = new Set(
@@ -834,6 +839,12 @@ export function setupAutonomousAgencyCron() {
                     console.log(
                         `[SocialScoutCron] ${bid}: discovered=${out.opportunities?.length || 0} contactable=${out.contactableCount || 0} engine=${out.engineUsed}`
                     );
+                    const autoRes = await runSafeAutoOutreachForBrand(bid, 2).catch(() => null);
+                    if (autoRes && autoRes.attempted > 0) {
+                        console.log(
+                            `[SocialScoutAutoOutreach] ${bid}: attempted=${autoRes.attempted} delivered=${autoRes.delivered} reason=${autoRes.reason}`
+                        );
+                    }
                 } catch (err: any) {
                     console.warn(`[SocialScoutCron] Failed for ${bid}:`, err?.message || err);
                 }
