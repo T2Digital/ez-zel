@@ -42,7 +42,6 @@ function registerLookupKeys(map: Map<string, number>, brand: any, idx: number) {
     brand?.titoAgentBrandId ? `agent:${normalizeIdKey(brand.titoAgentBrandId)}` : '',
     brand?.canonicalBrandId ? `canon:${normalizeIdKey(brand.canonicalBrandId)}` : '',
     brand?.metaPageId ? `meta:${String(brand.metaPageId).trim()}` : '',
-    normalizePhoneKey(brand?.phone || brand?.whatsapp) ? `phone:${normalizePhoneKey(brand?.phone || brand?.whatsapp)}` : '',
     normalizeArabicBrandText(brand?.name) ? `name:${normalizeArabicBrandText(brand?.name)}` : '',
   ];
   for (const key of candidates) {
@@ -62,7 +61,6 @@ function findMatchedIndex(map: Map<string, number>, item: any): number {
     item?.slug ? `slug:${normalizeIdKey(item.slug)}` : '',
     item?.slug ? `id:${normalizeIdKey(item.slug)}` : '',
     item?.metaPageId ? `meta:${String(item.metaPageId).trim()}` : '',
-    normalizePhoneKey(item?.phone || item?.whatsapp) ? `phone:${normalizePhoneKey(item?.phone || item?.whatsapp)}` : '',
     normalizeArabicBrandText(item?.name || item?.businessName) ? `name:${normalizeArabicBrandText(item?.name || item?.businessName)}` : '',
   ];
   for (const key of lookupOrder) {

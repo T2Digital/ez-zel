@@ -271,10 +271,21 @@ export function getUnifiedGrowthBrands(): any[] {
     // 2. Overlay from data/brands.json (bundled + persistent /var/data)
     {
         const rawBrands = readMergedBrandsJsonFile();
-        Object.values(rawBrands).forEach((cb: any) => {
-            if (!cb || (!cb.id && !cb.slug)) return;
-            const key = cb.id || cb.slug;
+        Object.entries(rawBrands || {}).forEach(([rawKey, cb]: [string, any]) => {
+            if (!cb || typeof cb !== 'object') return;
+            const explicitKey = String(cb.id || cb.slug || '').trim();
+            if (!explicitKey) return;
+            if (/^\d+$/.test(String(rawKey)) && mergedMap.has(explicitKey)) {
+                return;
+            }
+            const key = explicitKey;
             const existing = mergedMap.get(key) || {};
+            const isT2Flagship = key === 't2_digital_os' || String(cb.slug || '').toLowerCase() === 't2_digital_os';
+            const cleanedPhone = isT2Flagship
+                ? ''
+                : String(cb.phone || existing.phone || '')
+                      .replace(/^(?:01013372674|201013372674|01013373634|201013373634)$/, '')
+                      .trim();
             mergedMap.set(key, {
                 ...existing,
                 ...cb,
@@ -282,7 +293,7 @@ export function getUnifiedGrowthBrands(): any[] {
                 slug: cb.slug || key,
                 name: cb.name || existing.name || key,
                 businessType: cb.businessType || existing.businessType || 'نشاط تجاري',
-                phone: cb.phone || existing.phone || '',
+                phone: cleanedPhone,
                 appUrl: resolveBrandExternalOrStoreUrl(
                     cb.slug || key,
                     cb.dedicatedLiveUrl,
@@ -426,12 +437,34 @@ export function getUnifiedGrowthBrands(): any[] {
             })
             : (isExistingTrial ? mergedStudioWeekPosts.slice(0, 3) : mergedStudioWeekPosts);
 
+        const isT2Flagship = mappedKey === 't2_digital_os' || String(clinic.id || '').toLowerCase() === 't2_digital_os';
         const existingPhoneClean =
-            existing.phone && existing.phone !== '01013373634' ? String(existing.phone).trim() : '';
+            !isT2Flagship &&
+            existing.phone &&
+            existing.phone !== '01013373634' &&
+            existing.phone !== '01013372674'
+                ? String(existing.phone).trim()
+                : '';
         const existingWaClean =
-            existing.whatsapp && existing.whatsapp !== '01013373634' && existing.whatsapp !== '201013373634'
+            !isT2Flagship &&
+            existing.whatsapp &&
+            existing.whatsapp !== '01013373634' &&
+            existing.whatsapp !== '201013373634' &&
+            existing.whatsapp !== '01013372674' &&
+            existing.whatsapp !== '201013372674'
                 ? String(existing.whatsapp).trim()
                 : '';
+
+        const clinicPhoneClean = isT2Flagship
+            ? ''
+            : String(clinic.phone || clinic.whatsappNumber || '')
+                  .replace(/^(?:01013372674|201013372674|01013373634|201013373634)$/, '')
+                  .trim();
+        const clinicWaClean = isT2Flagship
+            ? ''
+            : String(clinic.whatsappNumber || clinic.phone || '')
+                  .replace(/^(?:01013372674|201013372674|01013373634|201013373634)$/, '')
+                  .trim();
 
         mergedMap.set(mappedKey, {
             ...existing,
@@ -442,8 +475,8 @@ export function getUnifiedGrowthBrands(): any[] {
             name: existing.name || (clinic.name ? clinic.name.trim() : mappedKey),
             englishName: clinic.englishName || existing.englishName || mappedKey,
             businessType: existing.businessType || clinic.customIndustry || clinic.industry || 'خدمات وأعمال',
-            phone: (existingPhoneClean || clinic.phone || clinic.whatsappNumber || existing.phone || '01013373634').trim(),
-            whatsapp: (existingWaClean || clinic.whatsappNumber || clinic.phone || existing.whatsapp || '01013373634').trim(),
+            phone: isT2Flagship ? '' : (existingPhoneClean || clinicPhoneClean || '').trim(),
+            whatsapp: isT2Flagship ? '' : (existingWaClean || clinicWaClean || '').trim(),
             primaryColor: clinic.primaryColor || existing.primaryColor || '#06b6d4',
             logo: clinic.logo || existing.logo || '',
             status: existing.status || 'شغال',

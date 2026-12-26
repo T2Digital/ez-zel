@@ -437,6 +437,7 @@ export async function triggerTrialOnboardingCycle(input: {
       const firstGenRes: any = await titoStudioApi.executeRemoteAction("content.generate_design", clinicId, {
         topic: firstDesignItem.title || brandName,
         prompt: firstDesignItem.visualPrompt || firstDesignItem.caption || firstDesignItem.title || brandName,
+        textMode: "clean_raw",
         platforms: ["instagram", "facebook"],
         saveToCalendar: true,
         sendToShowroom: true,

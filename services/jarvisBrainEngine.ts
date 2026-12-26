@@ -94,8 +94,9 @@ export function resolveRealStudioClinicFromList(
     titomedia: "brand_1779847291377",
     t2media: "brand_1779847291377",
     t2studio: "brand_1779847291377",
-    t2digitalos: "brand_1779847291377",
-    cleanmaster: "brand_1788540631941",
+    t2digitalos: "t2_digital_os",
+    t2os: "t2_digital_os",
+    cleanmaster: "clean-master",
     autohouse: "brand_1794892093806",
     alkhedr: "brand_1785774967683",
     kyan: "brand_1782148514207",
@@ -319,11 +320,19 @@ function buildPersonaSystemPrompt(
   const trialClients = (ezzelClients || []).filter((c: any) => c.status === "trial");
   const paidClients = (ezzelClients || []).filter((c: any) => c.status === "active" || c.status === "paid");
 
+  const stageAr = (st?: string) =>
+    st === "active_client"
+      ? "مشترك نشط"
+      : st === "trial"
+        ? "تجربة 7 أيام"
+        : st === "self_growth"
+          ? "نمو ذاتي"
+          : "أرشيف متوقف";
+
   const allBrandsBrief = unifiedBrands
-    .slice(0, 35)
     .map((b) => {
       const recs = tenantRecords?.[b.id] || [];
-      return `${b.name} [id:${b.id}] (${b.businessType || "نشاط"}, طلبات:${recs.length})`;
+      return `${b.name} [id:${b.id}] (${stageAr(b.lifecycleStage)} • ${b.businessType || "نشاط"} • طلبات:${recs.length})`;
     })
     .join(" | ");
 
@@ -417,20 +426,22 @@ ${dynamicPlansBlock}
 1. هو مشترك مدفوع بالفعل — ممنوع ترحب بيه كزائر جديد أو تعرض عليه "أسبوع تجربة مجانية".
 2. ركز بالكامل على تعظيم مبيعات برانده (${activeBrand?.name || "البراند"}) فقط: كتالوج المتجر، جدول المحتوى الأسبوعي، أداء الإعلانات والعائد ROAS، ومبيعات الواتساب. ممنوع ذكر أي براند آخر.`;
   } else {
-    const allUnifiedNow = getUnifiedGrowthBrands();
+    const allUnifiedNow = unifiedBrands.length > 0 ? unifiedBrands : getUnifiedGrowthBrands();
     const publicBrandsNow = allUnifiedNow.filter((b: any) => b?.accountOrigin !== "admin_managed");
     const adminManagedCount = allUnifiedNow.filter((b: any) => b?.accountOrigin === "admin_managed").length;
     const paidPaymobSubs = paymobSubs.filter((s: any) => String(s?.status || "").toLowerCase() === "paid");
     const publicPaidMrrEgp = paidPaymobSubs.reduce((s: number, p: any) => s + (Number(p?.amountEgp) || 0), 0);
+    const allTrialsNow = allUnifiedNow.filter((b: any) => b?.lifecycleStage === "trial");
     const publicTrialsNow = publicBrandsNow.filter((b: any) => b?.lifecycleStage === "trial");
     const regCounts = {
       activePublic: publicBrandsNow.filter((b: any) => b.lifecycleStage === "active_client").length,
       trialPublic: publicTrialsNow.length,
+      trialTotal: allTrialsNow.length,
       adminManaged: adminManagedCount,
       paused: allUnifiedNow.filter((b: any) => b.lifecycleStage === "paused_archive").length,
     };
-    const publicTrialsSummary =
-      publicTrialsNow.slice(0, 6).map((b: any) => `${b.name} (${b.slug || b.id})`).join("، ") || "لا يوجد";
+    const allTrialsSummary =
+      allTrialsNow.map((b: any) => `${b.name} (${b.slug || b.id})`).join("، ") || "لا يوجد";
     personaRoleInstruction = `المتحدث معك الآن هو الماستر "تيتو" — المالك والمدير العام لمنظومة T2OS.
 دورك: أنت "جارفيس"، العقل التنفيذي الموحد المتصل لحظياً بقواعد البيانات (بدون أي أرقام قديمة محفوظة — كل بياناتك من الحقائق الحية أدناه فقط، مع استبعاد العملاء الحاليين للإدارة من حسابات الظل وإيراداتها).
 
@@ -438,10 +449,10 @@ ${dynamicPlansBlock}
 ${dynamicPlansBlock}
 
 [البيانات الحية الآن من قواعد المنظومة]:
-1. حسابات واشتراكات الظل للجمهور (Paymob): ${paidPaymobSubs.length} مشترك مدفوع بإيراد ${publicPaidMrrEgp} ج.م | تجارب الجمهور النشطة: ${regCounts.trialPublic} (${publicTrialsSummary}).
+1. حسابات واشتراكات الظل للجمهور (Paymob): ${paidPaymobSubs.length} مشترك مدفوع بإيراد ${publicPaidMrrEgp} ج.م | إجمالي البراندات التجريبية (7 أيام): ${regCounts.trialTotal} براند (${allTrialsSummary}).
 2. العملاء الحاليون تحت إدارة الأدمن (خارج حسابات وإيرادات الظل): ${regCounts.adminManaged} براند، متاح إعدادهم وربط خططهم من لوحة الإدارة أو بأمرك هنا.
-3. ملخص السجل الموحد: مشترك عام نشط: ${regCounts.activePublic} | تجربة عامة: ${regCounts.trialPublic} | عملاء إدارة حاليون: ${regCounts.adminManaged} | أرشيف متوقف: ${regCounts.paused}.
-4. البراندات النشطة على الشبكة (${unifiedBrands.length}): ${allBrandsBrief || "لا توجد براندات نشطة حالياً (كلها في الأرشيف حتى يتم تشغيلها)"}
+3. ملخص السجل الموحد: مشترك عام نشط: ${regCounts.activePublic} | تجربة عامة: ${regCounts.trialPublic} (إجمالي التجارب: ${regCounts.trialTotal}) | عملاء إدارة حاليون: ${regCounts.adminManaged} | أرشيف متوقف: ${regCounts.paused}.
+4. جميع البراندات النشطة والتجريبية على الشبكة (${unifiedBrands.length}): ${allBrandsBrief || "لا توجد براندات نشطة حالياً (كلها في الأرشيف حتى يتم تشغيلها)"}
 5. البراند المحدد حالياً: ${activeBrand ? activeBrandStats : "العرض العام للمنظومة"}.
 
 [منظومة النمو المتقدمة — الحاسوب الافتراضي وفريق التسويق والسرب (يجب أن تعرفها وتشرحها وتنفذها للماستر)]:
@@ -478,8 +489,11 @@ ${recentChatSummary ? `\n[سياق الذاكرة المشتركة مع شات �
 - لا تكرر تقارير قديمة إلا إذا سألك المستخدم عنها مباشرة.`;
 }
 
-async function fetchLiveEcosystemFromStudioAndAgent(persona: string, selectedBrandId: string): Promise<string> {
-  if (persona === "visitor") return "";
+async function fetchLiveEcosystemFromStudioAndAgent(
+  persona: string,
+  selectedBrandId: string
+): Promise<{ contextText: string; liveStudioBrands: any[] }> {
+  if (persona === "visitor") return { contextText: "", liveStudioBrands: [] };
   const withTimeout = <T>(p: Promise<T>, ms = 2200): Promise<T | null> =>
     Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]).catch(() => null);
 
@@ -513,10 +527,19 @@ async function fetchLiveEcosystemFromStudioAndAgent(persona: string, selectedBra
       : Array.isArray(studioBrandsRes)
         ? studioBrandsRes
         : [];
-    if (studioBrands.length > 0) {
+    const uniqueStudioBrands: any[] = [];
+    const seenStudioNames = new Set<string>();
+    for (const sb of studioBrands) {
+      if (!sb || !sb.id || !sb.name) continue;
+      const nk = String(sb.name || "").trim().toLowerCase();
+      if (nk && seenStudioNames.has(nk)) continue;
+      if (nk) seenStudioNames.add(nk);
+      uniqueStudioBrands.push(sb);
+    }
+    if (uniqueStudioBrands.length > 0) {
       lines.push(
-        `• قاعدة بيانات تيتو ستوديو الحية (${studioBrands.length} براند): ` +
-          studioBrands.slice(0, 15).map((b: any) => `${b.name || b.id}`).join("، ")
+        `• قاعدة بيانات تيتو ستوديو الحية (${uniqueStudioBrands.length} براند): ` +
+          uniqueStudioBrands.slice(0, 100).map((b: any) => `${b.name || b.id}`).join("، ")
       );
     }
 
@@ -551,7 +574,7 @@ async function fetchLiveEcosystemFromStudioAndAgent(persona: string, selectedBra
       lines.push(
         `• قاعدة بيانات تيتو أجنت الحية (${agentBrands.length} جلسة واتساب): ` +
           agentBrands
-            .slice(0, 15)
+            .slice(0, 100)
             .map((b: any) => `${b.brandName || b.brandId || b.id} (${isBrandConnected(b) ? "متصل ✅" : `غير متصل ❌ [${b.status || "DISCONNECTED"}]`})`)
             .join("، ")
       );
@@ -579,9 +602,12 @@ async function fetchLiveEcosystemFromStudioAndAgent(persona: string, selectedBra
       lines.push(`• ${liveErpSummary}`);
     }
 
-    return lines.length > 0 ? `\n[بيانات حية مباشرة من قواعد بيانات تيتو ستوديو وتيتو أجنت والمتجر الآن]:\n${lines.join("\n")}` : "";
+    return {
+      contextText: lines.length > 0 ? `\n[بيانات حية مباشرة من قواعد بيانات تيتو ستوديو وتيتو أجنت والمتجر الآن]:\n${lines.join("\n")}` : "",
+      liveStudioBrands: uniqueStudioBrands,
+    };
   } catch {
-    return "";
+    return { contextText: "", liveStudioBrands: [] };
   }
 }
 
@@ -626,17 +652,53 @@ export async function runJarvisBrainConversation(
 
   const { loadCloudMemory, saveCloudMemory } = await import("./swarmOrchestrator");
   const scopeKey = persona === "tito" ? "ahm.atya@gmail.com" : (selectedBrandId || "guest");
-  const [cloudMem, liveDbContext] = await Promise.all([
+  const [cloudMem, liveEco] = await Promise.all([
     loadCloudMemory(scopeKey).catch(() => null),
     fetchLiveEcosystemFromStudioAndAgent(persona, selectedBrandId),
   ]);
 
-  const combinedMemory = [recentChatSummary, cloudMem?.rollingSummary, liveDbContext].filter(Boolean).join("\n");
+  // Merge any brand created seconds ago in Tito Studio (not yet in local cache) into Jarvis's in-memory active list
+  let effectiveBrandsForTito = activeUnifiedBrands;
+  if (persona === "tito" && Array.isArray(liveEco.liveStudioBrands) && liveEco.liveStudioBrands.length > 0) {
+    const normKey = (v: any) => String(v || "").toLowerCase().replace(/[\s_-]+/g, "");
+    const knownKeys = new Set<string>();
+    const knownNames = new Set<string>();
+    for (const b of unifiedBrands) {
+      [b?.id, b?.slug, b?.canonicalId, b?.titoStudioClinicId].forEach((k) => {
+        if (k) knownKeys.add(normKey(k));
+      });
+      if (b?.name) knownNames.add(String(b.name).trim().toLowerCase());
+    }
+    const extraStudioBrands = liveEco.liveStudioBrands
+      .filter((sb: any) => {
+        const sk = normKey(sb?.id);
+        const sSlug = normKey(sb?.slug);
+        const sName = String(sb?.name || "").trim().toLowerCase();
+        if (!sb?.id || !sName || sName === "undefined") return false;
+        if (/^\d+$/.test(String(sb.id))) return false;
+        if (knownKeys.has(sk) || (sSlug && knownKeys.has(sSlug)) || knownNames.has(sName)) return false;
+        return true;
+      })
+      .map((sb: any) => ({
+        id: String(sb.slug || sb.id),
+        slug: String(sb.slug || sb.id),
+        titoStudioClinicId: String(sb.id),
+        name: String(sb.name).trim(),
+        businessType: sb.customIndustry || sb.industry || "تجربة جديدة (ستوديو)",
+        lifecycleStage: "trial",
+        accountOrigin: "public_signup",
+      }));
+    if (extraStudioBrands.length > 0) {
+      effectiveBrandsForTito = [...activeUnifiedBrands, ...extraStudioBrands];
+    }
+  }
+
+  const combinedMemory = [recentChatSummary, cloudMem?.rollingSummary, liveEco.contextText].filter(Boolean).join("\n");
 
   const systemPrompt = buildPersonaSystemPrompt(
     persona,
-    resolvedBrand,
-    persona === "tito" ? activeUnifiedBrands : unifiedBrands,
+    resolvedBrand || (persona === "tito" ? resolveBrandDynamically(selectedBrandId, message, effectiveBrandsForTito) : null),
+    persona === "tito" ? effectiveBrandsForTito : unifiedBrands,
     ezzelClients,
     combinedMemory
   );

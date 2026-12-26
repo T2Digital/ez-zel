@@ -620,7 +620,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         b?.slug ? `slug:${normalizeIdKey(b.slug)}` : '',
         b?.titoStudioClinicId ? `studio:${normalizeIdKey(b.titoStudioClinicId)}` : '',
         b?.titoAgentBrandId ? `agent:${normalizeIdKey(b.titoAgentBrandId)}` : '',
-        normalizePhoneKey(b?.phone || b?.whatsapp) ? `phone:${normalizePhoneKey(b?.phone || b?.whatsapp)}` : '',
         normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)
           ? `name:${normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)}`
           : '',
@@ -635,7 +634,6 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         b?.titoAgentBrandId ? `agent:${normalizeIdKey(b.titoAgentBrandId)}` : '',
         b?.id ? `id:${normalizeIdKey(b.id)}` : '',
         b?.slug ? `slug:${normalizeIdKey(b.slug)}` : '',
-        normalizePhoneKey(b?.phone || b?.whatsapp) ? `phone:${normalizePhoneKey(b?.phone || b?.whatsapp)}` : '',
         normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)
           ? `name:${normalizeArabicBrandText(b?.name || b?.businessName || b?.englishName)}`
           : '',
@@ -673,13 +671,16 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
     const merged = list;
     if (persistSession) {
       try {
-        const slimCached = merged.slice(0, 80).map((b: any) => ({
+        const slimCached = merged.slice(0, 120).map((b: any) => ({
           id: b.id,
           slug: b.slug,
           name: b.name,
           businessType: b.businessType,
           phone: b.phone,
           ownerEmail: b.ownerEmail,
+          lifecycleStage: b.lifecycleStage,
+          accountOrigin: b.accountOrigin,
+          trialEndsAt: b.trialEndsAt,
           logo: b.logo || b.logoUrl,
           primaryColor: b.primaryColor,
           metaConnected: b.metaConnected,
@@ -736,11 +737,7 @@ export const JarvisBattleStationModal: React.FC<JarvisBattleStationModalProps> =
         if (d?.success) {
           setObsidianSnapshot(d);
           if (d.growthAgencyBrands && d.growthAgencyBrands.length > 0) {
-            if (canReadFullGraph) {
-              setAllBrandsList(d.growthAgencyBrands);
-            } else {
-              setAllBrandsList(prev => mergeBrandsDeduped(prev, d.growthAgencyBrands, true));
-            }
+            setAllBrandsList(prev => mergeBrandsDeduped(prev, d.growthAgencyBrands, true));
           }
           const defaultNode = d.nodes?.find((n: any) => n.brandId === selectedBrandId) || d.nodes?.[1] || d.nodes?.[0];
           if (defaultNode && !selectedObsidianNode) {

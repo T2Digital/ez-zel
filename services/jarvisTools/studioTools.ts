@@ -110,6 +110,7 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
       const studioDesignRes: any = await titoStudioApi.executeRemoteAction("content.generate_design", studioClinicId, {
         topic: dynamicTopic,
         prompt: message,
+        textMode: /كتابة على التصميم|اكتب على الصورة|بكتابة مدمجة/i.test(message) ? "integrated_ad" : "clean_raw",
         platforms: targetPlatforms.length > 0 ? targetPlatforms : ["instagram", "facebook"],
         saveToCalendar: true,
         sendToShowroom: true,
@@ -126,13 +127,21 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
       console.warn("[Jarvis Brain -> Tito Studio content.generate_design] warning:", studioDesignWarning);
     }
 
+    const isT2Flagship =
+      String(targetBrand.id || "").toLowerCase().replace(/[\s_-]+/g, "") === "t2digitalos" ||
+      String(studioClinicId || "").toLowerCase().replace(/[\s_-]+/g, "") === "t2digitalos";
+    const resolvedBrandPhone = isT2Flagship ? "" : String(targetBrand.phone || targetBrand.whatsapp || "").trim();
+    const ctaContactLine = isT2Flagship
+      ? "https://t2os.app"
+      : resolvedBrandPhone || "t2os.app";
+
     if (!customCaption || customCaption === dynamicTopic || customCaption.length < 35) {
       try {
         const generated = await withModelTimeout(
           ai.models.generateContent({
             model: modelCascade[0] || "gemini-3.5-flash-lite",
             contents: `اكتب JSON فقط (بدون Markdown) لمنشور سوشيال احترافي باللهجة المصرية لبراند "${targetBrand.name}" (${targetBrand.businessType || "حلول رقمية وتسويق"}) عن الموضوع التالي: "${dynamicTopic}" (الطلب الأصلي: "${message}").
-المفاتيح المطلوبة: {"hook": "عنوان جذاب قصير من 5-8 كلمات", "caption": "نص منشور تسويقي مقنع من 2-3 سطور بدون أي ذكر لـ 25% عربون، مع دعوة للتواصل على ${targetBrand.phone || "01013372674"}"}.`,
+المفاتيح المطلوبة: {"hook": "عنوان جذاب قصير من 5-8 كلمات", "caption": "نص منشور تسويقي مقنع من 2-3 سطور بدون أي ذكر لـ 25% عربون، مع دعوة للتواصل على ${ctaContactLine}"}.`,
             config: { responseMimeType: "application/json" },
           }),
           12000
@@ -144,7 +153,7 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
         }
       } catch {
         customHook = `${targetBrand.name} — ${dynamicTopic}`.slice(0, 72);
-        customCaption = `${dynamicTopic}\n\nمع ${targetBrand.name} ومنظومة T2OS من تيتو ديجيتال: تشغيل متكامل بالذكاء الاصطناعي لمتجرك، محتواك، ومبيعاتك على واتساب 24/7.\n💬 تواصل معنا الآن: ${targetBrand.phone || "01013372674"}`;
+        customCaption = `${dynamicTopic}\n\nمع ${targetBrand.name} ومنظومة T2OS من تيتو ديجيتال: تشغيل متكامل بالذكاء الاصطناعي لمتجرك، محتواك، ومبيعاتك على واتساب 24/7.\n💬 تواصل معنا الآن: ${ctaContactLine}`;
       }
     }
 
@@ -179,7 +188,7 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
         id: studioSavedId || backendExecutionResult?.post?.id,
         brandId: targetBrand.id,
         brandName: targetBrand.name,
-        brandPhone: targetBrand.phone || "01013372674",
+        brandPhone: resolvedBrandPhone,
         hook: customHook,
         caption: customCaption,
         postPreviewUrl,

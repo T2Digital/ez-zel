@@ -112,9 +112,15 @@ export const JarvisTopStatusBar: React.FC<JarvisTopStatusBarProps> = ({
           String(b.businessName || '').trim() ||
           String(b.englishName || '').trim() ||
           String(b.slug || b.id || '').replace(/[-_]+/g, ' ').trim();
+        const stageSuffix =
+          b.lifecycleStage === 'trial'
+            ? ' (تجربة)'
+            : b.lifecycleStage === 'self_growth'
+              ? ' (ذاتي)'
+              : '';
         return (
           <option key={optVal} value={optVal} className="bg-[#020614] text-white">
-            {optLabel}
+            {optLabel}{stageSuffix}
           </option>
         );
       });
