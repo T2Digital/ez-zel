@@ -110,7 +110,7 @@ export async function executeStudioTool(ctx: JarvisToolExecutionContext): Promis
       const studioDesignRes: any = await titoStudioApi.executeRemoteAction("content.generate_design", studioClinicId, {
         topic: dynamicTopic,
         prompt: message,
-        textMode: /كتابة على التصميم|اكتب على الصورة|بكتابة مدمجة/i.test(message) ? "integrated_ad" : "clean_raw",
+        textMode: /خام|بدون كتابة|من غير كلام|clean_raw/i.test(message) ? "clean_raw" : "agency_graphic",
         platforms: targetPlatforms.length > 0 ? targetPlatforms : ["instagram", "facebook"],
         saveToCalendar: true,
         sendToShowroom: true,
