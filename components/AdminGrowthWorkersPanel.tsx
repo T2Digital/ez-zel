@@ -70,6 +70,14 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
   const [openingVcId, setOpeningVcId] = useState<string>('');
   const [scoutRecipientMap, setScoutRecipientMap] = useState<Record<string, string>>({});
   const [scoutOfferMsgMap, setScoutOfferMsgMap] = useState<Record<string, string>>({});
+  const [autoOutreachCfg, setAutoOutreachCfg] = useState<{ globalEnabled: boolean; brands: Record<string, any> }>({
+    globalEnabled: false,
+    brands: {},
+  });
+  const [autoOutreachMaxDaily, setAutoOutreachMaxDaily] = useState<number>(10);
+  const [autoOutreachWa, setAutoOutreachWa] = useState<boolean>(true);
+  const [autoOutreachEmail, setAutoOutreachEmail] = useState<boolean>(true);
+  const [autoOutreachBusy, setAutoOutreachBusy] = useState<boolean>(false);
 
   // Mystery Shopper Swarm & Deal Provisioner state
   const [audits, setAudits] = useState<any[]>([]);
@@ -92,12 +100,13 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
     setLoading(true);
     try {
       const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
-      const [vcRes, leadsRes, auditsRes, regRes, scoutRes] = await Promise.all([
+      const [vcRes, leadsRes, auditsRes, regRes, scoutRes, autoOutreachRes] = await Promise.all([
         fetch('/api/admin/virtual-computer/status', { headers }),
         fetch('/api/admin/pain-radar/leads', { headers }),
         fetch('/api/admin/mystery-shopper/audits', { headers }),
         fetch('/api/admin/brands/registry', { headers }),
         fetch('/api/admin/social-scout/opportunities', { headers }),
+        fetch('/api/admin/social-scout/auto-outreach', { headers }),
       ]);
       const vcJson = vcRes.ok ? await vcRes.json().catch(() => null) : null;
       if (vcJson?.ok) {
@@ -130,6 +139,10 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
       const scoutJson = scoutRes.ok ? await scoutRes.json().catch(() => null) : null;
       if (scoutJson?.ok && Array.isArray(scoutJson.opportunities)) {
         setScoutOpportunities(scoutJson.opportunities);
+      }
+      const autoOutreachJson = autoOutreachRes.ok ? await autoOutreachRes.json().catch(() => null) : null;
+      if (autoOutreachJson?.ok && autoOutreachJson.config) {
+        setAutoOutreachCfg(autoOutreachJson.config);
       }
     } catch (err: any) {
       setStatusMsg({ type: 'err', text: err?.message || 'تعذر تحميل بيانات الوكلاء المستقلين' });
@@ -576,6 +589,67 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
       setStatusMsg({ type: 'err', text: err?.message || 'خطأ في الحاسوب الافتراضي' });
     } finally {
       setOpeningVcId('');
+    }
+  };
+
+  useEffect(() => {
+    const bCfg = autoOutreachCfg?.brands?.[scoutBrandId];
+    if (bCfg) {
+      setAutoOutreachMaxDaily(Number(bCfg.maxDailyMessages || 10));
+      const ch: string[] = Array.isArray(bCfg.channels) ? bCfg.channels : ['whatsapp', 'email'];
+      setAutoOutreachWa(ch.includes('whatsapp'));
+      setAutoOutreachEmail(ch.includes('email'));
+    } else {
+      setAutoOutreachMaxDaily(10);
+      setAutoOutreachWa(true);
+      setAutoOutreachEmail(true);
+    }
+  }, [scoutBrandId, autoOutreachCfg]);
+
+  const handleSaveAutoOutreach = async (opts?: { toggleGlobal?: boolean; toggleBrand?: boolean; runNow?: boolean }) => {
+    setAutoOutreachBusy(true);
+    setStatusMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const prevBrand = autoOutreachCfg?.brands?.[scoutBrandId] || { enabled: false };
+      const nextGlobal = opts?.toggleGlobal ? !autoOutreachCfg.globalEnabled : autoOutreachCfg.globalEnabled;
+      const nextBrandEnabled = opts?.toggleBrand ? !prevBrand.enabled : Boolean(prevBrand.enabled);
+      const channels: Array<'whatsapp' | 'email'> = [];
+      if (autoOutreachWa) channels.push('whatsapp');
+      if (autoOutreachEmail) channels.push('email');
+      if (channels.length === 0) channels.push('whatsapp');
+      const res = await fetch('/api/admin/social-scout/auto-outreach', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          globalEnabled: nextGlobal,
+          brandId: scoutBrandId,
+          brandSettings: {
+            enabled: nextBrandEnabled,
+            maxDailyMessages: Math.min(Math.max(Number(autoOutreachMaxDaily) || 10, 1), 15),
+            channels,
+          },
+          runNow: Boolean(opts?.runNow),
+          maxPerTick: 2,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.config) {
+        setAutoOutreachCfg(data.config);
+        const execNote = data.execution
+          ? ` • نُفّذ: ${data.execution.attempted || 0} محاولة / ${data.execution.delivered || 0} تم توصيلها (${data.execution.reason})`
+          : '';
+        setStatusMsg({
+          type: 'ok',
+          text: `تم حفظ إعدادات الإرسال التلقائي الآمن لـ (${scoutBrandId})${execNote} ✅`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: data?.error || 'تعذر حفظ إعدادات الإرسال التلقائي' });
+      }
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'خطأ في تحديث إعدادات الإرسال التلقائي' });
+    } finally {
+      setAutoOutreachBusy(false);
     }
   };
 
@@ -1279,6 +1353,107 @@ export const AdminGrowthWorkersPanel: React.FC = () => {
                   <Sparkles className={`w-4 h-4 ${scoutBusy ? 'animate-spin' : ''}`} />
                   <span>{scoutBusy ? 'جاري استخراج المنشورات والحسابات الحقيقية...' : '🚀 استخراج عملاء ومنشورات حقيقية الآن'}</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Safe Auto-Outreach Control Card */}
+            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.04] p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-emerald-200 flex items-center gap-2 flex-wrap">
+                    <span>🤖 الإرسال التلقائي الآمن (Anti-Ban Auto-Outreach)</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${autoOutreachCfg.globalEnabled ? 'bg-emerald-400/20 text-emerald-200 border-emerald-300/40' : 'bg-white/10 text-slate-300 border-white/15'}`}>
+                      العام: {autoOutreachCfg.globalEnabled ? 'مفعّل ✅' : 'متوقف ⏸️'}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${autoOutreachCfg.brands?.[scoutBrandId]?.enabled ? 'bg-cyan-400/20 text-cyan-200 border-cyan-300/40' : 'bg-white/10 text-slate-300 border-white/15'}`}>
+                      هذا البراند: {autoOutreachCfg.brands?.[scoutBrandId]?.enabled ? 'مفعّل ✅' : 'متوقف ⏸️'}
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    يرسل بفاصل بشري عشوائي (3–7 دقائق) مع منع تكرار المستلمين وسقف يومي أقصى 15 رسالة/براند للحماية من الحظر.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={autoOutreachBusy}
+                    onClick={() => handleSaveAutoOutreach({ toggleGlobal: true })}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition cursor-pointer disabled:opacity-50 ${
+                      autoOutreachCfg.globalEnabled
+                        ? 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border-amber-300/35'
+                        : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-300'
+                    }`}
+                  >
+                    {autoOutreachCfg.globalEnabled ? 'إيقاف العام مؤقتاً' : 'تفعيل الوضع العام'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={autoOutreachBusy}
+                    onClick={() => handleSaveAutoOutreach({ toggleBrand: true })}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition cursor-pointer disabled:opacity-50 ${
+                      autoOutreachCfg.brands?.[scoutBrandId]?.enabled
+                        ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border-rose-400/35'
+                        : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 border-cyan-300'
+                    }`}
+                  >
+                    {autoOutreachCfg.brands?.[scoutBrandId]?.enabled ? 'إيقاف لهذا البراند' : 'تفعيل لهذا البراند'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-white/10">
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-bold text-slate-300">الحد اليومي:</label>
+                  <select
+                    value={autoOutreachMaxDaily}
+                    onChange={(e) => setAutoOutreachMaxDaily(Number(e.target.value))}
+                    className="bg-black/50 border border-white/15 rounded-lg px-2 py-1 text-xs font-bold text-white"
+                  >
+                    <option value={5}>5 رسائل/يوم</option>
+                    <option value={10}>10 رسائل/يوم</option>
+                    <option value={15}>15 رسالة/يوم (أقصى حد آمن)</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoOutreachWa}
+                    onChange={(e) => setAutoOutreachWa(e.target.checked)}
+                    className="accent-emerald-400"
+                  />
+                  <span>واتساب</span>
+                </label>
+
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoOutreachEmail}
+                    onChange={(e) => setAutoOutreachEmail(e.target.checked)}
+                    className="accent-cyan-400"
+                  />
+                  <span>إيميل (Resend)</span>
+                </label>
+
+                <div className="mr-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={autoOutreachBusy}
+                    onClick={() => handleSaveAutoOutreach()}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold border border-white/15 cursor-pointer disabled:opacity-50"
+                  >
+                    💾 حفظ الإعدادات
+                  </button>
+                  <button
+                    type="button"
+                    disabled={autoOutreachBusy || !autoOutreachCfg.globalEnabled || !autoOutreachCfg.brands?.[scoutBrandId]?.enabled}
+                    onClick={() => handleSaveAutoOutreach({ runNow: true })}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-[11px] font-black border border-emerald-400/35 cursor-pointer disabled:opacity-40"
+                    title="يتطلب تفعيل الوضع العام وهذا البراند أولاً"
+                  >
+                    ⚡ إرسال دفعة آمنة الآن (2)
+                  </button>
+                </div>
               </div>
             </div>
           </div>

@@ -161,7 +161,7 @@ export async function conductAIMarketResearchAndStrategy(params: {
     dialect = "اللهجة المصرية الاحترافية",
     planMode = "paid_monthly",
     planId,
-    planPriceEgp = 5000,
+    planPriceEgp = 6000,
     autoEnqueueExecution = true,
   } = params;
 
@@ -247,6 +247,49 @@ export async function conductAIMarketResearchAndStrategy(params: {
   }
 }
 
+async function syncStrategyAndIdeasToStudio(params: {
+  clinicId: string;
+  brandName: string;
+  industry: string;
+  primaryColor?: string;
+  strategyPack: MarketResearchStrategyOutput;
+}): Promise<void> {
+  const { clinicId, brandName, industry, primaryColor, strategyPack } = params;
+  if (!clinicId || !strategyPack) return;
+  try {
+    await titoStudioApi.executeRemoteAction("brand.update", clinicId, {
+      usp: `${brandName} — ${strategyPack.marketingStrategy?.coreOffer || strategyPack.marketingStrategy?.positioning || industry}`,
+      targetAudience: strategyPack.marketingStrategy?.targetAudience || `عملاء ${industry}`,
+      strategy: {
+        positioning: strategyPack.marketingStrategy?.positioning || `${brandName} — ${industry}`,
+        pillars: strategyPack.strategicPillars || [],
+        conversionPath: strategyPack.marketingStrategy?.conversionFunnel || "",
+        visualPreference: "agency_graphic",
+      },
+      brandKit: {
+        primaryColor: primaryColor || "#06b6d4",
+        visualPreference: "agency_graphic",
+      },
+      strategicPainPoints: strategyPack.painPoints || [],
+    }).catch(() => {});
+
+    const topIdeas = (strategyPack.contentPlan || []).slice(0, 3);
+    for (const idea of topIdeas) {
+      await titoStudioApi.executeRemoteAction("ideas.create", clinicId, {
+        title: idea.title || brandName,
+        hook: idea.title || brandName,
+        description: idea.caption || idea.visualPrompt || "",
+        trendReason: idea.painPoint || idea.pillarLabel || "",
+        suggestedType: idea.type === "reel" || idea.type === "video" ? "video" : "image",
+        category: idea.pillarLabel || "أفكار استراتيجية",
+        status: "pending",
+      }).catch(() => {});
+    }
+  } catch (err: any) {
+    console.warn(`[Orchestration] syncStrategyAndIdeasToStudio skipped for ${clinicId}:`, err?.message);
+  }
+}
+
 /**
  * Post-subscription automated growth engine:
  * 1) Runs AI Market Research & builds full Marketing Strategy + 8-item Content Plan (images + Veo reels/videos)
@@ -322,6 +365,14 @@ export async function triggerPostSubscriptionGrowthCycle(input: {
   const studioEnqueued = Boolean(strategyPack.studioEnqueued);
   const studioJobId = strategyPack.studioJobId;
   const adPlan = strategyPack.adBudgetPlan || null;
+
+  await syncStrategyAndIdeasToStudio({
+    clinicId,
+    brandName,
+    industry,
+    primaryColor: brand?.primaryColor,
+    strategyPack,
+  });
 
   if (brand?.id) {
     persistBrandUpdateAcrossEcosystem(brand.id, {
@@ -423,6 +474,14 @@ export async function triggerTrialOnboardingCycle(input: {
     planMode: "trial_3",
     planPriceEgp: 0,
     autoEnqueueExecution: false,
+  });
+
+  await syncStrategyAndIdeasToStudio({
+    clinicId,
+    brandName,
+    industry,
+    primaryColor: brand?.primaryColor,
+    strategyPack,
   });
 
   let studioEnqueued = Boolean(strategyPack.studioEnqueued);
